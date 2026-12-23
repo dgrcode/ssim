@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { dome } from '../src/people/geometry';
+import { SITES } from '../src/core/sites';
+import type { PersonType } from '../src/core/types';
+import { dimsOf } from '../src/people/dims';
+import { stageLayout } from '../src/people/layout2d';
+import { lookOf } from '../src/people/look';
+import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
+import { BONE_NAMES, blink, computePose, createPose, cycleLength, type Motion } from '../src/people/pose';
+import { createTerrain } from '../src/people/terrain-height';
+import { TerrainGrid } from '../src/people/terrain-grid';
+
+const TYPES: PersonType[] = ['adult-male', 'adult-female', 'teen-male', 'teen-female', 'kid-male', 'kid-female', 'baby'];
+const EARTH = 6.371e6;
+const MOON = 1.7374e6;
+const flat = (gravity: number): WalkWorld => ({ gravity, ground: () => 0 });
+
+function jumpHeight(gravity: number) {
+  const w = createWalker();
+  let top = 0;
+  stepWalker(w, { vx: 0, vz: 0, jump: true }, flat(gravity), 1 / 60);
+  for (let i = 0; i < 600 && !w.grounded; i++) {
+    stepWalker(w, { vx: 0, vz: 0, jump: false }, flat(gravity), 1 / 60);
+    top = Math.max(top, w.y);
+  }
+  return top;
+}
+
+describe('walking physics', () => {
+  it('jumps to the height that the gravity gives', () => {
+    for (const g of [9.82, 1.62]) expect(jumpHeight(g)).toBeCloseTo(JUMP_SPEED ** 2 / (2 * g), 1);
+  });
+
+  it('keeps a person who stands still at one place', () => {
+    const w = createWalker(3, 0, 4);
+    for (let i = 0; i < 100; i++) stepWalker(w, { vx: 0, vz: 0, jump: false }, flat(1.62), 1 / 60);
+    expect([w.x, w.y, w.z, w.grounded]).toEqual([3, 0, 4, true]);
+  });
+
+  it('has more momentum in low gravity', () => {
+    const stopDistance = (g: number) => {
+      const w = createWalker();
+      w.vx = 2.5;
+      for (let i = 0; i < 600; i++) stepWalker(w, { vx: 0, vz: 0, jump: false }, flat(g), 1 / 60);
+      return w.x;
+    };
+    expect(traction(1.62)).toBeLessThan(traction(9.82));
+    expect(stopDistance(1.62)).toBeGreaterThan(stopDistance(9.82) * 3);
+  });
+
+  it('keeps the horizontal speed in the air', () => {
+    const w = createWalker();
+    w.vx = 2;
+    stepWalker(w, { vx: 2, vz: 0, jump: true }, flat(1.62), 1 / 60);
+    for (let i = 0; i < 30; i++) stepWalker(w, { vx: 0, vz: 0, jump: false }, flat(1.62), 1 / 60);
+    expect(w.vx).toBe(2);
+  });
+
+  it('follows ground that goes down', () => {
+    const w = createWalker();
+    const world: WalkWorld = { gravity: 1.62, ground: (x) => -0.2 * x };
+    for (let i = 0; i < 200; i++) stepWalker(w, { vx: 2, vz: 0, jump: false }, world, 1 / 60);
+    expect(w.grounded).toBe(true);
+    expect(w.y).toBeCloseTo(-0.2 * w.x, 6);
+  });
+
+  it('pushes a walker out of an obstacle', () => {
+    const w = createWalker(1, 0, 0);
+    w.vx = -1;
+    avoidCircle(w, 0, 0, 3);
+    expect(w.x).toBe(3);
+    expect(w.vx).toBeCloseTo(0);
+  });
+
+  it('turns a walker back gradually beyond the limit', () => {
+    const w = createWalker(120, 0, 0);
+    expect(guideBack(w, 0, 0, 100, 1 / 60)).toBe(true);
+    expect(w.vx).toBeLessThan(0);
+    expect(w.vx).toBeGreaterThan(-0.5);
+    for (let i = 0; i < 600; i++) {
+      guideBack(w, 0, 0, 100, 1 / 60);
+      w.x += w.vx / 60;
+    }
+    expect(w.x).toBeLessThan(110);
+  });
+});
+
+describe('gait', () => {
+  const motions: Motion[] = ['idle', 'walk', 'run', 'hop', 'air', 'crawl', 'held'];
+
+  it('gives finite angles for each person type and motion', () => {
+    for (const type of TYPES) {
+      for (const motion of motions) {
+        const pose = computePose(dimsOf(type), { motion, phase: 0.3, time: 2, climb: 1 }, createPose());
+        for (const name of BONE_NAMES) expect(pose.angles[name].every(Number.isFinite)).toBe(true);
+        expect(Number.isFinite(pose.lift)).toBe(true);
+      }
+    }
+  });
+
+  it('repeats after one cycle', () => {
+    const dims = dimsOf('adult-male');
+    const at = (phase: number) => computePose(dims, { motion: 'walk', phase, time: 1 }, createPose()).angles.hipL[0];
+    expect(at(1.25)).toBeCloseTo(at(0.25));
+  });
+
+  it('moves opposite arm and leg when it walks', () => {
+    const pose = computePose(dimsOf('adult-female'), { motion: 'walk', phase: 0.25, time: 0 }, createPose());
+    expect(pose.angles.hipL[0]).toBeGreaterThan(0);
+    expect(pose.angles.hipR[0]).toBeLessThan(0);
+    expect(pose.angles.shoulderL[0]).toBeLessThan(0);
+    expect(pose.angles.shoulderR[0]).toBeGreaterThan(0);
+  });
+
+  it('puts the hips of a crawling baby low', () => {
+    const dims = dimsOf('baby');
+    const pose = computePose(dims, { motion: 'crawl', phase: 0, time: 0 }, createPose());
+    expect(dims.hipY + pose.lift).toBeLessThan(dims.hipY);
+    expect(pose.angles.hips[0]).toBeLessThan(-1);
+  });
+
+  it('has longer steps in a hop, and blinks only sometimes', () => {
+    const dims = dimsOf('adult-male');
+    expect(cycleLength('hop', dims, 2)).toBeGreaterThan(cycleLength('walk', dims, 2));
+    expect(blink(1)).toBe(0);
+    expect(blink(0.08)).toBeGreaterThan(0.9);
+  });
+
+  it('gives adults more height than children', () => {
+    expect(dimsOf('adult-male').height).toBeGreaterThan(dimsOf('kid-male').height);
+    expect(dimsOf('kid-male').height).toBeGreaterThan(dimsOf('baby').height);
+  });
+});
+
+describe('terrain', () => {
+  const earth = createTerrain(SITES.earth!, EARTH);
+  const moon = createTerrain(SITES.moon!, MOON);
+
+  it('is at the mean radius within the flat radius', () => {
+    for (const [terrain, site] of [[earth, SITES.earth!], [moon, SITES.moon!]] as const) {
+      for (let a = 0; a < 6.28; a += 0.3) {
+        for (const r of [0, 50, site.flatRadius * 0.99]) expect(terrain.relief(Math.cos(a) * r, Math.sin(a) * r)).toBeCloseTo(0, 9);
+      }
+    }
+  });
+
+  it('follows the curve of the body', () => {
+    expect(earth.height(1000, 0)).toBeCloseTo(-(1000 ** 2) / (2 * EARTH), 4);
+  });
+
+  it('has the sea to the east of the Earth site and land to the west', () => {
+    expect(earth.relief(2500, 0)).toBeLessThan(-1);
+    expect(earth.relief(-2500, 0)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('does not go below the planet sphere on the Moon', () => {
+    for (let x = -8000; x <= 8000; x += 133) for (let z = -8000; z <= 8000; z += 409) expect(moon.relief(x, z)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('has craters and hills on the Moon, at least 15 km across', () => {
+    expect(moon.extent * 2).toBeGreaterThanOrEqual(15000);
+    let min = 0;
+    let max = 0;
+    for (let x = -5000; x <= 5000; x += 97) {
+      min = Math.min(min, moon.relief(x, 2000));
+      max = Math.max(max, moon.relief(x, 2000));
+    }
+    expect(max - min).toBeGreaterThan(20);
+  });
+
+  it('gives the walking height of the mesh triangles', () => {
+    const grid = new TerrainGrid(moon);
+    const [x, z] = grid.point(150, 7);
+    expect(grid.height(x, z)).toBeCloseTo(moon.height(x, z), 2);
+    for (let i = 0; i < 200; i++) {
+      const px = Math.cos(i) * (i * 6);
+      const pz = Math.sin(i * 1.3) * (i * 4);
+      expect(Math.abs(grid.height(px, pz) - moon.height(px, pz))).toBeLessThan(6);
+    }
+    const a = grid.height(700, 300);
+    expect(Math.abs(grid.height(700.01, 300) - a)).toBeLessThan(0.05);
+  });
+});
+
+describe('looks and stage', () => {
+  it('keeps the same look for the same id', () => {
+    expect(lookOf('a', 'adult-male')).toEqual(lookOf('a', 'adult-male'));
+  });
+
+  it('gives each of 20 people a free place with the captain at the front', () => {
+    const types = Array.from({ length: 20 }, (_, i) => TYPES[i % TYPES.length]!);
+    const spots = stageLayout(types);
+    expect(spots).toHaveLength(20);
+    for (let i = 0; i < 20; i++) {
+      for (let j = i + 1; j < 20; j++) {
+        expect(Math.hypot(spots[i]!.x - spots[j]!.x, spots[i]!.z - spots[j]!.z)).toBeGreaterThan(0.5);
+      }
+    }
+    expect(spots[0]!.z).toBe(0);
+    expect(Math.max(...spots.map((s) => Math.abs(s.x)))).toBeLessThan(3);
+  });
+});
+
+it('the faces of a dome point outward', () => {
+  const position = dome(1, () => 1.2).getAttribute('position');
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < position.count; i += 3) {
+    a.fromBufferAttribute(position, i);
+    b.fromBufferAttribute(position, i + 1).sub(a);
+    c.fromBufferAttribute(position, i + 2).sub(a);
+    expect(b.cross(c).dot(a)).toBeGreaterThanOrEqual(-1e-9);
+  }
+});

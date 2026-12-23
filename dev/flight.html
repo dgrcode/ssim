@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Flight development page</title>
+    <style>
+      body { margin: 16px; font: 14px/1.4 ui-monospace, monospace; background: #0b0e14; color: #dde; }
+      button { margin: 2px; padding: 4px 10px; font: inherit; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <p>Keys: WASD or arrows for pitch and yaw, Q and E for roll, Shift for thrust. Query: <code>?phase=space</code> or <code>?phase=landed</code>.</p>
+    <div id="buttons"></div>
+    <pre id="out"></pre>
+    <script type="module" src="./flight.ts"></script>
+  </body>
+</html>

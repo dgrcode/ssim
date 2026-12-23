@@ -1,0 +1,88 @@
+import type { BodyId } from '../core/types';
+
+/** A value at J2000 and its change per Julian century. */
+export type Linear = readonly [number, number];
+
+/** JPL approximate Keplerian elements, J2000 ecliptic. Lengths in au and angles in degrees. */
+export interface OrbitElements {
+  semiMajorAxis: Linear;
+  eccentricity: Linear;
+  inclination: Linear;
+  meanLongitude: Linear;
+  perihelionLongitude: Linear;
+  ascendingNode: Linear;
+}
+
+/**
+ * How a body moves.
+ * - `fixed`: at the world origin.
+ * - `kepler`: an orbit around the Sun. With `companion`, the elements describe the barycenter of the two bodies.
+ * - `lunar`: the lunar theory, relative to Earth.
+ */
+export type Motion =
+  | { kind: 'fixed' }
+  | { kind: 'kepler'; elements: OrbitElements; companion?: { id: BodyId; massRatio: number } }
+  | { kind: 'lunar'; parent: BodyId };
+
+/** A periodic term of the IAU rotation model. `argument` is degrees at J2000 and degrees per day. */
+export interface RotationTerm {
+  argument: Linear;
+  rightAscension?: number;
+  declination?: number;
+  meridian?: number;
+}
+
+/** The IAU rotation model in degrees: the pole in equatorial J2000, and the prime meridian angle per day. */
+export interface Rotation {
+  poleRightAscension: Linear;
+  poleDeclination: Linear;
+  meridian: number;
+  meridianPerDay: number;
+  meridianPerCentury?: number;
+  /** True when the meridian angle follows Universal Time and not Terrestrial Time. */
+  universalTime?: boolean;
+  terms?: RotationTerm[];
+}
+
+export const MOTIONS: Record<BodyId, Motion> = {
+  sun: { kind: 'fixed' },
+  earth: {
+    kind: 'kepler',
+    companion: { id: 'moon', massRatio: 81.3005682 },
+    elements: {
+      semiMajorAxis: [1.00000261, 0.00000562],
+      eccentricity: [0.01671123, -0.00004392],
+      inclination: [-0.00001531, -0.01294668],
+      meanLongitude: [100.46457166, 35999.37244981],
+      perihelionLongitude: [102.93768193, 0.32327364],
+      ascendingNode: [0, 0],
+    },
+  },
+  moon: { kind: 'lunar', parent: 'earth' },
+};
+
+export const ROTATIONS: Record<BodyId, Rotation> = {
+  sun: { poleRightAscension: [286.13, 0], poleDeclination: [63.87, 0], meridian: 84.176, meridianPerDay: 14.1844 },
+  earth: {
+    poleRightAscension: [0, -0.641], poleDeclination: [90, -0.557],
+    meridian: 190.46061837, meridianPerDay: 360.98564736629, meridianPerCentury: -0.64, universalTime: true,
+  },
+  moon: {
+    poleRightAscension: [269.9949, 0.0031], poleDeclination: [66.5392, 0.013], meridian: 38.3213, meridianPerDay: 13.17635815,
+    terms: [
+      { argument: [125.045, -0.0529921], rightAscension: -3.8787, declination: 1.5419, meridian: 3.561 },
+      { argument: [250.089, -0.1059842], rightAscension: -0.1204, declination: 0.0239, meridian: 0.1208 },
+      { argument: [260.008, 13.0120009], rightAscension: 0.07, declination: -0.0278, meridian: -0.0642 },
+      { argument: [176.625, 13.3407154], rightAscension: -0.0172, declination: 0.0068, meridian: 0.0158 },
+      { argument: [357.529, 0.9856003], meridian: 0.0252 },
+      { argument: [311.589, 26.4057084], rightAscension: 0.0072, declination: -0.0029, meridian: -0.0066 },
+      { argument: [134.963, 13.064993], declination: 0.0009, meridian: -0.0047 },
+      { argument: [276.617, 0.3287146], meridian: -0.0046 },
+      { argument: [34.226, 1.7484877], meridian: 0.0028 },
+      { argument: [15.134, -0.1589763], rightAscension: -0.0052, declination: 0.0008, meridian: 0.0052 },
+      { argument: [119.743, 0.0036096], meridian: 0.004 },
+      { argument: [239.961, 0.1643573], meridian: 0.0019 },
+      { argument: [25.053, 12.9590088], rightAscension: 0.0043, declination: -0.0009, meridian: -0.0044 },
+    ],
+  },
+};

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Audio dev page</title>
+    <style>
+      body { font: 14px system-ui; margin: 24px; background: #111826; color: #eef; }
+      button, select { font: inherit; margin: 4px; padding: 6px 10px; }
+      label { display: inline-block; margin: 6px 12px 6px 0; }
+      pre { background: #000; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>Audio dev page</h1>
+    <p>Click a button to start the audio. Key M mutes the sound. The controls below set the state that the audio module reads.</p>
+    <div id="controls"></div>
+    <div id="events"></div>
+    <pre id="out"></pre>
+    <div id="ui"></div>
+    <script type="module" src="./audio.ts"></script>
+  </body>
+</html>

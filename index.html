@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%233b82f6'/></svg>" />
+    <title>Solar System Simulator</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      canvas { display: block; }
+      #ui { position: fixed; inset: 0; pointer-events: none; }
+      #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 20px; color: #dbe7ff; font: 600 18px system-ui, sans-serif; }
+      #loading svg { width: 72px; animation: float 1.6s ease-in-out infinite alternate; }
+      @keyframes float { to { transform: translateY(-14px); } }
+    </style>
+  </head>
+  <body>
+    <div id="loading">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 2c3 3 4 6 4 9v5H8v-5c0-3 1-6 4-9zM8 12l-3 4v2h3M16 12l3 4v2h-3M10 19l2 3 2-3" /><circle cx="12" cy="9" r="1.5" /></svg>
+      Loading
+    </div>
+    <div id="ui"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

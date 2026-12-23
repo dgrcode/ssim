@@ -1,0 +1,180 @@
+# Solar system simulator: concept
+
+Status: draft 5, 2026-12-23. The topic numbers are permanent. Items marked **Proposed** are suggestions that the project owner has not approved.
+
+## 1. Core experience
+
+Free exploration. The player selects a crew on Earth, takes off, and flies to space. In the cockpit, the player is the captain and selects a target. The autopilot flies there.
+
+## 2. Player
+
+Children from 4 years, alone or with a parent. There is one mode for everyone. Text is present and gives children a reason to learn to read, but a child who cannot read must be able to continue.
+
+- **Proposed:** every control has an icon, a color, and a text label.
+
+## 3. Platform and controls
+
+Browser, with no installation. Laptops first, then tablets and phones. Keyboard and gamepad (standard Xbox layout) are required. Touch is basic.
+
+- **Proposed:** graphics quality levels, because a phone cannot show the same detail as a laptop.
+
+## 4. Goals
+
+No missions, rewards, or scores now. The design must permit missions later.
+
+## 5. Planets and moons
+
+All eight planets, Pluto, and the main moons. The player can land and walk on every body that has a solid surface, with its real gravity.
+
+**Moon list (21):**
+
+- The 16 moons with a diameter above 1,000 km: Ganymede, Titan, Callisto, Io, the Moon, Europa, Triton, Titania, Rhea, Oberon, Iapetus, Charon, Umbriel, Ariel, Dione, Tethys.
+- Five smaller moons that are interesting: Enceladus, Miranda, Mimas, Phobos, Deimos.
+
+**Environment alerts.** The ship and the suit show pressure, temperature, speed, and the external atmosphere. Alerts consider temperature, pressure, atmospheric density combined with speed, and toxic or corrosive gas.
+
+- Yellow: warning.
+- Orange: near a critical condition.
+- Red: in reality, the ship or suit would be destroyed.
+
+Nobody dies and nothing breaks.
+
+**Gas and ice giants.** The ship can descend past the depth where it would be crushed, up to about 20% more. Then it stops.
+
+- **Proposed:** the crew stays inside the ship at these planets. The Sun uses the same limit rule.
+
+## 6. Scale
+
+Sizes and distances are real. Space is mostly dark, with stars. Cockpit markers, similar to augmented reality, show where the targets are. This is a primary purpose of the game: it corrects the false scale of usual solar system pictures.
+
+## 7. Launch sites
+
+Earth has a site similar to the Starship launch site. Other bodies have sites that earlier generations built. Where gravity is high, booster stages wait near the pad, and a crane puts the ship on a booster. Where gravity is low, the ship lands and takes off without a booster.
+
+Only Earth and Venus need boosters. All other bodies with a solid surface have much lower gravity.
+
+## 8. Rockets
+
+One vehicle, based on Starship and its booster. The booster has limited fuel, separates, and returns. The ship has unlimited fuel. Paint and vehicle selection can come later.
+
+The ship is an original model with its own name. Its shape is similar to Starship: one side is metal and the other side has ceramic tiles. It has no SpaceX names or logos.
+
+## 9. People
+
+The player creates a captain and adds crew members, up to 20 people in total. Types: adult, teenager, and kid (male or female), and baby. Each person has a name and a country. The suit shows the name and the flag. Everyone always wears a suit. The helmet is off only on the selection screen. The player controls only the captain. After a landing, all the crew goes out.
+
+- **Proposed:** each person gets a default name, so a child can start without typing.
+A new game starts with one person, the captain: Diego, a boy from Spain. The player can select any person in the crew list and change the type, the name, and the country.
+
+All people have light skin, with different hair colors and hairstyles.
+
+- A baby cannot be the captain.
+- An adult or teenager carries each baby out of the ship. On the ground, the baby can crawl.
+
+## 10. Before launch
+
+A short cinematic shows the crew on the bridge to the ship. The camera then shows the launchpad. The player presses a button to start a 10-second countdown.
+
+## 11. Launch
+
+A semicircular timeline, similar to the SpaceX streams, shows the key events. The present time is at the top. The player presses a button for the countdown, the ignition, and the stage separation. All other events are automatic, and precise timing is not necessary.
+
+- **Proposed:** the timeline waits at an event until the player presses the button.
+- The smoke has an anime style: solid billows with clear light and shadow. The trail is one continuous column.
+
+## 12. Flight and gravity
+
+Launch to orbit is automatic. In space, the player has three options at any time:
+
+- Select a target. The autopilot flies there and enters orbit.
+- Select "land". The ship lands on the target.
+- Fly manually with WASD or the arrow keys, for example to leave an orbit. A gamepad does the same.
+
+When the player releases the keys, the ship coasts and gravity acts on it. If the ship moves toward a surface, the autopilot stops it before a crash (see topic 15).
+
+A green AUTOPILOT sign in a corner of the screen is on when the autopilot controls the ship, and when it takes control to prevent a crash.
+
+## 13. Time speed
+
+Real time by default, with multipliers of 10, 30, 100, 300, 1,000, and 3,000. Each change is gradual.
+
+The ship without the booster can accelerate at 1 g or more. A special button starts fast travel at a percentage of the speed of light, with a gradual start and a gradual stop.
+
+- Fast travel uses 10% of the speed of light. At this speed, relativity effects are almost invisible, so the game does not draw them. To cross Pluto's orbit takes 4.6 days, or about 2.2 minutes at 3,000x.
+- **Proposed:** the gradual start and stop take a few seconds of play time. This is fiction: at 1 g, the real acceleration takes about 35 days.
+- **Proposed:** fast travel is for planets only. At 10% of the speed of light, the Moon is 13 seconds away, so Moon trips use normal acceleration.
+- The game limits the time speed when events would pass too quickly: 100x in a launch, 10x just before the stage separation, one orbit in at least 10 seconds of play, slower before an arrival, and gradually down to 1x in a landing. The screen shows the reason for the limit.
+- After a landing, the time speed returns to 1x.
+
+## 14. Arrival
+
+The captain walks and explores an area around the launchpad that shows the local environment. There are no buildings to visit and no vehicles. Vehicles can come later.
+
+- **Proposed:** a "return to ship" button.
+
+## 15. Mistakes
+
+No crash and no empty tank. In a condition that would cause a crash, the ship stops and a crash indicator comes on. A hard mode can come later.
+
+## 16. Cameras and cockpit
+
+- Third-person view of the ship or the captain.
+- Wide special views for launch and landing.
+- First-person views: inside the suit helmet, and inside the cockpit. Target selection is in the cockpit.
+
+The interface looks like real flight software and uses correct technical terms. It is not cute or simplified for children.
+
+Indicators: pressure, temperature, speed, atmosphere, and alerts.
+
+Also: distance to target, arrival time, time multiplier, altitude, local gravity, booster fuel, and the time that a radio message needs to reach Earth.
+
+## 17. Visual style
+
+Photorealistic planets, spacecraft, and environments. People are simplified, at about the detail level of Kerbal Space Program, but with human looks and proportions. A Pixar-like style for the full game is dropped for now.
+
+## 18. Sound
+
+No voices. Music is optional. In third-person view, space is silent. Inside the ship there is always sound. In an atmosphere, sound changes approximately with the type of atmosphere.
+
+## 19. Learning
+
+No lessons or narrator now. English only.
+
+## 20. Open source and assets
+
+Code: MIT. Original models: Creative Commons with attribution (CC BY 4.0). Third-party assets must permit commercial use, because the project can have sponsors. The repository keeps a list of sources and credits.
+
+- Solar System Scope textures: CC BY 4.0, commercial use permitted. They cover the Sun, the eight planets, and the Moon. They do not cover Pluto or the other moons.
+- Pluto and the other moons need other sources, such as NASA and USGS maps. Check the terms of each file.
+
+## 21. First version
+
+1. Internal test: Earth and the Moon.
+2. First version: add the Sun and Mars.
+3. Later: the other planets, Pluto, and the moons.
+
+## 22. Inspiration
+
+- SpaceEngine: the primary visual reference.
+- Kerbal Space Program: good look, but not its alien-like characters.
+- NASA's Eyes on the Solar System: very good.
+- SpaceX ISS docking simulator: good reference for a realistic cockpit interface.
+- If the Moon Were Only 1 Pixel: good concept, but the style is too simple.
+- Not references for style: Outer Wilds, and Toca Boca (too childish).
+
+## 23. Technology
+
+- TypeScript, Three.js, and Vite. The game is a static website.
+- WebGPU for graphics, with WebGL 2 for older browsers.
+- 64-bit positions for real scale. The game draws everything relative to the camera, so that objects do not shake at large distances.
+- Models come from scripts in the repository and use the glTF format. Engine sounds are generated.
+- Git tracks the project. The branch is `main`.
+
+## 24. Build plan for the Earth and Moon test
+
+1. Space: the Sun, Earth, the Moon, and stars at real scale, with a camera and time multipliers.
+2. Ship and flight: the ship model, orbits, autopilot, manual flight, and fast travel.
+3. Cockpit: indicators, target markers, and target selection.
+4. Launch: the pad, the booster, the timeline, and the stage separation.
+5. Moon landing: landing sequence, walking, and helmet view.
+6. Crew: selection screen, cinematic, and sound.

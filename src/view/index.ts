@@ -1,0 +1,147 @@
+import { Vector3 } from 'three';
+import type { GameContext, GameModule } from '../core/types';
+import { CameraRig } from './camera';
+import { Cockpit } from './cockpit';
+import { CrewScreen } from './crewScreen';
+import { el } from './dom';
+import { Focus } from './focus';
+import { Hud } from './hud';
+import { InputController, type Press } from './input';
+import { stepTimeScale, TIME_SCALES } from './mapping';
+import { MarkerLayer } from './markerLayer';
+import { canFastTravel } from './shots';
+import { Tools } from './tools';
+import './view.css';
+
+/** The time between two updates of the text indicators, in s. */
+const HUD_INTERVAL = 0.1;
+
+export function createViewModule(): GameModule {
+  const rig = new CameraRig();
+  let cockpit: Cockpit;
+  let input: InputController;
+  let hud: Hud;
+  let crew: CrewScreen;
+  let markers: MarkerLayer;
+  let focus: Focus;
+  let tools: Tools;
+  let hudTimer = 0;
+  let lastPhase = '';
+
+  const inCrew = (ctx: GameContext) => ctx.state.phase === 'crew';
+  const refresh = () => (hudTimer = 0);
+
+  function press(ctx: GameContext, event: Press): void {
+    const { state, bus } = ctx;
+    if (state.phase === 'boarding') {
+      if (event.type === 'action' || event.type === 'confirm') bus.send('action');
+      return;
+    }
+    refresh();
+    if (tools.overlay && event.type === 'back') return tools.close();
+    if (event.type === 'nav') {
+      if (focus.key === null) focus.set(null);
+      focus.move(event.direction);
+    } else if (event.type === 'confirm') focus.confirm();
+    else if (event.type === 'back') {
+      if (inCrew(ctx)) crew.back();
+      else {
+        if (hud.menu) hud.openMenu(null);
+        focus.set(null);
+      }
+    } else if (inCrew(ctx)) return;
+    else if (event.type === 'action') {
+      if (state.phase === 'landed') bus.send('exitShip');
+      else bus.send('action');
+    } else if (event.type === 'menu') {
+      hudTimer = 0;
+      focus.set(null);
+      focus.move('right');
+    } else if (event.type === 'view') bus.send('toggleView');
+    else if (event.type === 'target') {
+      hud.openMenu('target');
+      focus.set(null);
+      if (hud.menu) focus.move('right');
+    } else if (event.type === 'land') {
+      if (state.phase === 'space') bus.send('land');
+    } else if (event.type === 'fast') {
+      const fast = state.ship.fastTravel > 0 || canFastTravel(state.target, state.ship.referenceBody, ctx.bodies);
+      if (state.phase === 'space' && fast) bus.send('toggleFastTravel');
+    } else if (event.type === 'timeScale') bus.send('setTimeScale', { scale: TIME_SCALES[event.index]! });
+    else if (event.type === 'timeStep') bus.send('setTimeScale', { scale: stepTimeScale(state.timeScaleTarget, event.step) });
+  }
+
+  return {
+    init(ctx) {
+      const root = el('div', 'view-ui', ctx.ui);
+      input = new InputController({
+        canvas: ctx.renderer.domElement,
+        menuActive: () => ctx.state.phase !== 'boarding' && (inCrew(ctx) || tools.overlay !== null || hud.menu !== null || focus.key !== null),
+        press: (event) => press(ctx, event),
+      });
+      cockpit = new Cockpit();
+      ctx.scene.add(cockpit.group);
+      markers = new MarkerLayer(root);
+      hud = new Hud(ctx, root, input, () => ctx.bus.send('toggleView'));
+      crew = new CrewScreen(ctx, root);
+      tools = new Tools(root);
+      focus = new Focus(() => tools.overlay ?? (inCrew(ctx) ? crew.overlay : null) ?? (hud.menu ? hud.popup : root));
+      if (ctx.state.view === 'first-person') rig.userView = 'first-person';
+
+      ctx.bus.on('toggleView', () => {
+        rig.toggle();
+        refresh();
+      });
+      input.tap = (x, y) => {
+        const screen = cockpit.screenAt(ctx.camera, x, y);
+        if (screen === 'navigation') hud.openMenu('target');
+        else if (screen === 'flight') hud.openMenu('time');
+        else if (hud.menu) hud.openMenu(null);
+        focus.set(null);
+        refresh();
+      };
+      const useTouch = () => document.body.classList.add('has-touch');
+      if (matchMedia('(pointer: coarse)').matches) useTouch();
+      addEventListener('touchstart', useTouch, { once: true, passive: true });
+      addEventListener('pointerdown', (e) => {
+        if (!(e.target as HTMLElement).closest?.('.nav')) return;
+        focus.set(null);
+      });
+    },
+
+    update(ctx, dt) {
+      const { state } = ctx;
+      input.update(ctx.input, dt.real, state.phase === 'surface');
+      const look = input.takeLook();
+      const cinematicOwner = state.phase === 'crew' || state.phase === 'boarding';
+
+      if (state.phase !== lastPhase) {
+        lastPhase = state.phase;
+        focus.set(null);
+        hud.openMenu(null);
+        refresh();
+      }
+
+      if (cinematicOwner) rig.reset();
+      else {
+        rig.update(ctx, dt.real, { dragX: look.x, dragY: look.y, zoom: look.zoom, stickX: input.stickLook.x, stickY: input.stickLook.y });
+      }
+
+      const seated = !cinematicOwner && state.view === 'first-person' && state.phase !== 'surface' && rig.inside;
+      const eye = seated ? ctx.cameraPosition : new Vector3();
+      cockpit.update(ctx, seated, eye, rig.cockpitOrientation, dt.real);
+
+      crew.root.hidden = !inCrew(ctx);
+      tools.update(inCrew(ctx));
+      if (inCrew(ctx)) crew.update();
+
+      hudTimer -= dt.real;
+      if (hudTimer <= 0) {
+        hudTimer = HUD_INTERVAL;
+        hud.update(ctx, seated);
+        focus.paint();
+      }
+      markers.update(ctx, !cinematicOwner && state.view !== 'cinematic', hud.blockedAreas(), (x, y) => cockpit.blocks(ctx.camera, x, y));
+    },
+  };
+}

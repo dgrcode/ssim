@@ -1,0 +1,52 @@
+import { BackSide, Color, DoubleSide, type Texture } from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import {
+  attribute, color, float, mix, normalView, positionViewDirection, reflect, smoothstep, texture, uniform, vec3, vertexColor,
+} from 'three/tsl';
+
+/**
+ * Light that the people and terrain materials add without scene lights.
+ * `studio` is 1 on the crew selection stage, where scene lights must have no effect.
+ * `fill` is a weak light for sites on the night side.
+ */
+export const lighting = { studio: uniform(0), gain: uniform(1), fill: uniform(0) };
+
+const viewNormal = normalView.normalize();
+const key = viewNormal.dot(vec3(0.45, 0.55, 0.7).normalize()).max(0);
+const side = viewNormal.dot(vec3(-0.75, 0.15, 0.45).normalize()).max(0);
+const rim = float(1).sub(viewNormal.dot(positionViewDirection).abs()).pow(3).mul(0.35);
+const studioLight = viewNormal.y.mul(0.1).add(0.3).add(key.mul(0.68)).add(side.mul(0.22)).add(rim).mul(lighting.gain);
+
+/** Makes a lit material whose base color also obeys `lighting`. */
+export function litMaterial(base: Node<'vec3'>, roughness: Node<'float'>) {
+  const material = new MeshStandardNodeMaterial();
+  material.colorNode = base.mul(float(1).sub(lighting.studio));
+  material.emissiveNode = base.mul(studioLight.mul(lighting.studio).add(lighting.fill));
+  material.roughnessNode = roughness;
+  material.metalness = 0;
+  return material;
+}
+
+export const bodyMaterial = litMaterial(vec3(vertexColor()), attribute<'float'>('aRough', 'float'));
+
+export const shellMaterial = litMaterial(vec3(0.815, 0.838, 0.871), float(0.45));
+shellMaterial.side = DoubleSide;
+
+export function decalMaterial(map: Texture) {
+  return litMaterial(vec3(texture(map)), float(0.7));
+}
+
+const facing = normalView.normalize().dot(positionViewDirection).abs();
+const fresnel = float(1).sub(facing).pow(2.5);
+const bounce = reflect(positionViewDirection.negate(), normalView.normalize());
+const sky = mix(color(new Color(0x39414f)), color(new Color(0xbfe0ff)), smoothstep(-0.15, 0.5, bounce.y));
+const glint = bounce.dot(vec3(0.5, 0.6, 0.62).normalize()).max(0).pow(70);
+const glint2 = bounce.dot(vec3(-0.7, 0.25, 0.66).normalize()).max(0).pow(160).mul(0.6);
+
+export const visorMaterial = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+visorMaterial.colorNode = mix(sky, vec3(1, 1, 1), glint.add(glint2).min(1)).mul(lighting.gain.mul(lighting.studio).add(float(1).sub(lighting.studio).mul(lighting.fill.add(0.75))));
+visorMaterial.opacityNode = fresnel.mul(0.7).add(0.035).add(glint.add(glint2)).min(0.95);
+
+export const backdropMaterial = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: true, fog: false });
+
+export const shadowMaterial = (map: Texture) => new MeshBasicNodeMaterial({ map, transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2 });

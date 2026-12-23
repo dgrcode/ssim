@@ -1,0 +1,34 @@
+import type { BodyId } from '../core/types';
+
+/** The speed of fast travel as a fraction of the speed of light. See topic 13 in `docs/concept.md`. */
+export const FAST_TRAVEL_FRACTION = 0.1;
+
+export const SPEED_OF_LIGHT = 299792458;
+
+export const TIME_SCALES: readonly number[] = [1, 10, 30, 100, 300, 1000, 3000];
+
+/** Game seconds from ignition to lift-off on Earth. The booster builds up its thrust in this time. */
+export const THRUST_BUILD_UP = 2.5;
+
+/** Real seconds that the fast travel start and stop use. */
+export const FAST_TRAVEL_RAMP = 4;
+
+/** Acceleration of the autopilot transfer and of manual thrust, in m/s². */
+export const TRANSFER_ACCELERATION = 9.81;
+export const MANUAL_ACCELERATION = 20;
+
+/** Manual rotation speed in rad per real second. */
+export const TURN_RATE = 0.8;
+
+/** Altitude in m of the orbit that the autopilot enters. For the Sun, see `SUN_ORBIT_RADII`. */
+export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: 100e3 };
+export const SUN_ORBIT_RADII = 25;
+export const EARTH_PARKING_ALTITUDE = 200e3;
+
+/** Landing positions in the site frame of `sites.ts`, in m: +X east, -Z north. The Earth value is equal to `SHIP_LANDING_SPOT` in `src/vehicle/layout.ts`. */
+export const SHIP_LANDING_OFFSET: Partial<Record<BodyId, readonly [number, number, number]>> = {
+  earth: [-110, 0, 20],
+  moon: [0, 0, 0],
+};
+/** This is equal to `EARTH_LANDING_SPOT` in `src/vehicle/layout.ts`. */
+export const BOOSTER_LANDING_OFFSET: readonly [number, number, number] = [110, 0, 20];
