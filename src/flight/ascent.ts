@@ -4,7 +4,9 @@ import { hermite, hermiteIntegral, lookOrientation, rotated, smoothstep } from '
 import { bodyOrientation, spinVector } from './world';
 
 /** Reference ascent: time in s, altitude, climb rate, surface speed, acceleration, pitch from vertical in degrees. */
-const KEYS = [
+type Keys = readonly (readonly [number, number, number, number, number, number])[];
+
+const KEYS: Keys = [
   [0, 0, 0, 0, 0, 0],
   [10, 220, 44, 0, 0, 0],
   [30, 2000, 135, 60, 5, 8],
@@ -15,11 +17,27 @@ const KEYS = [
   [320, 165000, 400, 4600, 16, 81],
   [420, 194000, 170, 6200, 16, 86],
   [500, 200000, 0, 7380, 14, 90],
-] as const;
+];
 
-const DURATION = 500;
-const FINAL_SPEED = 7380;
-const FINAL_ALTITUDE = 200000;
+/** The ascent through the dense air of Venus: a slow climb to the thin air above the clouds, and then the turn to the orbit. */
+const VENUS_KEYS: Keys = [
+  [0, 0, 0, 0, 0, 0],
+  [60, 900, 30, 0, 0, 0],
+  [300, 10000, 42, 0, 0, 0],
+  [490, 20000, 60, 0, 0, 0],
+  [620, 30000, 90, 0, 0, 0],
+  [700, 39000, 130, 0, 2, 0],
+  [775, 53000, 230, 60, 4, 10],
+  [835, 68000, 330, 350, 8, 30],
+  [895, 90000, 420, 1300, 16, 55],
+  [995, 132000, 400, 3000, 18, 72],
+  [1095, 170000, 350, 4600, 17, 80],
+  [1345, 250000, 0, 7150, 12, 90],
+];
+
+/** Each body uses the Earth ascent, unless it has an entry here. */
+const PROFILES: Partial<Record<BodyId, Keys>> = { venus: VENUS_KEYS };
+const profileOf = (body: BodyId) => PROFILES[body] ?? KEYS;
 
 export interface AscentPlan {
   body: BodyId;
@@ -42,7 +60,7 @@ export function planAscent(ctx: GameContext, body: BodyId, origin: Vector3, upri
   const east = new Vector3(1, 0, 0).applyQuaternion(upright);
   return {
     body, origin: origin.clone(), east, upright: upright.clone(), start: ctx.state.time,
-    duration: DURATION * (altitude < 150000 ? 0.85 : 1),
+    duration: profileOf(body).at(-1)![0] * (altitude < 150000 ? 0.85 : 1),
     altitude,
     groundSpeed: new Vector3().crossVectors(spinVector(ctx, body), origin).dot(east),
     orbitSpeed: Math.sqrt(data.mu / (data.radius + altitude)),
@@ -51,14 +69,16 @@ export function planAscent(ctx: GameContext, body: BodyId, origin: Vector3, upri
 
 /** Altitude gain, surface-relative speed, distance downrange, and pitch at `t` seconds after lift-off. */
 export function ascentProfile(plan: AscentPlan, t: number) {
-  const timeScale = plan.duration / DURATION;
-  const heightScale = plan.altitude / FINAL_ALTITUDE;
-  const speedScale = (plan.orbitSpeed - plan.groundSpeed) / FINAL_SPEED;
+  const keys = profileOf(plan.body);
+  const [duration, finalAltitude, , finalSpeed] = keys.at(-1)!;
+  const timeScale = plan.duration / duration;
+  const heightScale = plan.altitude / finalAltitude;
+  const speedScale = (plan.orbitSpeed - plan.groundSpeed) / finalSpeed;
   const u = Math.max(0, t / timeScale);
   let distance = 0;
-  for (let i = 1; i < KEYS.length; i++) {
-    const a = KEYS[i - 1]!;
-    const b = KEYS[i]!;
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1]!;
+    const b = keys[i]!;
     const span = b[0] - a[0];
     if (u < b[0]) {
       const x = (u - a[0]) / span;
@@ -73,8 +93,8 @@ export function ascentProfile(plan: AscentPlan, t: number) {
   }
   return {
     height: plan.altitude,
-    speed: FINAL_SPEED * speedScale,
-    distance: (distance + (u - DURATION) * FINAL_SPEED) * speedScale * timeScale,
+    speed: finalSpeed * speedScale,
+    distance: (distance + (u - duration) * finalSpeed) * speedScale * timeScale,
     pitch: Math.PI / 2,
   };
 }

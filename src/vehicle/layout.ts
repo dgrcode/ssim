@@ -45,5 +45,8 @@ export const SHIP_LANDING_SPOT = new Vector3(-110, 0, 20);
 /** The center of the booster landing spot of the Earth site, at ground level. */
 export const EARTH_LANDING_SPOT = new Vector3(110, 0, 20);
 
+/** The east coordinate of the ship landing spot of the Venus site. The booster waits at the site origin. */
+export const SHIP_LANDING_OFFSET = -90;
+
 /** The radius of the Moon landing pad. The pad center is the site origin. */
 export const MOON_PAD_RADIUS = 35;

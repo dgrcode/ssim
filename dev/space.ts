@@ -55,10 +55,10 @@ const PRESETS: Record<string, Preset> = {
   marsground: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 60, pitch: 4, fov: 75, model: true },
   marssunset: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 270, pitch: 4, fov: 75, model: true },
   marsclimb: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 15000, heading: 270, pitch: -10 },
-  venus: { date: '2026-09-01T00:00:00Z', body: 'venus', latitude: 0, longitude: 0, altitude: 9e6, heading: 0, pitch: -89.9 },
-  venuslimb: { date: '2026-09-01T00:00:00Z', body: 'venus', latitude: 10, longitude: 0, altitude: 250000, heading: 80, pitch: -16 },
-  venusclouds: { date: '2026-09-01T00:00:00Z', body: 'venus', latitude: -8, longitude: -5, altitude: 56000, heading: 270, pitch: 0 },
-  venusground: { date: '2026-09-01T00:00:00Z', body: 'venus', latitude: -8, longitude: -5, altitude: 12, heading: 60, pitch: 4, fov: 75, model: true },
+  venus: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: 0, longitude: -57, altitude: 9e6, heading: 0, pitch: -89.9 },
+  venuslimb: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: 10, longitude: -57, altitude: 250000, heading: 80, pitch: -16 },
+  venusclouds: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: -7.5, longitude: -57, altitude: 56000, heading: 270, pitch: 0 },
+  venusground: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: -7.5, longitude: -57, altitude: 12, heading: 60, pitch: 4, fov: 75, model: true },
   stars: { date: '2026-04-15T06:00:00Z', body: 'earth', latitude: 0, longitude: 0, altitude: 2e7, heading: 0, pitch: 0, fov: 80 },
 };
 

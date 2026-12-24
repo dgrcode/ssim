@@ -41,7 +41,10 @@ const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
   ],
   moon: BASE,
   mars: BASE,
-  venus: BASE,
+  venus: [
+    ...BASE, { x: 0, z: 0, r: 9 }, { x: -45, z: -60, r: 7 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
+    { x: 40, z: -105, r: 6 }, { x: 62, z: -105, r: 6 },
+  ],
 };
 
 interface Member {

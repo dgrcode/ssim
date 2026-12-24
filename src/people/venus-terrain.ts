@@ -1,7 +1,7 @@
 import { Color, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { exp, float, mix, mx_noise_float, mx_worley_noise_vec2, output, positionLocal, positionView, smoothstep as step, uniform, vec3, vec4, vertexColor } from 'three/tsl';
 import type { Site } from '../core/sites';
-import { MOON_PAD_RADIUS } from '../vehicle/layout';
+import { EARTH_LANDING_SPOT, MOON_PAD_RADIUS, SHIP_LANDING_OFFSET } from '../vehicle/layout';
 import { Anchored } from './anchored';
 import { seeded } from './look';
 import { litMaterial } from './materials';
@@ -19,7 +19,7 @@ const smooth = (a: number, b: number, v: number) => {
 /** Flat volcanic plains with low steps of rock, and worn ridges far away. The height is never below zero. */
 export function venusRelief(x: number, z: number, flat: number): number {
   const d = Math.hypot(x, z);
-  const ledges = smooth(45, 160, d) * smooth(0.55, 0.62, noise(x / 38, z / 38, 61)) * 0.7;
+  const ledges = smooth(130, 220, d) * smooth(0.55, 0.62, noise(x / 38, z / 38, 61)) * 0.7;
   const swell = smooth(90, 500, d) * noise(x / 240, z / 240, 62) * 4 + smooth(flat, flat + 900, d) * noise(x / 800, z / 800, 63) * 22;
   const ridge = smooth(0.52, 0.8, noise(x / 1400, z / 1400, 64) * 0.75 + noise(x / 330, z / 330, 65) * 0.25) * 210 * smooth(1800, 3800, d);
   return ledges + swell + ridge;
@@ -65,14 +65,15 @@ function venusRocks(height: (x: number, z: number) => number, lowQuality: boolea
         const reach = clear + (radius - clear) * random() ** bias;
         const x = Math.cos(angle) * reach;
         const z = Math.sin(angle) * reach;
+        const onSpot = Math.hypot(x - SHIP_LANDING_OFFSET, z) < 13 + size || Math.hypot(x - EARTH_LANDING_SPOT.x, z - EARTH_LANDING_SPOT.z) < 10 + size;
         const squash = flat[0] + random() * (flat[1] - flat[0]);
         const rise = size * squash * (random() * 0.5 - 0.15);
         const depth = size * (0.65 + random() * 0.35);
         matrix.compose(new Vector3(x, height(x, z) + rise, z), turn.setFromAxisAngle(up, random() * 7), new Vector3(size, size * squash, depth));
-        mesh.setMatrixAt(n, matrix);
+        mesh.setMatrixAt(n, onSpot ? matrix.makeScale(0, 0, 0) : matrix);
         mesh.setColorAt(n, tint.setScalar(0.75 + random() * 0.45));
         const top = rise + size * squash * 0.86;
-        if (top > 0.25) rocks.push({ x, z, r: ((size + depth) / 2) * 0.86, top });
+        if (top > 0.25 && !onSpot) rocks.push({ x, z, r: ((size + depth) / 2) * 0.86, top });
       }
       mesh.frustumCulled = false;
       mesh.castShadow = mesh.receiveShadow = true;
@@ -91,7 +92,7 @@ export function buildVenusTerrain(site: Site, radius: number, lowQuality: boolea
   const presence = uniform(1);
   const daylight = uniform(1);
   const height = (x: number, z: number) => grid.height(x, z) - SINK;
-  const pad = (x: number, z: number) => (Math.hypot(x, z) < MOON_PAD_RADIUS ? 0.1 : -Infinity);
+  const pad = (x: number, z: number) => (Math.hypot(x, z) < MOON_PAD_RADIUS || Math.hypot(x - SHIP_LANDING_OFFSET, z) < 13 ? 0.1 : -Infinity);
 
   const warp = vec3(mx_noise_float(positionLocal.mul(0.7)), 0, mx_noise_float(positionLocal.mul(0.7).add(19))).mul(0.35);
   const cells = mx_worley_noise_vec2(vec3(positionLocal.x, 0, positionLocal.z).mul(0.62).add(warp));

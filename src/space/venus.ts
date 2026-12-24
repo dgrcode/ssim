@@ -28,7 +28,7 @@ const VENUS_AIR: AirModel = {
 };
 
 /** The mean color of the ground, in linear RGB. See `VENUS_COLORS` in `src/people/venus-terrain.ts`. */
-const GROUND_COLOR = vec3(0.12, 0.1, 0.085);
+const GROUND_COLOR = vec3(0.14, 0.118, 0.098);
 
 /** The radiance of the sky below the clouds, at the horizon and at the zenith. See `VENUS_HAZE` in `src/people/venus-terrain.ts`. */
 const HORIZON = vec3(0.62, 0.29, 0.075);

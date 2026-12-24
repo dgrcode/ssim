@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { Vector3 } from 'three';
 import { goToStart } from '../src/debug';
 import { createSim } from './flight.harness';
 import { SITES } from '../src/core/sites';
@@ -56,3 +57,31 @@ test('the landing on Venus stays slow in the dense air', () => {
   expect(sim.record.alerts.aerodynamic).toBe(0);
   expect(sim.record.lowest).toBeGreaterThan(-1);
 }, 30_000);
+
+test('the ship takes off from Venus on a booster, the booster lands, and the ship returns to Earth', () => {
+  const sim = createSim();
+  goToStart(sim.ctx, { init() {}, update: (_ctx, dt) => sim.flight.update(dt) }, 'venus-surface');
+  sim.record.lowest = Infinity;
+  sim.send('takeOff');
+  expect(sim.state()).toMatchObject({ phase: 'launchpad', booster: { attached: true }, ship: { referenceBody: 'venus' } });
+  sim.scale(100);
+  sim.send('action');
+  sim.until(() => sim.state().launch.waitingFor === 'ignition');
+  sim.send('action');
+  sim.record.alerts = {};
+  sim.until(() => sim.state().launch.waitingFor === 'separation');
+  sim.send('action');
+  sim.until(() => sim.state().phase === 'space' && sim.state().booster.landed);
+  expect(sim.record.alerts.aerodynamic).toBeLessThan(2);
+  expect(sim.altitude('venus')).toBeCloseTo(SITES.venus!.orbitAltitude, -4);
+  const venus = sim.ctx.ephemeris.position('venus', sim.state().time, new Vector3());
+  expect(sim.state().booster.position.distanceTo(venus) - sim.ctx.bodies.venus.radius).toBeLessThan(100);
+  sim.scale(3000);
+  sim.send('setTarget', { body: 'earth' });
+  sim.send('land');
+  sim.until(() => sim.state().phase === 'landed', 900);
+  expect(sim.state().ship).toMatchObject({ landedOn: 'earth', crashIndicator: false });
+  expect(sim.record.lowest).toBeGreaterThan(-1);
+  sim.send('takeOff');
+  expect(sim.state()).toMatchObject({ phase: 'launchpad', booster: { attached: true }, ship: { referenceBody: 'earth' } });
+}, 60_000);
