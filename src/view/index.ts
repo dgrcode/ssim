@@ -11,6 +11,8 @@ import { stepTimeScale, TIME_SCALES } from './mapping';
 import { MarkerLayer } from './markerLayer';
 import { canFastTravel } from './shots';
 import { Tools } from './tools';
+import { Visor } from './visor';
+import { arrowInsets, visorAreas } from './visorHud';
 import './view.css';
 
 /** The time between two updates of the text indicators, in s. */
@@ -19,6 +21,7 @@ const HUD_INTERVAL = 0.1;
 export function createViewModule(): GameModule {
   const rig = new CameraRig();
   let cockpit: Cockpit;
+  let visor: Visor;
   let input: InputController;
   let hud: Hud;
   let crew: CrewScreen;
@@ -81,7 +84,8 @@ export function createViewModule(): GameModule {
         press: (event) => press(ctx, event),
       });
       cockpit = new Cockpit();
-      ctx.scene.add(cockpit.group);
+      visor = new Visor();
+      ctx.scene.add(cockpit.group, visor.mesh);
       markers = new MarkerLayer(root);
       hud = new Hud(ctx, root, input, () => ctx.bus.send('toggleView'));
       crew = new CrewScreen(ctx, root);
@@ -131,6 +135,8 @@ export function createViewModule(): GameModule {
       const seated = !cinematicOwner && state.view === 'first-person' && state.phase !== 'surface' && rig.inside;
       const eye = seated ? ctx.cameraPosition : new Vector3();
       cockpit.update(ctx, seated, eye, rig.cockpitOrientation, dt.real);
+      const helmet = state.phase === 'surface' && state.view === 'first-person' && rig.inside;
+      visor.update(ctx, helmet, dt.real);
 
       crew.root.hidden = !inCrew(ctx);
       tools.update(inCrew(ctx));
@@ -142,7 +148,9 @@ export function createViewModule(): GameModule {
         hud.update(ctx, seated);
         focus.paint();
       }
-      markers.update(ctx, !cinematicOwner && state.view !== 'cinematic', hud.blockedAreas(), (x, y) => cockpit.blocks(ctx.camera, x, y));
+      const areas = [...hud.blockedAreas(), ...(helmet ? visorAreas(innerWidth, innerHeight) : [])];
+      const edges = helmet ? arrowInsets(innerWidth, innerHeight, state.captain.quad === 'driving') : null;
+      markers.update(ctx, !cinematicOwner && state.view !== 'cinematic', areas, (x, y) => cockpit.blocks(ctx.camera, x, y), helmet || seated, edges);
     },
   };
 }

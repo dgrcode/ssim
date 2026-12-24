@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { AlertLevel, BodyId, GameContext, TimeLimitReason } from '../core/types';
-import { el, escapeHtml, flagUrl, setHtml } from './dom';
+import { el, setHtml } from './dom';
 import { formatFarDistance } from './format';
 import { icon, type IconName } from './icons';
 import type { InputController } from './input';
@@ -8,6 +8,7 @@ import { TIME_SCALES } from './mapping';
 import type { Rect } from './markers';
 import { buildReadouts, outsideGases, type Readout, type ReadoutId } from './readouts';
 import { canFastTravel, showsAutopilot } from './shots';
+import { textSvg } from './strokeFont';
 import { TimelineView } from './timelineView';
 
 export type Menu = 'target' | 'time' | null;
@@ -48,8 +49,6 @@ export class Hud {
   private crash: HTMLElement;
   private dock: HTMLElement;
   private fuel: HTMLElement;
-  private helmet: HTMLElement;
-  private suitTag: HTMLElement;
   private touch: HTMLElement;
   private timeline: TimelineView;
   private actions = new Map<string, Action>();
@@ -59,8 +58,6 @@ export class Hud {
 
   constructor(private ctx: GameContext, parent: HTMLElement, private input: InputController, private onView: () => void) {
     this.root = el('div', 'hud', parent);
-    this.helmet = el('div', 'helmet', this.root, `<div class="visor"></div>`);
-    this.suitTag = el('div', 'suit-tag', this.helmet);
     this.left = el('div', 'panel readouts left', this.root);
     this.right = el('div', 'panel readouts right', this.root);
     this.top = el('div', 'top', this.root);
@@ -132,9 +129,16 @@ export class Hud {
     if (this.menu) this.drawMenu();
   }
 
+  /** True when the view is from the eyes of a person. The controls then look like light on a glass. */
+  private projected = false;
+
+  private label(text: string): string {
+    return `<span>${text}</span>${this.projected ? textSvg(text.toUpperCase(), 9, 1.2) : ''}`;
+  }
+
   private button(action: Action, extra = ''): string {
     this.actions.set(action.key, action);
-    return `<button class="btn nav${action.primary ? ' primary' : ''}${action.on ? ' on' : ''} ${extra}" data-run="${action.key}" data-key="${action.key}" ${action.primary ? ' data-primary' : ''}${action.disabled ? ' disabled' : ''}>${icon(action.icon)}<span>${action.label}</span></button>`;
+    return `<button class="btn nav${action.primary ? ' primary' : ''}${action.on ? ' on' : ''} ${extra}" data-run="${action.key}" data-key="${action.key}" ${action.primary ? ' data-primary' : ''}${action.disabled ? ' disabled' : ''}>${icon(action.icon)}${this.label(action.label)}</button>`;
   }
 
   private drawMenu(): void {
@@ -246,10 +250,8 @@ export class Hud {
     this.root.classList.toggle('in-cockpit', inCockpit);
     this.root.classList.toggle('in-helmet', helmet);
 
-    this.helmet.hidden = !helmet;
-    const captain = state.crew[0];
-    this.suitTag.hidden = !captain;
-    if (helmet && captain) setHtml(this.suitTag, `<img src="${flagUrl(captain.country)}" alt=""><span>${escapeHtml(captain.name)}</span>`);
+    this.projected = helmet || inCockpit;
+    this.root.classList.toggle('projected', this.projected);
 
     const readouts = buildReadouts(state, bodies);
     const gases = outsideGases(state);
@@ -264,7 +266,9 @@ export class Hud {
 
     const chips = ALERTS.flatMap(([key, iconName, label]) => {
       const level = state.environment.alerts[key];
-      return level === 'normal' ? [] : [`<div class="alert ${level}">${icon(level)}${icon(iconName)}<span><b>${LEVEL_WORD[level]}</b>${label}</span></div>`];
+      if (level === 'normal') return [];
+      const words = this.projected ? textSvg(`${LEVEL_WORD[level]} ${label}`.toUpperCase(), 9, 1.2) : '';
+      return [`<div class="alert ${level}">${icon(level)}${icon(iconName)}<span><b>${LEVEL_WORD[level]}</b>${label}</span>${words}</div>`];
     });
     const scale = Math.round(state.timeScale).toLocaleString('en-US');
     const limited = this.isTimeLimited(state.timeScale, state.timeScaleTarget);

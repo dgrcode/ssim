@@ -144,6 +144,8 @@ export interface CaptainState {
   grounded: boolean;
   /** `near`: the captain can get on the quad. `null`: there is no quad in reach. */
   quad: 'near' | 'driving' | null;
+  /** False when the night or a hill hides the Sun from the captain. */
+  sunlit: boolean;
 }
 
 export type LaunchEventId = 'countdown' | 'ignition' | 'separation' | 'booster-landing' | 'orbit';

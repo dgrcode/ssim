@@ -104,15 +104,32 @@
 .mark-label.target { border-color: var(--accent); }
 .mark-label.dim { opacity: 0.75; }
 
-.helmet { position: absolute; inset: 0; }
-.helmet .visor { position: absolute; inset: 3.5% 2.5%; border-radius: 14% / 24%; border: 1px solid rgba(220, 228, 238, 0.5); box-shadow: 0 0 0 100vmax rgba(8, 9, 11, 0.97), 0 0 0 5px #2b2f36; }
-.suit-tag { position: absolute; top: calc(3.5% + 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 12px; border: 1px solid var(--line); background: var(--panel); font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
-.suit-tag img { width: 24px; height: 18px; }
-.in-helmet .readouts { top: 9%; width: 196px; }
-.in-helmet .readouts.left { left: 6%; }
-.in-helmet .readouts.right { right: 6%; }
-.in-helmet .top { top: 13%; }
+.in-helmet .readouts { display: none; }
+.in-helmet .top { top: 104px; }
 .in-helmet .dock { bottom: calc(6% + env(safe-area-inset-bottom)); }
+
+.stroke-text { display: none; overflow: visible; max-width: 100%; }
+.projected { --glow: #8fd0ff; }
+.projected .stroke-text { display: block; }
+.projected .btn, .projected .chip, .projected .alert { background: radial-gradient(60% 90% at 50% 50%, rgba(2, 10, 22, 0.55), rgba(2, 10, 22, 0.15)); border: 0; border-radius: 0; box-shadow: none; }
+.projected .btn { position: relative; color: var(--glow); filter: drop-shadow(0 0 4px rgba(90, 170, 255, 0.75)); }
+.projected .btn span, .projected .alert span { display: none; }
+.projected .btn::before, .projected .alert::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.75; background: linear-gradient(currentColor 0 0) top left / 14px 1px, linear-gradient(currentColor 0 0) top left / 1px 10px, linear-gradient(currentColor 0 0) top right / 14px 1px, linear-gradient(currentColor 0 0) top right / 1px 10px, linear-gradient(currentColor 0 0) bottom left / 14px 1px, linear-gradient(currentColor 0 0) bottom left / 1px 10px, linear-gradient(currentColor 0 0) bottom right / 14px 1px, linear-gradient(currentColor 0 0) bottom right / 1px 10px; background-repeat: no-repeat; }
+.projected .btn.primary, .projected .btn.on { color: #eaf6ff; box-shadow: none; }
+.projected .btn.primary::after, .projected .btn.on::after { content: ''; position: absolute; left: 20%; right: 20%; bottom: 0; height: 2px; background: currentColor; }
+.projected .btn:not(:disabled):hover { background: radial-gradient(60% 90% at 50% 50%, rgba(60, 140, 220, 0.4), rgba(60, 140, 220, 0.12)); }
+.projected .hold { background: radial-gradient(60% 90% at 50% 50%, rgba(2, 10, 22, 0.55), rgba(2, 10, 22, 0.15)); border-color: var(--glow); color: var(--glow); }
+.projected .chip { color: var(--glow); text-shadow: 0 0 6px rgba(90, 170, 255, 0.8); }
+.projected .alert { position: relative; filter: drop-shadow(0 0 4px currentColor); }
+.projected.markers { filter: drop-shadow(0 0 1.5px rgba(0, 8, 20, 0.9)) drop-shadow(0 0 4px rgba(90, 170, 255, 0.8)); }
+.projected.markers line { stroke: var(--glow); }
+.projected .mark-ring { border: 1.5px solid var(--glow); filter: none; -webkit-mask: conic-gradient(from 20deg, #000 50deg, transparent 0 90deg, #000 0 140deg, transparent 0 180deg, #000 0 230deg, transparent 0 270deg, #000 0 320deg, transparent 0); mask: conic-gradient(from 20deg, #000 50deg, transparent 0 90deg, #000 0 140deg, transparent 0 180deg, #000 0 230deg, transparent 0 270deg, #000 0 320deg, transparent 0); }
+.projected .mark-ring.target { border-color: #eaf6ff; -webkit-mask: none; mask: none; }
+.projected .mark-ring.edge { border: 0; -webkit-mask: none; mask: none; }
+.projected .mark-ring.edge::after { background: var(--glow); }
+.projected .mark-label { gap: 1px; padding: 2px 0 3px 7px; border: 0; background: linear-gradient(90deg, var(--glow), transparent) bottom left / 100% 1px no-repeat; color: var(--glow); }
+.projected .mark-label .stroke-text:first-child { color: #eaf6ff; }
+.in-helmet ~ .tools .tool, .in-cockpit ~ .tools .tool { background: radial-gradient(60% 90% at 50% 50%, rgba(2, 10, 22, 0.55), rgba(2, 10, 22, 0.1)); border: 0; color: #8fd0ff; filter: drop-shadow(0 0 4px rgba(90, 170, 255, 0.75)); }
 
 @media (min-aspect-ratio: 13/10) {
   .in-cockpit:not(.with-timeline) .readouts { display: none; }
@@ -175,7 +192,7 @@ body.has-touch .autopilot { bottom: calc(250px + env(safe-area-inset-bottom)); }
 
 .tools { position: absolute; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 8px; z-index: 2; }
 .tools .tool { min-width: 72px; min-height: 56px; padding: 6px 8px; font-size: 9.5px !important; }
-.in-helmet ~ .tools { bottom: 7%; }
+.in-helmet ~ .tools { top: auto; right: 17%; translate: none; bottom: calc(10% + env(safe-area-inset-bottom)); rotate: -7deg; }
 .credits-panel { position: absolute; inset: 8% 12%; display: flex; flex-direction: column; gap: 10px; padding: 16px; z-index: 5; pointer-events: auto; background: #07080a !important; }
 .credits-panel ul { margin: 0; padding: 0; list-style: none; overflow: auto; }
 .credits-panel li { padding: 8px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
@@ -214,9 +231,6 @@ body.has-touch .autopilot { bottom: calc(250px + env(safe-area-inset-bottom)); }
   .top { top: auto; bottom: 232px; max-width: calc(100% - 16px); }
   .chip, .alert { padding: 4px 8px; font-size: 10px; }
   .crash { top: 34%; }
-  .in-helmet .readouts { top: 10%; width: 132px; }
-  .in-helmet .readouts.left { left: 5%; }
-  .in-helmet .readouts.right { right: 5%; }
 
   .crew-sheet { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 62%; padding: 0 8px 8px; }
   .crew-title { padding: 8px 2px; }
@@ -236,7 +250,6 @@ body.has-touch .autopilot { bottom: calc(250px + env(safe-area-inset-bottom)); }
 
 @media (max-height: 500px) {
   .readouts .r-gravity, .readouts .r-radio { display: none; }
-  .in-helmet .readouts .r-gravity, .in-helmet .readouts .r-radio { display: flex; }
   .stick { bottom: 10px; left: 14px; }
   .hold { bottom: 16px; right: 14px; }
   body.has-touch .hud .autopilot, .hud .autopilot { left: 162px; top: 8px; bottom: auto; }
@@ -264,4 +277,9 @@ body.has-touch .autopilot { bottom: calc(250px + env(safe-area-inset-bottom)); }
 @media (max-height: 500px) and (min-width: 721px) {
   .tools { right: 176px; translate: none; }
   .tools.first { right: 14px; top: auto; bottom: 8px; }
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .in-helmet ~ .tools { rotate: none; right: 12%; bottom: calc(225px + env(safe-area-inset-bottom)); }
+  .projected.markers .stroke-text { zoom: 0.85; }
 }

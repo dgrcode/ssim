@@ -12,6 +12,8 @@ export interface Insets {
   right: number;
   top: number;
   bottom: number;
+  /** True for an oval between the distances, and not a rectangle. */
+  round?: boolean;
 }
 
 export interface Projection {
@@ -26,9 +28,16 @@ export interface Projection {
 
 const view = new Vector3();
 const inverse = new Quaternion();
+const heading = new Vector3();
 
-/** Projects a position relative to the camera, in world axes, to the screen. */
-export function projectMarker(relative: Vector3, camera: Quaternion, vp: Viewport, insets: Insets): Projection {
+/** The part of a direction to the back at which an arrow points fully to the bottom. */
+const FULLY_BEHIND = 0.3;
+
+/**
+ * Projects a position relative to the camera, in world axes, to the screen.
+ * The arrow to an object behind the viewer points to the bottom. With `up`, "behind" does not depend on how far the viewer looks up or down.
+ */
+export function projectMarker(relative: Vector3, camera: Quaternion, vp: Viewport, insets: Insets, up: Vector3 | null = null): Projection {
   view.copy(relative).applyQuaternion(inverse.copy(camera).invert());
   const behind = view.z >= 0;
   const focal = vp.height / 2 / Math.tan((vp.fov * Math.PI) / 360);
@@ -41,10 +50,15 @@ export function projectMarker(relative: Vector3, camera: Quaternion, vp: Viewpor
   }
   let dx = view.x;
   let dy = -view.y;
+  heading.set(0, 0, -1).applyQuaternion(camera);
+  if (up) heading.addScaledVector(up, -heading.dot(up));
+  const back = -relative.dot(heading.normalize());
+  const turn = Math.min(1, Math.max(0, back / (FULLY_BEHIND * relative.length())));
+  dy += (Math.hypot(dy, back) - dy) * turn;
   if (Math.hypot(dx, dy) < 1e-9 * Math.abs(view.z) || (dx === 0 && dy === 0)) [dx, dy] = [0, 1];
   const halfW = dx > 0 ? vp.width - insets.right - cx : cx - insets.left;
   const halfH = dy > 0 ? vp.height - insets.bottom - cy : cy - insets.top;
-  const scale = Math.min(halfW / Math.abs(dx), halfH / Math.abs(dy));
+  const scale = insets.round ? 1 / Math.hypot(dx / halfW, dy / halfH) : Math.min(halfW / Math.abs(dx), halfH / Math.abs(dy));
   return { x: cx + dx * scale, y: cy + dy * scale, onScreen: false, behind, angle: Math.atan2(dy, dx) };
 }
 

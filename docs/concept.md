@@ -192,3 +192,15 @@ An electric quad stands near the ship on the Moon. The captain walks to it and g
 - The headlights become bright in a shadow and at night.
 - The captain walks to the side of the quad, holds the handlebar, steps on the foot board, and brings the other leg over the seat. To get off, they do the same in the opposite direction.
 - Controls: `R` or the X button gets on and off. The movement keys or the left stick drive and steer. Space or the A button brakes.
+
+## 26. Helmet view
+
+The view from inside the helmet shows what a person in a suit sees. The data is light on the glass, and not boxes on top of the picture.
+
+- The rim of the helmet is close to the eye, so it is soft. Sunlight falls on its inner side.
+- The curved glass reflects the ground and the sky at its edges. The Sun makes glare, and fine scratches shine around it. When a hill, the ship, or the night hides the Sun, there is no glare.
+- The glass shows the time outside, the temperature, the pressure, the atmosphere, the gravity, the signal delay, and the name and the flag. On the quad it also shows the speed. It shows only values that the game calculates.
+- The data follows the round shape of the glass. The scales for the temperature and the gravity are arcs along the rim.
+- An arrow on the glass shows the direction to an object out of view. For an object behind the person, the arrow points to the bottom.
+- Marks on the glass show the Sun, the planets, the moons, and the ship. The cabin uses the same marks.
+- The glass is darker on a body with an atmosphere, so that the data is clear in front of a bright sky.

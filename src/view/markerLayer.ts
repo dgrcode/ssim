@@ -1,8 +1,10 @@
 import { Vector3 } from 'three';
-import type { BodyId, GameContext } from '../core/types';
+import { SHIP_HEIGHT } from '../core/sites';
+import type { GameContext } from '../core/types';
 import { el, setHtml } from './dom';
 import { formatFarDistance } from './format';
-import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers, type Rect } from './markers';
+import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers, type Insets, type Rect } from './markers';
+import { textSvg } from './strokeFont';
 
 interface Mark {
   ring: HTMLElement;
@@ -10,11 +12,23 @@ interface Mark {
   line: SVGLineElement;
 }
 
+/** An object that gets a mark. Positions are relative to the camera. */
+interface Item {
+  id: string;
+  name: string;
+  /** The radius in m, or 0 for an object that is not a body. */
+  radius: number;
+  relative: Vector3;
+}
+
+/** The distance in m from which the ship gets a mark on foot. */
+const SHIP_MARK_FROM = 60;
+
 /** Augmented-reality marks on the screen positions of the bodies. */
 export class MarkerLayer {
   private root: HTMLElement;
   private lines: SVGSVGElement;
-  private marks = new Map<BodyId, Mark>();
+  private marks = new Map<string, Mark>();
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'markers', parent);
@@ -22,7 +36,7 @@ export class MarkerLayer {
     this.root.append(this.lines);
   }
 
-  private mark(id: BodyId): Mark {
+  private mark(id: string): Mark {
     let mark = this.marks.get(id);
     if (!mark) {
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
@@ -42,36 +56,47 @@ export class MarkerLayer {
   /**
    * `blocked` are the areas of panels that labels must not cover.
    * `covered` is true for a screen point behind a part of the cockpit.
+   * `projected` draws the marks as light on a glass. `edges` is the space between the edge arrows and the window.
    */
-  update(ctx: GameContext, visible: boolean, blocked: readonly Rect[], covered: (x: number, y: number) => boolean): void {
+  update(ctx: GameContext, visible: boolean, blocked: readonly Rect[], covered: (x: number, y: number) => boolean, projected = false, edges: Insets | null = null): void {
     this.root.hidden = !visible;
+    this.root.classList.toggle('projected', projected);
     if (!visible) return;
     const { state, camera, cameraPosition, ephemeris, bodies } = ctx;
     const vp = { width: innerWidth, height: innerHeight, fov: camera.fov };
     const small = innerWidth < 720;
-    const insets = { left: 28, right: 28, top: small ? 150 : 90, bottom: small ? 230 : 130 };
-    const all = Object.values(bodies).map((body) => ({ body, relative: ephemeris.position(body.id, state.time, new Vector3()).sub(cameraPosition) }));
-    all.sort((a, b) => Number(b.body.id === state.target) - Number(a.body.id === state.target) || a.relative.length() - b.relative.length());
+    const insets = edges ?? { left: 28, right: 28, top: small ? 150 : 90, bottom: small ? 230 : 130 };
+    const all: Item[] = Object.values(bodies).map(({ id, name, radius }) => ({ id, name, radius, relative: ephemeris.position(id, state.time, new Vector3()).sub(cameraPosition) }));
+    if (state.phase === 'surface') {
+      const middle = new Vector3(0, SHIP_HEIGHT / 2, 0).applyQuaternion(state.ship.orientation).add(state.ship.position);
+      if (middle.distanceTo(state.captain.position) > SHIP_MARK_FROM) all.push({ id: 'ship', name: 'Ship', radius: 0, relative: middle.sub(cameraPosition) });
+      else if (this.marks.has('ship')) this.show(this.mark('ship'), false);
+    } else if (this.marks.has('ship')) this.show(this.mark('ship'), false);
+    all.sort((a, b) => Number(b.id === state.target) - Number(a.id === state.target) || a.relative.length() - b.relative.length());
 
-    const projected = all.map(({ relative }) => projectMarker(relative, camera.quaternion, vp, insets));
-    const edge = projected.filter((p, i) => !p.onScreen && all[i]!.relative.length() - all[i]!.body.radius >= all[i]!.body.radius * 0.6);
+    const up = state.phase === 'surface' ? ephemeris.position(state.ship.referenceBody, state.time, new Vector3()).sub(state.captain.position).normalize().negate() : null;
+    const places = all.map(({ relative }) => projectMarker(relative, camera.quaternion, vp, insets, up));
+    const edge = places.filter((p, i) => !p.onScreen && all[i]!.relative.length() - all[i]!.radius >= all[i]!.radius * 0.6);
     for (const p of edge) {
       const panel = blocked.find((r) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height);
-      if (panel) p.x = p.x > vp.width / 2 ? panel.x - 20 : panel.x + panel.width + 20;
+      if (!panel) continue;
+      if (projected) p.y = panel.y + panel.height + 24;
+      else p.x = p.x > vp.width / 2 ? panel.x - 20 : panel.x + panel.width + 20;
     }
     spreadEdgeMarkers(edge, vp).forEach((position, i) => Object.assign(edge[i]!, position));
 
-    const shown: { id: BodyId; x: number; y: number }[] = [];
+    const shown: { id: string; x: number; y: number; reach: number }[] = [];
     const requests = [];
-    for (const [index, { body, relative }] of all.entries()) {
+    for (const [index, body] of all.entries()) {
+      const { relative } = body;
       const mark = this.mark(body.id);
       const distance = relative.length() - body.radius;
       if (distance < body.radius * 0.6) {
         this.show(mark, false);
         continue;
       }
-      const p = projected[index]!;
-      const hider = all.find((o) => o.body !== body && isOccluded(relative, o.relative, o.body.radius));
+      const p = places[index]!;
+      const hider = all.find((o) => o !== body && o.radius > 0 && isOccluded(relative, o.relative, o.radius));
       const isTarget = state.target === body.id;
       const dim = !!hider || (p.onScreen && covered(p.x, p.y));
       this.show(mark, true);
@@ -81,15 +106,18 @@ export class MarkerLayer {
       mark.ring.className = `mark-ring${p.onScreen ? '' : ' edge'}${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
       mark.ring.style.cssText = `width:${size}px;height:${size}px;transform:translate(${p.x - size / 2}px,${p.y - size / 2}px)${p.onScreen ? '' : ` rotate(${p.angle}rad)`}`;
       mark.label.className = `mark-label${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
-      setHtml(mark.label, `<b>${body.name}</b><span>${formatFarDistance(distance)}</span>${hider ? `<em>OCCULTED · ${hider.body.name}</em>` : ''}`);
-      const gap = (p.onScreen ? Math.min(size / 2, 60) : 14) + 8;
-      shown.push({ id: body.id, x: p.x, y: p.y });
-      requests.push({ id: body.id as string, x: p.x, y: p.y, width: mark.label.offsetWidth, height: mark.label.offsetHeight, gap });
+      setHtml(mark.label, projected
+        ? `${textSvg(body.name.toUpperCase(), 11, 1.5)}${textSvg(formatFarDistance(distance), 9, 1.1)}${hider ? textSvg(`BEHIND ${hider.name.toUpperCase()}`, 7, 1) : ''}`
+        : `<b>${body.name}</b><span>${formatFarDistance(distance)}</span>${hider ? `<em>OCCULTED · ${hider.name}</em>` : ''}`);
+      const reach = p.onScreen ? size / 2 : 14;
+      const gap = Math.min(reach, 60) + (projected ? 20 : 8);
+      shown.push({ id: body.id, x: p.x, y: p.y, reach });
+      requests.push({ id: body.id, x: p.x, y: p.y, width: mark.label.offsetWidth, height: mark.label.offsetHeight, gap });
     }
 
     const rings = requests.map((r) => ({ x: r.x - 14, y: r.y - 14, width: 28, height: 28 }));
     const rects = layoutLabels(requests, vp, 22, [...blocked, ...rings]);
-    for (const { id, x, y } of shown) {
+    for (const { id, x, y, reach } of shown) {
       const mark = this.mark(id);
       const rect = rects.get(id);
       if (!rect) {
@@ -100,9 +128,11 @@ export class MarkerLayer {
       mark.label.style.transform = `translate(${rect.x}px,${rect.y}px)`;
       const toX = Math.max(rect.x, Math.min(x, rect.x + rect.width));
       const toY = Math.max(rect.y, Math.min(y, rect.y + rect.height));
-      const far = Math.hypot(toX - x, toY - y) > 40;
+      const length = Math.hypot(toX - x, toY - y);
+      const far = projected ? length > reach + 4 : length > 40;
+      const from = projected && length > 0 ? Math.min(1, (reach + 2) / length) : 0;
       mark.line.style.display = far ? '' : 'none';
-      if (far) for (const [k, v] of Object.entries({ x1: x, y1: y, x2: toX, y2: toY })) mark.line.setAttribute(k, String(v));
+      if (far) for (const [k, v] of Object.entries({ x1: x + (toX - x) * from, y1: y + (toY - y) * from, x2: toX, y2: toY })) mark.line.setAttribute(k, String(v));
     }
   }
 }

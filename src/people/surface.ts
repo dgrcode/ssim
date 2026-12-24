@@ -299,6 +299,19 @@ export class Surface {
     this.jumpHeld = true;
   }
 
+  /** True when the ground hides the Sun from a point `height` m above a place. */
+  private isDark(ctx: GameContext, frame: SiteFrame, place: Vector3, height: number, ground: (x: number, z: number) => number): boolean {
+    const sun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize().applyQuaternion(frame.orientation.clone().invert());
+    if (this.site?.body !== 'moon') return sun.y < 0;
+    if (sun.y < 0.005) return true;
+    const flat = Math.hypot(sun.x, sun.z);
+    for (let reach = 2; reach < 5000 && reach * sun.y < 900 * flat; reach *= 1.12) {
+      const at = place.y + height + (reach * sun.y) / flat;
+      if (ground(place.x + (sun.x / flat) * reach, place.z + (sun.z / flat) * reach) > at) return true;
+    }
+    return false;
+  }
+
   private updateQuad(ctx: GameContext, frame: SiteFrame, dt: number, world: QuadWorld, regolith: Regolith | null, rocks: RockField | null) {
     const { quad } = this;
     if (!quad || this.site?.body !== 'moon') return;
@@ -342,17 +355,6 @@ export class Surface {
       }
     });
 
-    this.shadeCheck -= dt;
-    if (this.shadeCheck <= 0) {
-      this.shadeCheck = 0.4;
-      const sun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize().applyQuaternion(frame.orientation.clone().invert());
-      const flat = Math.hypot(sun.x, sun.z);
-      this.dark = sun.y < 0.05;
-      for (let reach = 2; reach < 900 && !this.dark; reach *= 1.12) {
-        const at = body.position.y + 0.8 + (reach * sun.y) / flat;
-        this.dark = world.ground(body.position.x + (sun.x / flat) * reach, body.position.z + (sun.z / flat) * reach) > at;
-      }
-    }
     const wanted = this.driving ? (this.dark ? 1.5 : 0.12) : 0;
     const power = headlamp.power.value + (wanted - headlamp.power.value) * Math.min(1, dt * 5);
     aimHeadlamp(new Matrix4().compose(body.position, body.orientation, new Vector3(1, 1, 1)), LAMP, power);
@@ -555,6 +557,12 @@ export class Surface {
         const look = this.yaw - this.quad.body.yaw;
         out.orientation.copy(frame.orientation).multiply(new Quaternion().setFromAxisAngle(UP, this.quad.body.yaw)).multiply(this.tilt).multiply(new Quaternion().setFromAxisAngle(UP, look));
       }
+      this.shadeCheck -= dt;
+      if (this.shadeCheck <= 0) {
+        this.shadeCheck = 0.3;
+        this.dark = this.isDark(ctx, frame, new Vector3(c.walker.x, c.walker.y, c.walker.z), c.actor.person.dims.height, ground);
+      }
+      out.sunlit = !this.dark;
       out.quad = this.driving ? 'driving' : this.canMount ? 'near' : null;
       out.lookPitch = this.pitch;
       out.grounded = riding || c.walker.grounded;

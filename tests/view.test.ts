@@ -1,5 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { textRun, textWidth } from '../src/view/strokeFont';
+import { formatElapsed, visorAreas } from '../src/view/visorHud';
+import { rimAt, rimLine } from '../src/view/visorShape';
 import { BODIES } from '../src/space/bodies';
 import { keepOutsideCylinder } from '../src/view/clearance';
 import { createState } from '../src/core/state';
@@ -50,9 +53,29 @@ describe('marker projection', () => {
     const right = projectMarker(new Vector3(100, 0, -1), camera, vp, insets);
     expect(right).toMatchObject({ x: 980, y: 250, onScreen: false, behind: false });
     const behindLeft = projectMarker(new Vector3(-5, 0, 10), camera, vp, insets);
-    expect(behindLeft).toMatchObject({ x: 20, behind: true, onScreen: false });
+    expect(behindLeft).toMatchObject({ behind: true, onScreen: false });
+    expect(behindLeft.x).toBeLessThan(500);
+    expect(behindLeft.y).toBeCloseTo(480);
     const straightBack = projectMarker(new Vector3(0, 0, 10), camera, vp, insets);
     expect(straightBack.y).toBeCloseTo(480);
+  });
+
+  it('points up to a high object in front, and down to a high object behind', () => {
+    const up = new Vector3(0, 1, 0);
+    const lookDown = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -1);
+    for (const turn of [camera, lookDown]) {
+      expect(projectMarker(new Vector3(0, 10, -6), turn, vp, insets, up).angle).toBeCloseTo(-Math.PI / 2);
+      expect(projectMarker(new Vector3(0, 10, 6), turn, vp, insets, up).angle).toBeCloseTo(Math.PI / 2);
+    }
+  });
+
+  it('moves the arrow without a jump while a person turns around', () => {
+    let last: number | null = null;
+    for (let turn = 0.9; turn < Math.PI; turn += 0.01) {
+      const { angle } = projectMarker(new Vector3(Math.sin(turn), 0.8, -Math.cos(turn)), camera, vp, { ...insets, round: true });
+      if (last !== null) expect(Math.abs(angle - last)).toBeLessThan(0.1);
+      last = angle;
+    }
   });
 
   it('turns with the camera', () => {
@@ -248,6 +271,44 @@ describe('flight signs', () => {
   it('keeps the launch interface low', () => {
     for (const [width, height] of [[1280, 720], [390, 760], [760, 360]] as const) {
       expect(launchUiHeight(width, height)).toBeLessThanOrEqual(height * 0.41);
+    }
+  });
+});
+
+describe('helmet projection', () => {
+  it('keeps a rim line at a constant distance from the outline', () => {
+    const [outline, line] = [rimLine(1280, 720, 0), rimLine(1280, 720, 40)];
+    for (const point of line.slice(20, -20)) {
+      expect(Math.min(...outline.map((o) => Math.hypot(o.x - point.x, o.y - point.y)))).toBeCloseTo(40, 0);
+    }
+    expect(rimAt(line, 100).x).toBeLessThan(rimAt(line, 300).x);
+  });
+
+  it('gives each letter a different shape, except the ones that people read from the context', () => {
+    const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+    expect(new Set(letters.map((letter) => textRun(letter).path)).size).toBe(letters.length);
+  });
+
+  it('has all characters of the readings, and reports the others', () => {
+    expect(textRun('−1,234.5 °C < 0.001 bar 3 billion km/h ×3,000 N₂ 78% 1.2 AU').missing).toEqual([]);
+    expect(textRun('Aé').missing.map(({ char }) => char)).toEqual(['é']);
+  });
+
+  it('measures the text in proportion to its size', () => {
+    expect(textWidth('EARTH', 12)).toBeCloseTo(2 * textWidth('EARTH', 6));
+    expect(textWidth('', 12)).toBe(0);
+  });
+
+  it('formats the time outside', () => {
+    expect([formatElapsed(0), formatElapsed(3725.9), formatElapsed(360000)]).toEqual(['00:00:00', '01:02:05', '100:00:00']);
+  });
+
+  it('keeps space for marks between the data in a wide window, and below the data in a narrow one', () => {
+    expect(visorAreas(390, 844)[0]!.height).toBeLessThan(844 / 3);
+    for (const [width, height] of [[1280, 720], [2560, 1300], [844, 390]] as const) {
+      const [left, right] = visorAreas(width, height);
+      expect(left!.x).toBe(0);
+      expect(right!.x - left!.width).toBeGreaterThan(width * 0.08);
     }
   });
 });
