@@ -70,6 +70,50 @@ export const MOTIONS: Record<BodyId, Motion> = {
       ascendingNode: [49.55953891, -0.29257343],
     },
   },
+  jupiter: {
+    kind: 'kepler',
+    elements: {
+      semiMajorAxis: [5.202887, -0.00011607],
+      eccentricity: [0.04838624, -0.00013253],
+      inclination: [1.30439695, -0.00183714],
+      meanLongitude: [34.39644051, 3034.74612775],
+      perihelionLongitude: [14.72847983, 0.21252668],
+      ascendingNode: [100.47390909, 0.20469106],
+    },
+  },
+  saturn: {
+    kind: 'kepler',
+    elements: {
+      semiMajorAxis: [9.53667594, -0.0012506],
+      eccentricity: [0.05386179, -0.00050991],
+      inclination: [2.48599187, 0.00193609],
+      meanLongitude: [49.95424423, 1222.49362201],
+      perihelionLongitude: [92.59887831, -0.41897216],
+      ascendingNode: [113.66242448, -0.28867794],
+    },
+  },
+  uranus: {
+    kind: 'kepler',
+    elements: {
+      semiMajorAxis: [19.18916464, -0.00196176],
+      eccentricity: [0.04725744, -0.00004397],
+      inclination: [0.77263783, -0.00242939],
+      meanLongitude: [313.23810451, 428.48202785],
+      perihelionLongitude: [170.9542763, 0.40805281],
+      ascendingNode: [74.01692503, 0.04240589],
+    },
+  },
+  neptune: {
+    kind: 'kepler',
+    elements: {
+      semiMajorAxis: [30.06992276, 0.00026291],
+      eccentricity: [0.00859048, 0.00005105],
+      inclination: [1.77004347, 0.00035372],
+      meanLongitude: [-55.12002969, 218.45945325],
+      perihelionLongitude: [44.96476227, -0.32241464],
+      ascendingNode: [131.78422574, -0.00508664],
+    },
+  },
 };
 
 export const ROTATIONS: Record<BodyId, Rotation> = {
@@ -97,4 +141,11 @@ export const ROTATIONS: Record<BodyId, Rotation> = {
     ],
   },
   mars: { poleRightAscension: [317.68143, -0.1061], poleDeclination: [52.8865, -0.0609], meridian: 176.63, meridianPerDay: 350.89198226 },
+  jupiter: { poleRightAscension: [268.056595, -0.006499], poleDeclination: [64.495303, 0.002413], meridian: 284.95, meridianPerDay: 870.536 },
+  saturn: { poleRightAscension: [40.589, -0.036], poleDeclination: [83.537, -0.004], meridian: 38.9, meridianPerDay: 810.7939024 },
+  uranus: { poleRightAscension: [257.311, 0], poleDeclination: [-15.175, 0], meridian: 203.81, meridianPerDay: -501.1600928 },
+  neptune: {
+    poleRightAscension: [299.36, 0], poleDeclination: [43.46, 0], meridian: 249.978, meridianPerDay: 541.1397757,
+    terms: [{ argument: [357.85, 52.316 / 36525], rightAscension: 0.7, declination: -0.51, meridian: -0.48 }],
+  },
 };

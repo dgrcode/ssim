@@ -52,6 +52,8 @@ const PATHS = {
   sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2"/>',
   earth: '<circle cx="12" cy="12" r="9"/><path d="M5 7c3 0 3 3 6 3s1-4 4-6M3.500 14c3-1 6 0 6 3s1 2 2 4M15 14c2-1 4 0 5 1-1 2-3 4-4 3s-2-3-1-4z"/>',
   moon: '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="14" r="2.500"/><circle cx="8" cy="16" r="1"/>',
+  jupiter: '<circle cx="12" cy="12" r="9"/><path d="M4 9h16M3 13h18M5.500 17h13"/><ellipse cx="15" cy="15" rx="2.500" ry="1.500"/>',
+  icegiant: '<circle cx="12" cy="12" r="9"/><path d="M4 9c5 2 11 2 16 0"/>',
   planet: '<circle cx="12" cy="12" r="6"/><ellipse cx="12" cy="12" rx="11" ry="3" transform="rotate(-18 12 12)"/>',
 } as const;
 
