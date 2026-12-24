@@ -2,6 +2,8 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { BOOSTER_HEIGHT, SHIP_HEIGHT, siteFrame, SITES, VEHICLE_DIAMETER } from '../core/sites';
 import type { BodyId, GameContext, PersonType } from '../core/types';
 import { keepOutsideCylinder } from './clearance';
+import { FreeView } from './freeView';
+import { shipOrbit } from './orbit';
 import { cabinShake, outsideShake, shakeAngles } from './shake';
 import { selectShot, type Shot } from './shots';
 import { panelLayout } from './timeline';
@@ -25,6 +27,8 @@ const HORIZON_IN_WINDOW = 0.14;
 const LAUNCH_PITCH = 0.2;
 /** The pilot looks a little down, so that the screens are above the buttons. */
 const COCKPIT_PITCH = -0.07;
+/** The outside camera looks a little down at the ship. */
+const ORBIT_PITCH = -0.18;
 const BLEND_SECONDS = 1.4;
 const AROUND_SECONDS = 2.6;
 /** The camera that looks back, relative to the nose of the ship in m. */
@@ -89,10 +93,15 @@ export class CameraRig {
   inside = false;
   /** Rotation from the cockpit axes to the world axes. */
   readonly cockpitOrientation = new Quaternion();
-  private orbit = { yaw: 0, pitch: -0.18, zoom: 1 };
+  private orbit = { yaw: 0, pitch: ORBIT_PITCH, zoom: 1 };
   /** The distance in m from the camera to the captain on a surface. */
   private walkDistance = 5.5;
   private look = { yaw: 0, pitch: COCKPIT_PITCH };
+  /** True while the pilot turns the head back to the front. */
+  private lookReturns = false;
+  private free = new FreeView();
+  /** The rotation of the outside camera in manual flight. It does not turn with the ship or with the horizon. */
+  private freeRotation: Quaternion | null = null;
   private chaseYaw = 0;
   private heading = new Vector3();
   private shotKey = '';
@@ -158,6 +167,7 @@ export class CameraRig {
     this.anchorKind = kind;
 
     const drag = { yaw: -input.dragX * 0.005 - input.stickX * dt * 2, pitch: -input.dragY * 0.005 + input.stickY * dt * 1.5 };
+    this.updateFreeView(ctx, dt, drag.yaw !== 0 || drag.pitch !== 0);
     this.orbit.zoom = clamp(this.orbit.zoom * Math.exp(input.zoom * 0.001), 0.6, 8);
 
     this.walkDistance += ((state.captain.quad === 'driving' ? 6.8 : 5.5) - this.walkDistance) * Math.min(1, dt * 2);
@@ -166,7 +176,7 @@ export class CameraRig {
     this.updateCockpitBasis(ctx, dt);
     if (state.view === 'first-person') {
       if (onFoot) this.helmet(ctx, pose);
-      else this.cockpit(ctx, pose, drag);
+      else this.cockpit(ctx, pose, drag, dt);
     } else if (shot === 'pad' || shot === 'engine') this.launchShot(ctx, pose, shot);
     else if (shot === 'aerial') this.aerialShot(ctx, pose);
     else if (shot === 'chase') this.chaseShot(ctx, pose, drag);
@@ -202,6 +212,30 @@ export class CameraRig {
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Starts and ends the free camera of manual flight. At the end, the camera turns gradually to its default direction. */
+  private updateFreeView(ctx: GameContext, dt: number, looking: boolean): void {
+    const { state } = ctx;
+    const before = this.free.active;
+    const { autopilot } = state.ship;
+    const flying = state.phase === 'space' && (autopilot === 'manual' || autopilot === 'coast');
+    this.free.update(dt, state.phase === 'space' ? autopilot : 'hold', flying && shipOrbit(ctx)?.status === 'stable', looking);
+    if (!before || this.free.active) return;
+    this.lookReturns = true;
+    this.look.yaw = Math.atan2(Math.sin(this.look.yaw), Math.cos(this.look.yaw));
+    if (!this.freeRotation) return;
+    this.freeRotation = null;
+    const { ship, time } = state;
+    const up = this.radialUp(ctx, ship.position, ship.referenceBody);
+    this.heading.crossVectors(up, ship.velocity.clone().sub(ctx.ephemeris.velocity(ship.referenceBody, time, new Vector3())));
+    this.orbit.yaw = 0;
+    this.orbit.pitch = ORBIT_PITCH;
+    if (this.last && this.userView === 'third-person' && state.phase === 'space') {
+      this.from = this.last;
+      this.blend = 0;
+      this.around = true;
     }
   }
 
@@ -241,7 +275,7 @@ export class CameraRig {
 
   /**
    * The direction of the pilot seat. The seat turns in the ship, so that the window shows the important object:
-   * the horizon on a surface and in an orbit, and the target in a transfer.
+   * the horizon on a surface and in an orbit, and the target in a transfer. In manual flight, it shows the nose direction.
    */
   private seatOrientation(ctx: GameContext): { mode: string; orientation: Quaternion } {
     const { ship, phase, target, time } = ctx.state;
@@ -257,7 +291,7 @@ export class CameraRig {
     }
     const body = ctx.bodies[ship.referenceBody];
     const altitude = ship.position.distanceTo(ctx.ephemeris.position(body.id, time, new Vector3())) - body.radius;
-    if (ship.autopilot !== 'manual' && altitude < body.radius) {
+    if (!this.free.active && altitude < body.radius) {
       const heading = ship.velocity.clone().sub(ctx.ephemeris.velocity(body.id, time, new Vector3())).projectOnPlane(up);
       if (heading.lengthSq() < 1) heading.copy(nose).projectOnPlane(up);
       const elevation = -Math.acos(body.radius / (body.radius + Math.max(0, altitude))) - HORIZON_IN_WINDOW;
@@ -280,9 +314,15 @@ export class CameraRig {
     this.cockpitOrientation.copy(this.seatTurn).slerp(new Quaternion(), t).multiply(orientation);
   }
 
-  private cockpit(ctx: GameContext, pose: Pose, drag: { yaw: number; pitch: number }): void {
-    this.look.yaw = clamp(this.look.yaw + drag.yaw, -2.4, 2.4);
-    this.look.pitch = clamp(this.look.pitch + drag.pitch, -1.2, 1.35);
+  private cockpit(ctx: GameContext, pose: Pose, drag: { yaw: number; pitch: number }, dt: number): void {
+    if (drag.yaw !== 0 || drag.pitch !== 0) this.lookReturns = false;
+    if (this.lookReturns) {
+      const rest = Math.exp(-2 * dt);
+      this.look.yaw *= rest;
+      this.look.pitch = COCKPIT_PITCH + (this.look.pitch - COCKPIT_PITCH) * rest;
+    }
+    this.look.yaw += drag.yaw;
+    this.look.pitch = clamp(this.look.pitch + drag.pitch, -Math.PI / 2, Math.PI / 2);
     const launching = ctx.state.launch.events.length > 0 && (ctx.state.phase === 'launchpad' || ctx.state.phase === 'ascent');
     pose.offset.copy(COCKPIT_EYE).applyQuaternion(ctx.state.ship.orientation);
     pose.quaternion
@@ -322,6 +362,17 @@ export class CameraRig {
 
   private shipOrbit(ctx: GameContext, pose: Pose, drag: { yaw: number; pitch: number }): void {
     const { ship } = ctx.state;
+    if (this.free.active) {
+      this.freeRotation ??= (this.last?.quaternion ?? ctx.camera.quaternion).clone();
+      this.freeRotation
+        .multiply(new Quaternion().setFromAxisAngle(Y, drag.yaw))
+        .multiply(new Quaternion().setFromAxisAngle(X, drag.pitch))
+        .normalize();
+      const { center, height } = this.stack(ctx);
+      pose.quaternion.copy(this.freeRotation);
+      pose.offset.set(0, 0, height * 1.6 * this.orbit.zoom).applyQuaternion(this.freeRotation).add(center);
+      return;
+    }
     this.orbit.yaw += drag.yaw;
     this.orbit.pitch = clamp(this.orbit.pitch + drag.pitch, -1.4, 1.2);
     const up = this.radialUp(ctx, ship.position, ship.referenceBody);

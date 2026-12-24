@@ -142,6 +142,7 @@ No crash and no empty tank. In a condition that would cause a crash, the ship st
 
 - Third-person view of the ship or the captain.
 - Wide special views for launch and landing.
+- In manual flight, the camera does not turn automatically. The player can turn it in all directions without limits. When the ship reaches a new stable orbit, or when the autopilot starts, the camera returns to its default direction.
 - First-person views: inside the suit helmet, and inside the cockpit. Target selection is in the cockpit.
 
 The interface looks like real flight software and uses correct technical terms. It is not cute or simplified for children.
