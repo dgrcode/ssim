@@ -1,5 +1,5 @@
 import { BackSide, CustomBlending, Matrix4, Mesh, OneFactor, SphereGeometry, SrcAlphaFactor, ZeroFactor, type Data3DTexture } from 'three';
-import { clamp, cross, Discard, dot, exp, float, Fn, If, length, max, min, mix, normalize, positionLocal, select, smoothstep, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, clamp, cross, Discard, dot, exp, float, Fn, If, length, max, min, mix, normalize, positionLocal, select, smoothstep, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial } from 'three/webgpu';
 import { BODIES } from './bodies';
 import type { PlanetDefinition, PlanetParts } from './planets';
@@ -33,7 +33,7 @@ interface Look {
 
 const LOOKS: Record<Giant, Look> = {
   jupiter: {
-    tint: [169, 162, 151], saturation: 0.92, pale: [0.45, 0.38, 0.29, 0.08], limb: 1, detail: 1,
+    tint: [169, 162, 151], saturation: 0.92, pale: [0.45, 0.38, 0.29, 0.08], limb: 1, detail: 0.75,
     haze: [0.33, 0.36, 0.42], hazeDepth: 0.025, fog: [0.62, 0.47, 0.3], deep: [0.4, 0.2, 0.09],
   },
   saturn: {
@@ -55,17 +55,33 @@ const FOG_START = 2;
 const FOG_FULL = 0.15;
 
 /** The part of the view that the fog of the clouds covers, from 0 to 1. */
-export function cloudCover(altitude: number, scaleHeight: number): number {
+function cloudCover(altitude: number, scaleHeight: number): number {
   const t = Math.min(Math.max((FOG_START - altitude / scaleHeight) / (FOG_START - FOG_FULL), 0), 1);
   return t * t * (3 - 2 * t);
 }
 
 /** How fast the light decreases with the depth, for each scale height. */
-const DIMMING = 0.45;
+const DIMMING = 0.32;
 
 /** The part of the sunlight that reaches an altitude in the clouds. It is 1 above the reference level. */
 export function cloudLight(altitude: number, scaleHeight: number): number {
   return Math.exp((DIMMING * Math.min(altitude, 0)) / scaleHeight);
+}
+
+/**
+ * The optical depth of the haze is the depth in a vertical direction times these factors.
+ * `toSpace` is for a ray from a point to space, at the cosine `up` to the vertical. `through` is for a ray that only touches that height.
+ */
+function hazePaths(radius: number, hazeHeight: number) {
+  const toSpace = (up: Float) => float(1).div(up.add(Math.sqrt((2 * hazeHeight) / (Math.PI * radius))));
+  return { toSpace, through: Math.sqrt((2 * Math.PI * radius) / hazeHeight) };
+}
+
+/** The light of the haze above a point with the vertical `up`, without its optical depth. */
+function hazeLight(look: Look, up: Vec3, direction: Vec3, sun: Vec3): Vec3 {
+  const lit = smoothstep(-0.1, 0.55, dot(up, sun));
+  const glow = max(dot(direction, sun), 0).pow(8).mul(1.5).add(1);
+  return vec3(...look.haze).mul(lit.mul(glow).mul(E / Math.PI));
 }
 
 const coverNode = (parts: PlanetParts, H: number) => smoothstep(H * FOG_START, H * FOG_FULL, parts.altitude);
@@ -121,10 +137,12 @@ function createMaterial(id: Giant, look: Look, parts: PlanetParts): NodeMaterial
     const lambert = day.mul(day.mul(max(nv, 0.04)).add(0.003).pow(look.limb - 1));
     const shadow = id === 'saturn' ? ringShadow(n.mul(radius * 0.001), sun) : float(1);
     const surface = albedo.mul(lambert.mul(shadow).mul(E * 0.3).add(0.0015));
-    const airmass = float(1).div(nv.add(Math.sqrt((4 * H) / (Math.PI * radius))));
-    const haze = exp(airmass.mul(-look.hazeDepth)).oneMinus();
-    const hazeLight = vec3(...look.haze).mul(smoothstep(-0.1, 0.55, muSun).mul(shadow).mul(E / Math.PI));
-    const clear = mix(surface, hazeLight, haze);
+    // The part of the haze above the camera is not between the camera and the clouds.
+    const paths = hazePaths(radius, 2 * H);
+    const above = exp(max(parts.altitude, 0).div(-2 * H)).mul(paths.toSpace(abs(dot(frame.nadir, direction))));
+    const path = max(float(1).div(nv.add(1 / paths.through)).sub(above), 0);
+    const haze = exp(path.mul(-look.hazeDepth)).oneMinus();
+    const clear = mix(surface, hazeLight(look, n, direction, sun).mul(shadow), haze);
     const cover = coverNode(parts, H);
     return vec4(mix(clear, fogNode(look, H, parts, direction), cover), 1);
   })();
@@ -151,14 +169,14 @@ function createSky(id: Giant, look: Look, parts: PlanetParts) {
       Discard();
     });
     const away = along.greaterThanEqual(0);
-    const lowest = select(away, length(origin), closest);
-    const depth = exp(max(lowest.sub(R), 0).div(-hazeHeight)).mul(look.hazeDepth * Math.sqrt((2 * Math.PI * R) / hazeHeight));
-    const alpha = exp(depth.mul(select(away, float(0.5), float(1))).negate()).oneMinus().toVar();
+    const distance = length(origin);
+    const paths = hazePaths(R, hazeHeight);
+    const behind = exp(max(distance.sub(R), 0).div(-hazeHeight)).mul(paths.toSpace(abs(along.div(distance))));
+    const full = exp(max(closest.sub(R), 0).div(-hazeHeight)).mul(paths.through);
+    const alpha = exp(select(away, behind, max(full.sub(behind), 0)).mul(-look.hazeDepth)).oneMinus().toVar();
     const point = normalize(origin.sub(direction.mul(min(along, 0))));
-    const lit = smoothstep(-0.1, 0.55, dot(point, frame.sun));
-    const glow = max(dot(direction, frame.sun), 0).pow(8).mul(1.5).add(1);
-    const hazeLight = vec3(...look.haze).mul(lit.mul(glow).mul(E / Math.PI)).mul(alpha);
-    return vec4(mix(hazeLight, fogNode(look, H, parts, direction), cover), alpha.oneMinus().mul(cover.oneMinus()));
+    const light = hazeLight(look, point, direction, frame.sun).mul(alpha);
+    return vec4(mix(light, fogNode(look, H, parts, direction), cover), alpha.oneMinus().mul(cover.oneMinus()));
   })();
   material.side = BackSide;
   material.transparent = true;
