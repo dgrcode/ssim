@@ -1,8 +1,9 @@
 import { CanvasTexture, Mesh, PlaneGeometry } from 'three';
 import type { CrewMember } from '../core/types';
+import { SHADOW_LAYER } from '../core/layers';
 import { shadowMaterial } from './materials';
 import { createPerson, type Person } from './model';
-import { computePose, createPose, type PoseInput } from './pose';
+import { BONE_NAMES, computePose, createPose, type PoseInput } from './pose';
 
 let shadow: { geometry: PlaneGeometry; material: ReturnType<typeof shadowMaterial> } | null = null;
 
@@ -23,11 +24,18 @@ function shadowParts() {
 
 const labelOf = (member: CrewMember, captain: boolean) => `${member.name}|${member.country}|${captain}`;
 
-/** A person with a soft contact shadow, a pose, and a gait phase. */
+const BLEND_SECONDS = 0.16;
+
+/** A person with a pose and a gait phase. The soft contact shadow is only for the crew selection, which has no sun. */
 export class Actor {
   readonly person: Person;
   readonly shadow: Mesh;
   private pose = createPose();
+  private shown = createPose();
+  private motion: PoseInput['motion'] | null = null;
+  private lastTime = 0;
+  private blend = 0;
+  private bodyVisible = true;
   phase = Math.random();
 
   private label: string;
@@ -39,7 +47,7 @@ export class Actor {
     this.shadow = new Mesh(geometry, material);
     this.shadow.renderOrder = 1;
     this.person.group.add(this.shadow);
-    this.setShadow(0);
+    this.setShadow(false);
   }
 
   get group() {
@@ -57,22 +65,34 @@ export class Actor {
     return this.person.member.type === 'baby';
   }
 
-  /** `height` is the distance of the feet above the ground. A negative value hides the shadow. */
-  setShadow(height: number) {
-    this.shadow.visible = height >= 0;
-    const size = this.person.dims.shoulder * 3.6 * Math.max(0.5, 1 - height * 0.25);
-    this.shadow.position.y = 0.015 - Math.max(0, height);
+  setShadow(visible: boolean) {
+    this.shadow.visible = visible;
+    const size = this.person.dims.shoulder * 3.6;
+    this.shadow.position.y = 0.015;
     this.shadow.scale.set(size, 1, this.isBaby ? size * 1.5 : size);
   }
 
+  /** Shows a pose. A change of the motion is a short blend, not a jump. */
   animate(input: PoseInput) {
-    this.person.applyPose(computePose(this.person.dims, input, this.pose));
+    const { pose, shown } = this;
+    const dt = Math.min(0.1, Math.max(0, input.time - this.lastTime));
+    this.lastTime = input.time;
+    if (this.motion !== null && this.motion !== input.motion) this.blend = BLEND_SECONDS;
+    this.motion = input.motion;
+    computePose(this.person.dims, input, pose);
+    const k = this.blend > dt ? dt / this.blend : 1;
+    this.blend = Math.max(0, this.blend - dt);
+    for (const name of BONE_NAMES) for (const axis of [0, 1, 2] as const) shown.angles[name][axis] += (pose.angles[name][axis] - shown.angles[name][axis]) * k;
+    shown.lift += (pose.lift - shown.lift) * k;
+    shown.shift += (pose.shift - shown.shift) * k;
+    this.person.applyPose(shown);
   }
 
+  /** Hides the body from the camera. The body keeps its shadow. */
   setBodyVisible(visible: boolean) {
-    const body = this.person.group.children[0];
-    if (body) body.visible = visible;
-    if (!visible) this.shadow.visible = false;
+    if (visible === this.bodyVisible) return;
+    this.bodyVisible = visible;
+    this.person.group.children[0]?.traverse((part) => part.layers.set(visible ? 0 : SHADOW_LAYER));
   }
 }
 
@@ -125,5 +145,5 @@ export function holdBaby(carrier: Actor, baby: Actor, index: number) {
   baby.group.position.set(side * c.torsoWidth * 0.85, hipHeight - b.hipY, -c.torsoDepth - b.torsoDepth * 0.6);
   baby.group.rotation.set(0, -side * 0.45, 0);
   baby.group.scale.setScalar(1);
-  baby.setShadow(-1);
+  baby.setShadow(false);
 }

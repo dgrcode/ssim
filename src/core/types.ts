@@ -228,6 +228,8 @@ export interface CommandBus {
 }
 
 export interface GameContext {
+  /** The height in m of a world point above the visible ground of the site where the captain walks, or `null` at other times. */
+  groundClearance: ((point: Vector3) => number) | null;
   state: GameState;
   input: ControlInput;
   bus: CommandBus;

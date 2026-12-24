@@ -1,9 +1,9 @@
 import {
   BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion,
-  CanvasTexture, Vector3,
+  CanvasTexture, Vector3, type Texture,
 } from 'three';
-import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { attribute, float, mx_noise_float, positionLocal, texture, time, uniform, vec3, vertexColor } from 'three/tsl';
+import type { Node } from 'three/webgpu';
+import { attribute, float, mix, mx_noise_float, normalView, positionLocal, positionView, smoothstep, texture, time, uniform, uv, vec3, vertexColor } from 'three/tsl';
 import type { Site } from '../core/sites';
 import { Anchored } from './anchored';
 import { litMaterial } from './materials';
@@ -117,7 +117,7 @@ interface Instance {
   tint: number;
 }
 
-function instanced(group: Group, grid: TerrainGrid, geometry: BufferGeometry, items: Instance[], sink: number) {
+function instanced(group: Group, grid: TerrainGrid, geometry: BufferGeometry, items: Instance[], sink: number, castShadow = true) {
   const mesh = new InstancedMesh(geometry, litMaterial(vec3(vertexColor()), float(0.95)), items.length);
   const matrix = new Matrix4();
   const turn = new Quaternion();
@@ -130,6 +130,8 @@ function instanced(group: Group, grid: TerrainGrid, geometry: BufferGeometry, it
     mesh.setColorAt(i, tint.setScalar(item.tint));
   });
   mesh.frustumCulled = false;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
   group.add(mesh);
 }
 
@@ -222,9 +224,9 @@ function decorate(group: Group, grid: TerrainGrid, quality: number) {
       return { x, z, size: size * (0.6 + random() * 0.8), turn: random() * 7, squash: 0.8 + random() * 0.6, tint: 0.85 + random() * 0.3 };
     });
   const tuft = tuftGeometry();
-  instanced(group, grid, tuft, tufts(9000 * quality, 11, SHIP_LANDING_SPOT.x, SHIP_LANDING_SPOT.z, 190, 0.3), 0);
-  instanced(group, grid, tuft, tufts(5000 * quality, 12, 0, 0, 600, 0.45), 0);
-  instanced(group, grid, tuft, tufts(3500 * quality, 13, 1350, 0, 420, 0.55), 0);
+  instanced(group, grid, tuft, tufts(9000 * quality, 11, SHIP_LANDING_SPOT.x, SHIP_LANDING_SPOT.z, 190, 0.3), 0, false);
+  instanced(group, grid, tuft, tufts(5000 * quality, 12, 0, 0, 600, 0.45), 0, false);
+  instanced(group, grid, tuft, tufts(3500 * quality, 13, 1350, 0, 420, 0.55), 0, false);
   const bushes = scatter(900 * quality, 14, (random) => {
     const [x, z] = around(random, 0, 0, 2400, 0.55);
     if (Math.hypot(x, z) < 260 || !inland(x, z, 230) || noise(x / 140, z / 140, 96) < 0.55) return null;
@@ -287,11 +289,64 @@ export function buildTerrain(site: Site, radius: number, lowQuality: boolean) {
     ground: (x: number, z: number) => {
       return Math.max(grid.height(x, z) - SINK, padHeight(moon, x, z));
     },
+    /** True where the ground has no pad. */
+    soft: (x: number, z: number) => padHeight(moon, x, z) < 0,
+    tint: (x: number, z: number, out: Color) => groundColor(terrain, x, z, out),
   };
 }
 
-const PRINTS = 500;
-const DUST = 260;
+const PRINTS = 1500;
+const DUST = 900;
+/** The depth in m of a footprint in the light. The mesh of the ground stays flat. */
+const PRINT_DEPTH = 0.03;
+
+/** Draws a boot sole. `height` draws the depth of the print, and the other version draws its mask. */
+function soleTexture(height: boolean) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const c = canvas.getContext('2d')!;
+  const sole = (grow: number) => {
+    c.beginPath();
+    c.ellipse(64, 78, 40 + grow, 58 + grow, 0, Math.PI, 0);
+    c.bezierCurveTo(104 + grow, 130, 90 + grow, 150, 94 + grow, 196);
+    c.ellipse(64, 200, 30 + grow, 38 + grow, 0, 0, Math.PI);
+    c.bezierCurveTo(38 - grow, 150, 24 - grow, 130, 24 - grow, 78);
+    c.closePath();
+  };
+  const layer = (style: string, grow: number, blur: number) => {
+    c.filter = `blur(${blur}px)`;
+    c.fillStyle = style;
+    sole(grow);
+    c.fill();
+  };
+  if (height) {
+    c.fillStyle = '#909090';
+    c.fillRect(0, 0, 128, 256);
+    layer('#c4c4c4', 9, 5);
+    layer('#303030', 0, 2.5);
+    c.filter = 'blur(1.5px)';
+    c.fillStyle = '#6c6c6c';
+    for (let y = 36; y < 236; y += 20) c.fillRect(32, y, 64, 8);
+  } else {
+    layer('#ffffff', 9, 7);
+  }
+  return new CanvasTexture(canvas);
+}
+
+/** The view normal of a surface with a height map. `depth` is the height in m between black and white. `bumpMap` of three.js has no unit of length. */
+function reliefNormal(map: Texture, depth: number): Node<'vec3'> {
+  const across = positionView.dFdx();
+  const along = positionView.dFdy();
+  const normal = normalView.normalize();
+  const here = texture(map, uv()).r;
+  const risesX = texture(map, uv().add(uv().dFdx())).r.sub(here).mul(depth);
+  const risesY = texture(map, uv().add(uv().dFdy())).r.sub(here).mul(depth);
+  const sideX = along.cross(normal);
+  const sideY = normal.cross(across);
+  const area = across.dot(sideX);
+  return area.abs().mul(normal).sub(area.sign().mul(sideX.mul(risesX).add(sideY.mul(risesY)))).normalize();
+}
 
 /** Footprints and dust in the regolith. Dust has no air drag on the Moon, so it falls in parabolas. */
 export class Regolith {
@@ -302,42 +357,48 @@ export class Regolith {
   private nextPrint = 0;
   private nextParticle = 0;
 
-  constructor() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 128;
-    const c = canvas.getContext('2d')!;
-    c.fillStyle = 'rgba(0,0,0,0.6)';
-    c.beginPath();
-    c.roundRect(10, 6, 44, 116, 22);
-    c.fill();
-    c.fillStyle = 'rgba(0,0,0,0.85)';
-    for (let y = 18; y < 112; y += 13) c.fillRect(16, y, 32, 6);
-    const map = new CanvasTexture(canvas);
-    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    material.colorNode = vec3(0, 0, 0);
-    material.opacityNode = texture(map).a.mul(0.75);
-    this.prints = new InstancedMesh(new PlaneGeometry(0.17, 0.33).rotateX(-Math.PI / 2), material, PRINTS);
-    this.dust = new InstancedMesh(new IcosahedronGeometry(1, 0), litMaterial(vec3(0.34, 0.33, 0.31), float(1)), DUST);
+  constructor(private terrain: Pick<ReturnType<typeof buildTerrain>, 'ground' | 'soft' | 'tint'>) {
+    const depthMap = soleTexture(true);
+    const height = texture(depthMap);
+    const material = litMaterial(vec3(mix(float(0.72), float(1), smoothstep(0.2, 0.6, height.r))), float(0.96));
+    material.emissiveNode = null;
+    material.normalNode = reliefNormal(depthMap, PRINT_DEPTH);
+    material.opacityNode = texture(soleTexture(false)).a;
+    material.transparent = true;
+    material.depthWrite = false;
+    this.prints = new InstancedMesh(new PlaneGeometry(1.25, 1.12).rotateX(-Math.PI / 2), material, PRINTS);
+    this.prints.receiveShadow = true;
+    this.dust = new InstancedMesh(new IcosahedronGeometry(1, 0), litMaterial(vec3(0.17, 0.166, 0.16), float(1)), DUST);
     this.dust.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.prints.renderOrder = 1;
+    this.prints.renderOrder = -1;
     for (const mesh of [this.prints, this.dust]) {
       mesh.frustumCulled = false;
       const zero = new Matrix4().makeScale(0, 0, 0);
       for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, zero);
       this.group.add(mesh);
     }
+    for (let i = 0; i < PRINTS; i++) this.prints.setColorAt(i, new Color(0x000000));
   }
 
-  step(x: number, y: number, z: number, yaw: number) {
-    const matrix = new Matrix4().compose(new Vector3(x, y + 0.008, z), new Quaternion().setFromAxisAngle(UP, yaw), new Vector3(1, 1, 1));
-    this.prints.setMatrixAt(this.nextPrint, matrix);
+  /** Leaves a footprint that lies on the slope. A pad does not take footprints. */
+  step(x: number, z: number, yaw: number, width: number, length: number) {
+    const { ground, soft, tint } = this.terrain;
+    if (!soft(x, z)) return;
+    const reach = length / 2;
+    const normal = new Vector3(ground(x - reach, z) - ground(x + reach, z), 2 * reach, ground(x, z - reach) - ground(x, z + reach)).normalize();
+    const turn = new Quaternion().setFromUnitVectors(UP, normal).multiply(new Quaternion().setFromAxisAngle(UP, yaw));
+    const position = new Vector3(x, ground(x, z), z).addScaledVector(normal, 0.004);
+    this.prints.setMatrixAt(this.nextPrint, new Matrix4().compose(position, turn, new Vector3(width, 1, length)));
+    this.prints.setColorAt(this.nextPrint, tint(x, z, new Color()));
     this.nextPrint = (this.nextPrint + 1) % PRINTS;
     this.prints.instanceMatrix.needsUpdate = true;
+    this.prints.instanceColor!.needsUpdate = true;
   }
 
-  /** Throws dust up and along the velocity (`vx`, `vz`). */
-  puff(x: number, y: number, z: number, vx: number, vz: number, amount: number) {
+  /** Throws dust up and along the velocity (`vx`, `vz`). A pad has no dust. */
+  puff(x: number, z: number, vx: number, vz: number, amount: number) {
+    if (!this.terrain.soft(x, z)) return;
+    const y = this.terrain.ground(x, z);
     for (let i = 0; i < amount; i++) {
       const particle = this.particles[this.nextParticle]!;
       this.nextParticle = (this.nextParticle + 1) % DUST;
@@ -359,7 +420,7 @@ export class Regolith {
       particle.v.y -= gravity * dt;
       particle.p.addScaledVector(particle.v, dt);
       if (particle.p.y < particle.floor) particle.life = 0;
-      const size = particle.life > 0 ? 0.011 + (i % 5) * 0.003 : 0;
+      const size = particle.life > 0 ? 0.0025 + (i % 5) * 0.0012 : 0;
       this.dust.setMatrixAt(i, matrix.compose(particle.p, rotation, new Vector3(size, size, size)));
     });
     this.dust.instanceMatrix.needsUpdate = true;

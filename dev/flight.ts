@@ -22,6 +22,7 @@ const ctx: GameContext = {
   ui: document.body,
   quality: 'low',
   toRender: (world, out) => out.copy(world),
+  groundClearance: null,
 };
 const flight = createFlight(ctx);
 flight.init();

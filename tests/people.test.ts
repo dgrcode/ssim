@@ -10,7 +10,7 @@ import { dimsOf } from '../src/people/dims';
 import { stageLayout } from '../src/people/layout2d';
 import { lookOf } from '../src/people/look';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
-import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, walkFoot, type BoneName, type Motion } from '../src/people/pose';
+import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, footPath, gaitOf, type BoneName, type Motion } from '../src/people/pose';
 import { createTerrain } from '../src/people/terrain-height';
 import { TerrainGrid } from '../src/people/terrain-grid';
 
@@ -49,7 +49,8 @@ describe('walking physics', () => {
       return w.x;
     };
     expect(traction(1.62)).toBeLessThan(traction(9.82));
-    expect(stopDistance(1.62)).toBeGreaterThan(stopDistance(9.82) * 3);
+    expect(stopDistance(1.62)).toBeGreaterThan(stopDistance(9.82) * 2);
+    expect(stopDistance(1.62)).toBeLessThan(1);
   });
 
   it('keeps the horizontal speed in the air', () => {
@@ -116,26 +117,42 @@ describe('gait', () => {
     expect(pose.angles.shoulderR[0]).toBeGreaterThan(0);
   });
 
+  const strides = (['walk', 'run', 'hop'] as const).flatMap((motion) => (['adult-male', 'kid-male'] as const).map((type) => {
+    const dims = dimsOf(type);
+    return { dims, gait: gaitOf(motion, dims, motion === 'walk' ? 1.2 : 2.6) };
+  }));
+
   it('keeps the foot on the same spot of the ground while it carries the body', () => {
-    for (const type of ['adult-male', 'kid-male'] as const) {
-      const dims = dimsOf(type);
-      const cycle = cycleLength('walk', dims, 1.2);
-      const spot = (u: number) => walkFoot(dims, u, 1.2).forward + u * cycle;
-      for (let u = 0.12; u < 0.32; u += 0.02) expect(spot(u)).toBeCloseTo(spot(0.12), 3);
+    for (const { dims, gait } of strides) {
+      const spot = (part: number) => footPath(dims, gait, part * gait.stance).forward + part * gait.stance * gait.cycle;
+      for (let part = 0.2; part < 0.54; part += 0.05) expect(spot(part)).toBeCloseTo(spot(0.2), 6);
     }
   });
 
   it('reaches the ground with the heel at the moment of the foot contact', () => {
-    const dims = dimsOf('kid-male');
-    const clearance = (u: number) => {
-      const { height, pitch } = walkFoot(dims, u, 1.2);
-      return height - dims.ankle * Math.cos(pitch) - Math.max(dims.limb * Math.sin(pitch), -dims.limb * 2.3 * Math.sin(pitch));
-    };
-    expect(clearance(0)).toBeCloseTo(0, 6);
-    expect(clearance(0.9)).toBeGreaterThan(0.01);
-    expect(footContact(0.249, 0.251)).toBe(true);
-    expect(footContact(0.749, 0.751)).toBe(true);
-    expect(footContact(0.26, 0.74)).toBe(false);
+    for (const { dims, gait } of strides) {
+      const clearance = (u: number) => {
+        const { height, pitch } = footPath(dims, gait, u);
+        return height - dims.ankle * Math.cos(pitch) - Math.max(dims.limb * Math.sin(pitch), -dims.limb * 2.3 * Math.sin(pitch));
+      };
+      expect(clearance(0)).toBeCloseTo(0, 6);
+      expect(clearance(gait.stance)).toBeCloseTo(0, 6);
+      expect(clearance((1 + gait.stance) / 2)).toBeGreaterThan(0.01);
+    }
+  });
+
+  it('tells which foot touches the ground, forward and backward', () => {
+    expect(footContact(0.249, 0.251)).toBe(-1);
+    expect(footContact(0.749, 0.751)).toBe(1);
+    expect(footContact(0.26, 0.74)).toBe(0);
+    expect(footContact(0.86, 0.84, 0.6)).toBe(-1);
+  });
+
+  it('bends the uphill leg more on a slope', () => {
+    const slope = (_forward: number, right: number) => right * 0.4;
+    const pose = computePose(dimsOf('adult-male'), { motion: 'idle', phase: 0, time: 0, floor: slope }, createPose());
+    expect(pose.angles.kneeR[0]).toBeLessThan(pose.angles.kneeL[0] - 0.2);
+    expect(pose.lift).toBeLessThan(0);
   });
 
   it('puts the hips of a crawling baby low', () => {

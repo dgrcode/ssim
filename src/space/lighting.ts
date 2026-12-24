@@ -1,4 +1,7 @@
+import { mix, positionWorld, shadow, smoothstep, uniform } from 'three/tsl';
 import { DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three';
+import type { Node } from 'three/webgpu';
+import { SHADOW_LAYER } from '../core/layers';
 import type { GameContext } from '../core/types';
 import { AIR, type AirTables } from './air';
 import { SUN_IRRADIANCE as E } from './shading';
@@ -18,17 +21,44 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Half of the width in m of the ground that the sharp shadow map covers. */
+const CLOSE_SIZE = 7;
+
+const shadowOf = (light: DirectionalLight) => shadow(light, light.shadow) as unknown as Node<'float'>;
+
+function setExtent(light: DirectionalLight, size: number) {
+  const { camera } = light.shadow;
+  camera.left = camera.bottom = -size;
+  camera.right = camera.top = size;
+  camera.updateProjectionMatrix();
+}
+
 /** The sun light with shadows, and an environment map for the ambient light and the reflections. */
 export function createLighting(ctx: GameContext, tables: AirTables) {
   const sun = new DirectionalLight(0xffffff, E);
   sun.castShadow = true;
-  const mapSize = ctx.quality === 'low' ? 1024 : 2048;
-  sun.shadow.mapSize.set(mapSize, mapSize);
+  const mapSize = ctx.quality === 'low' ? 1024 : 4096;
   sun.shadow.bias = -0.0002;
   sun.shadow.normalBias = 0.05;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 1600;
   ctx.scene.add(sun, sun.target);
+
+  /** Gives only a second, sharp shadow map around the captain. It is not in the scene, so it adds no light. */
+  const close = new DirectionalLight();
+  close.castShadow = true;
+  close.shadow.bias = -0.00002;
+  close.shadow.normalBias = 0.006;
+  close.shadow.radius = 2;
+  for (const light of [sun, close]) {
+    light.shadow.mapSize.set(mapSize, mapSize);
+    light.shadow.camera.near = 1;
+    light.shadow.camera.far = 1600;
+    light.shadow.camera.layers.enable(SHADOW_LAYER);
+  }
+  const closeCenter = uniform(new Vector3());
+  const closeWeight = uniform(0);
+  const inClose = smoothstep(CLOSE_SIZE * 0.95, CLOSE_SIZE * 0.75, positionWorld.distance(closeCenter)).mul(closeWeight);
+  (sun.shadow as { shadowNode?: unknown }).shadowNode = mix(shadowOf(sun), shadowOf(close), inClose);
+  setExtent(close, CLOSE_SIZE);
 
   const data = new Uint16Array(WIDTH * HEIGHT * 4);
   const environment = new DataTexture(data, WIDTH, HEIGHT, RGBAFormat, HalfFloatType);
@@ -58,11 +88,28 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
     return discVisibility(body.angleTo(toSun), Math.asin(Math.min(radius / distance, 1)), sunRadius);
   }
 
+  const right = new Vector3();
+  const top = new Vector3();
+  const offset = new Vector3();
+
+  /** Points a shadow map at a world point. It moves in steps of one texel relative to the ship, so that the edges of shadows do not flicker. */
+  function aim(light: DirectionalLight, point: Vector3, size: number) {
+    const texel = (size * 2) / mapSize;
+    right.set(0, 1, 0).cross(toSun).normalize();
+    top.crossVectors(toSun, right);
+    offset.copy(point).sub(ctx.state.ship.position);
+    const x = offset.dot(right);
+    const y = offset.dot(top);
+    offset.addScaledVector(right, Math.round(x / texel) * texel - x).addScaledVector(top, Math.round(y / texel) * texel - y).add(ctx.state.ship.position);
+    ctx.toRender(offset, light.target.position);
+    light.position.copy(toSun).multiplyScalar(700).add(light.target.position);
+  }
+
   function update(real: number) {
     const { state, cameraPosition, bodies, ephemeris } = ctx;
     if (state.phase === 'surface') focus.copy(state.captain.position);
     else focus.copy(state.ship.position);
-    let size = state.phase === 'surface' ? 40 : 110;
+    let size = state.phase === 'surface' ? 120 : 110;
     if (focus.distanceTo(cameraPosition) > 3000) {
       focus.copy(cameraPosition);
       size = 110;
@@ -99,14 +146,20 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
     sun.color.setRGB(color[0]! / peak, color[1]! / peak, color[2]! / peak);
     sun.intensity = E * peak * visible;
 
-    ctx.toRender(focus, sun.target.position);
-    sun.position.copy(toSun).multiplyScalar(700).add(sun.target.position);
     if (size !== shadowSize) {
       shadowSize = size;
-      const camera = sun.shadow.camera;
-      camera.left = camera.bottom = -size;
-      camera.right = camera.top = size;
-      camera.updateProjectionMatrix();
+      setExtent(sun, size);
+    }
+    aim(sun, focus, size);
+
+    const near = state.phase === 'surface' || state.phase === 'boarding';
+    closeWeight.value = near ? 1 : 0;
+    close.shadow.autoUpdate = near;
+    if (near) {
+      aim(close, state.captain.position, CLOSE_SIZE);
+      close.updateMatrixWorld();
+      close.target.updateMatrixWorld();
+      closeCenter.value.copy(close.target.position);
     }
 
     const air = 1 - smooth(5000, 90000, earthHeight);

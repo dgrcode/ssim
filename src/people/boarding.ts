@@ -58,7 +58,7 @@ export class Boarding {
       if (!inside) leadZ = Math.max(leadZ, walker.z);
       actor.group.position.set(x, BRIDGE_DECK_HEIGHT, walker.z);
       actor.group.rotation.set(0, Math.PI, 0);
-      actor.setShadow(0);
+      actor.setShadow(false);
       const previous = actor.phase;
       actor.phase += (SPEED * dt) / cycleLength('walk', actor.person.dims, SPEED);
       if (!inside && footContact(previous, actor.phase)) this.steps.push({ actor, position: actor.group.position });
@@ -89,6 +89,7 @@ export class Boarding {
     const up = new Vector3(0, 1, 0).applyQuaternion(frame.orientation);
     ctx.cameraPosition.copy(eye);
     ctx.camera.quaternion.setFromRotationMatrix(new Matrix4().lookAt(eye, target, up));
+    ctx.state.captain.position.set(0, D, focusZ).applyQuaternion(frame.orientation).add(frame.origin);
     for (const { actor, position } of this.steps) {
       const offset = position.clone().applyQuaternion(frame.orientation).add(frame.origin).sub(eye);
       const distance = offset.length();

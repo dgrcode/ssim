@@ -27,6 +27,7 @@ const LAUNCH_PITCH = 0.2;
 const COCKPIT_PITCH = -0.07;
 const BLEND_SECONDS = 1.4;
 const GROUND_CLEARANCE = 2;
+const CAMERA_ABOVE_TERRAIN = 0.35;
 /** The launch camera in the site frame. It is south of the pad, so that the ship is in front of the tower. */
 const LAUNCH_CAMERA = new Vector3(85, 4, 245);
 /** The height above the site of the highest part that the launch view shows. */
@@ -201,6 +202,10 @@ export class CameraRig {
   }
 
   private stayAboveGround(ctx: GameContext): void {
+    const clearance = ctx.groundClearance?.(ctx.cameraPosition);
+    if (clearance !== undefined && clearance < CAMERA_ABOVE_TERRAIN) {
+      ctx.cameraPosition.addScaledVector(this.radialUp(ctx, ctx.cameraPosition, ctx.state.ship.referenceBody), CAMERA_ABOVE_TERRAIN - clearance);
+    }
     for (const body of Object.values(ctx.bodies)) {
       if (!body.hasSolidSurface) continue;
       const center = ctx.ephemeris.position(body.id, ctx.state.time, new Vector3());

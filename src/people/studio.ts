@@ -69,7 +69,7 @@ export class Studio {
       actor.group.scale.setScalar(Math.max(0.01, 1 + 2.2 * (age - 1) ** 3 + 1.2 * (age - 1) ** 2));
       actor.person.setHelmet(false);
       actor.setBodyVisible(true);
-      actor.setShadow(0);
+      actor.setShadow(true);
 
       let waveStart = this.waveAt.get(actor) ?? 2 + ((i * 7.3) % 9);
       if (this.time > waveStart + 1.8) waveStart = this.time + 6 + Math.random() * (6 + actors.length * 2);

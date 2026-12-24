@@ -23,6 +23,7 @@ export function createSim(prepare?: (ctx: GameContext) => void) {
     renderer: null as never,
     quality: 'low',
     toRender: (world: Vector3, out: Vector3) => out.copy(world),
+    groundClearance: null,
   } satisfies GameContext as GameContext;
   ctx.state.phase = 'launchpad';
   prepare?.(ctx);

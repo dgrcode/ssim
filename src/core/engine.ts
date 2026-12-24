@@ -28,6 +28,7 @@ export async function startEngine(options: EngineOptions): Promise<GameContext> 
   const camera = new PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 1e14);
   const cameraPosition = new Vector3();
   const ctx: GameContext = {
+    groundClearance: null,
     state: createState(dateToGameTime(new Date())),
     input: createInput(),
     bus: createBus(),

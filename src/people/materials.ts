@@ -8,8 +8,9 @@ import {
  * Light that the people and terrain materials add without scene lights.
  * `studio` is 1 on the crew selection stage, where scene lights must have no effect.
  * `fill` is a weak light for sites on the night side.
+ * `air` is 1 where the sky is blue and 0 where it is black. The visors reflect it.
  */
-export const lighting = { studio: uniform(0), gain: uniform(1), fill: uniform(0) };
+export const lighting = { studio: uniform(0), gain: uniform(1), fill: uniform(0), air: uniform(1) };
 
 const viewNormal = normalView.normalize();
 const key = viewNormal.dot(vec3(0.45, 0.55, 0.7).normalize()).max(0);
@@ -39,7 +40,9 @@ export function decalMaterial(map: Texture) {
 const facing = normalView.normalize().dot(positionViewDirection).abs();
 const fresnel = float(1).sub(facing).pow(2.5);
 const bounce = reflect(positionViewDirection.negate(), normalView.normalize());
-const sky = mix(color(new Color(0x39414f)), color(new Color(0xbfe0ff)), smoothstep(-0.15, 0.5, bounce.y));
+const blueSky = mix(color(new Color(0x39414f)), color(new Color(0xbfe0ff)), smoothstep(-0.15, 0.5, bounce.y));
+const blackSky = mix(vec3(0.2, 0.195, 0.19), vec3(0.004, 0.004, 0.005), smoothstep(-0.12, 0.06, bounce.y));
+const sky = mix(blackSky, blueSky, lighting.air);
 const glint = bounce.dot(vec3(0.5, 0.6, 0.62).normalize()).max(0).pow(70);
 const glint2 = bounce.dot(vec3(-0.7, 0.25, 0.66).normalize()).max(0).pow(160).mul(0.6);
 

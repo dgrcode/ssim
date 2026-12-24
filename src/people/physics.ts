@@ -25,9 +25,9 @@ export interface WalkCommand {
 /** The speed in m/s that a jump starts with. It is the same on all bodies, so low gravity gives high jumps. */
 export const JUMP_SPEED = 2.4;
 
-/** The largest horizontal acceleration on the ground. Grip limits it, so it is small in low gravity. */
+/** The largest horizontal acceleration on the ground. The weight gives one part, and boots that dig into the ground give a constant part. */
 export function traction(gravity: number): number {
-  return Math.min(9, 0.9 * gravity);
+  return Math.min(9, 2.4 + gravity);
 }
 
 export function topSpeed(gravity: number): number {

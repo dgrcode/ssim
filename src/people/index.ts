@@ -33,7 +33,7 @@ export function createPeopleModule(): GameModule {
     let ground = grounds.get(site.body);
     if (!ground) {
       const terrain = buildTerrain(site, ctx.bodies[site.body].radius, ctx.quality === 'low');
-      const regolith = site.body === 'moon' ? new Regolith() : null;
+      const regolith = site.body === 'moon' ? new Regolith(terrain) : null;
       if (regolith) terrain.group.add(regolith.group);
       ctx.scene.add(terrain.group);
       ground = { site, terrain, regolith };
@@ -115,6 +115,8 @@ export function createPeopleModule(): GameModule {
       const step = dt.real;
       const stage = state.phase === 'crew';
       lighting.studio.value = stage ? 1 : 0;
+      lighting.air.value = stage || state.ship.referenceBody === 'earth' ? 1 : 0;
+      ctx.groundClearance = null;
       lighting.gain.value = stage ? 1 / Math.max(0.05, ctx.renderer.toneMapping ? ctx.renderer.toneMappingExposure : 1) : 1;
 
       if (stage) {
@@ -153,6 +155,11 @@ export function createPeopleModule(): GameModule {
         if (ground) {
           const frame = siteFrame(ground.site, ctx.bodies[body], ctx.ephemeris, state.time);
           surface.update(ctx, frame, step, ground.terrain.ground, ground.regolith);
+          const inverse = frame.orientation.clone().invert();
+          ctx.groundClearance = (point) => {
+            const local = point.clone().sub(frame.origin).applyQuaternion(inverse);
+            return local.y - ground.terrain.ground(local.x, local.z);
+          };
           const moon = ctx.bodies[body];
           ground.regolith?.update(step, moon.mu / (moon.radius * moon.radius));
         }

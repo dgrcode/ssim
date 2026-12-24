@@ -174,7 +174,7 @@ export function createPerson(member: CrewMember, captain = false): Person {
   body.bind(new Skeleton(BONE_NAMES.map((name) => bones[name])));
   body.boundingSphere = new Sphere(new Vector3(0, dims.height / 2, 0), dims.height);
   body.castShadow = true;
-  body.receiveShadow = false;
+  body.receiveShadow = true;
   group.add(body);
 
   const owned: { dispose(): void }[] = [geometry, body.skeleton];
@@ -185,7 +185,9 @@ export function createPerson(member: CrewMember, captain = false): Person {
   const patches = (bone: BoneName, list: BufferGeometry[]) => {
     const merged = mergeGeometries(list);
     for (const g of list) g.dispose();
-    bones[bone].add(new Mesh(merged, material));
+    const mesh = new Mesh(merged, material);
+    mesh.receiveShadow = true;
+    bones[bone].add(mesh);
     owned.push(merged);
   };
   const w = dims.torsoWidth;
@@ -216,9 +218,12 @@ export function createPerson(member: CrewMember, captain = false): Person {
     return flat;
   }));
   owned.push(hard, glass);
-  helmet.add(new Mesh(hard, shellMaterial));
+  const hardParts = new Mesh(hard, shellMaterial);
+  hardParts.castShadow = hardParts.receiveShadow = true;
+  helmet.add(hardParts);
   const visor = new Mesh(glass, visorMaterial);
   visor.renderOrder = 2;
+  visor.castShadow = true;
   helmet.add(visor);
   bones.head.add(helmet);
 

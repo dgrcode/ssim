@@ -26,6 +26,7 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Real scale:** world positions are JavaScript doubles. Keep the camera at the render origin. Convert each world position with `ctx.toRender` before you give it to a mesh. Never put a world position in a GPU buffer.
 - **Renderer:** `WebGPURenderer` from `three/webgpu` with a logarithmic depth buffer. Write shaders in TSL (`three/tsl`). `ShaderMaterial` does not work. The code must also work with `?webgl`.
 - **Ground:** the ground is at the mean radius within `flatRadius` of a site. Planet meshes must not go above the mean radius near a site. Terrain patches cover them.
+- **Shadows:** `src/space/lighting.ts` makes two shadow maps: a sharp one around the captain, and a wide one. An object that only the shadow maps must show is on `SHADOW_LAYER`. The soft circle below a person is only for the crew selection, which has no sun.
 - **Ship axes:** local +Y points to the nose, and local +Z is the side with ceramic tiles. When the booster is attached, the ship origin is `BOOSTER_HEIGHT` above the booster origin.
 - **Interface:** each control has an icon, a color, and a short English label. A child who cannot read must be able to continue.
 - **Assets:** only assets whose license permits commercial use without a share-alike condition. Record each file in `CREDITS.md` with its source, author, and license. Generate models and sounds with code. The footsteps are the exception: they are recordings, mixed with `scripts/footstep-sounds.mjs`.

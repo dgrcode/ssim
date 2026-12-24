@@ -5,8 +5,8 @@ import { EARTH_LANDING_SPOT, SHIP_DOOR_LOCAL, TOWER_POSITION } from '../vehicle/
 import { Anchored } from './anchored';
 import { assignCarriers, holdBaby, type Actor } from './cast';
 import { shellMaterial } from './materials';
-import { avoidCircle, createWalker, guideBack, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
-import { cycleLength, footContact, type Motion } from './pose';
+import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
+import { contactForward, cycleLength, footContact, gaitOf, type Motion } from './pose';
 import type { Regolith } from './terrain';
 import { coastline } from './terrain-height';
 
@@ -38,6 +38,11 @@ interface Member {
   pause: number;
   speed: number;
   held: { baby: Actor; at: number }[];
+  /** The remaining part from 1 to 0 of the knee bend after a jump, and its depth. */
+  landing: number;
+  impact: number;
+  /** The forward lean of the upper body in rad. It follows the acceleration. */
+  lean: number;
   /** Remaining seconds of the bend that puts a baby down. */
   bend: number;
   parent: Member | null;
@@ -73,6 +78,9 @@ function buildLift() {
   });
   const boom = new Mesh(new BoxGeometry(2.45, 0.14, BOOM), shellMaterial);
   group.add(platform, boom);
+  group.traverse((part) => {
+    part.castShadow = part.receiveShadow = true;
+  });
   return { group, platform, cables, boom };
 }
 
@@ -133,7 +141,7 @@ export class Surface {
         actor, walker: createWalker(this.foot.x, this.foot.y, this.foot.z), yaw: this.yaw,
         release: i === 0 ? 0 : LIFT_SECONDS + 0.2 + i * 0.45,
         target: [this.foot.x + direction.x * reach, this.foot.z + direction.z * reach],
-        pause: 0, speed: 1.2, held: [], bend: 0, parent: null,
+        pause: 0, speed: 1.2, held: [], landing: 0, impact: 0, lean: 0, bend: 0, parent: null,
       };
       this.add(actor);
       member.held = (carriers.get(actor) ?? []).map((baby, n) => {
@@ -154,6 +162,7 @@ export class Surface {
     actor.group.rotation.set(0, this.yaw, 0);
     actor.person.setHelmet(true);
     actor.setBodyVisible(true);
+    actor.setShadow(false);
   }
 
   private putDown(carrier: Member, baby: Actor) {
@@ -162,7 +171,7 @@ export class Surface {
     this.add(baby);
     this.members.push({
       actor: baby, walker, yaw: carrier.yaw, release: 0, target: [walker.x + forward[0], walker.z + forward[1]],
-      pause: 1.5, speed: 0.3, held: [], bend: 0, parent: carrier,
+      pause: 1.5, speed: 0.3, held: [], landing: 0, impact: 0, lean: 0, bend: 0, parent: carrier,
     });
   }
 
@@ -214,12 +223,11 @@ export class Surface {
         command.vz = (-c * ahead - s * right) * speed;
         command.jump = input.jump && !this.jumpHeld;
         this.jumpHeld = input.jump;
-        const turn = Math.hypot(right, ahead) > 0.1 ? Math.atan2(-right, Math.abs(ahead) + 0.001) * (ahead < -0.1 ? -0.5 : 0.6) : 0;
-        facing = this.yaw + turn;
       } else {
         this.wander(member, command, dt, gravity);
       }
 
+      const speedBefore = Math.hypot(walker.vx, walker.vz);
       if (!riding) {
         const before = walker.grounded;
         const fall = walker.vy;
@@ -228,11 +236,17 @@ export class Surface {
         for (const o of this.obstacles) avoidCircle(walker, o.x, o.z, o.r);
         if (site.body === 'earth') guideFromSea(walker, site.flatRadius, dt);
         if (member !== captain) this.separate(member);
-        if (regolith && !before && walker.grounded && fall < -0.8) regolith.puff(walker.x, walker.y, walker.z, walker.vx, walker.vz, 24);
+        if (!before && walker.grounded && fall < -0.8) {
+          member.landing = 1;
+          member.impact = Math.min(1, -fall / JUMP_SPEED);
+          regolith?.puff(walker.x, walker.z, walker.vx, walker.vz, 90);
+        }
       }
 
       const speed = Math.hypot(walker.vx, walker.vz);
-      if (member !== captain && speed > 0.1) facing = Math.atan2(-walker.vx, -walker.vz);
+      const backwards = member === captain && input.moveForward < -0.1 && walker.vx * Math.sin(this.yaw) + walker.vz * Math.cos(this.yaw) > 0;
+      if (speed > 0.15) facing = backwards ? Math.atan2(walker.vx, walker.vz) : Math.atan2(-walker.vx, -walker.vz);
+      else if (member === captain) facing = this.yaw;
       const delta = Math.atan2(Math.sin(facing - member.yaw), Math.cos(facing - member.yaw));
       member.yaw += delta * Math.min(1, dt * 10);
       if (member === captain && riding) member.yaw = facing;
@@ -240,27 +254,33 @@ export class Surface {
       let motion: Motion = speed < 0.12 ? 'idle' : gravity < 4 && speed > 1.3 ? 'hop' : speed > 2.2 ? 'run' : 'walk';
       if (!walker.grounded && (motion !== 'hop' || walker.y - ground(walker.x, walker.z) > 0.25)) motion = 'air';
       if (actor.isBaby) motion = 'crawl';
-      const backwards = member === captain && input.moveForward < -0.1;
       const previous = actor.phase;
-      const cycle = cycleLength(motion, actor.person.dims, speed);
-      if (motion !== 'idle' && motion !== 'air') actor.phase += (speed * dt * (backwards ? -1 : 1)) / cycle;
-      if (actor.isBaby && speed < 0.05) actor.phase = previous;
+      const { dims } = actor.person;
+      const direction = backwards ? -1 : 1;
+      const gait = motion === 'walk' || motion === 'run' || motion === 'hop' ? gaitOf(motion, dims, speed) : null;
+      if (gait) actor.phase += (speed * dt * direction) / gait.cycle;
+      else if (motion === 'crawl' && speed >= 0.05) actor.phase += (speed * dt) / cycleLength('crawl', dims, speed);
 
-      const touch = walker.grounded && motion !== 'idle' && !actor.isBaby && footContact(previous, actor.phase);
-      if (touch && member === captain) ctx.bus.send('footstep', { surface: regolith ? 'regolith' : 'grass', distance: 0, height: actor.person.dims.height, pan: Math.floor(actor.phase * 2 - 0.5) % 2 ? 0.1 : -0.1 });
-      if (regolith && touch) {
-        const side = Math.floor(actor.phase * 2 - 0.5) % 2 ? 1 : -1;
-        const x = walker.x + Math.cos(member.yaw) * side * actor.person.dims.hip - Math.sin(member.yaw) * 0.15;
-        const z = walker.z - Math.sin(member.yaw) * side * actor.person.dims.hip - Math.cos(member.yaw) * 0.15;
-        regolith.step(x, ground(x, z), z, member.yaw);
-        regolith.puff(x, ground(x, z), z, walker.vx, walker.vz, motion === 'hop' ? 9 : 4);
+      const side = gait && walker.grounded ? footContact(previous, actor.phase, gait.stance) : 0;
+      if (side) {
+        const forward = contactForward(motion as 'walk' | 'run' | 'hop', dims, speed) * direction;
+        const x = walker.x + Math.cos(member.yaw) * side * dims.hip - Math.sin(member.yaw) * forward;
+        const z = walker.z - Math.sin(member.yaw) * side * dims.hip - Math.cos(member.yaw) * forward;
+        if (member === captain) ctx.bus.send('footstep', { surface: regolith ? 'regolith' : 'grass', distance: 0, height: dims.height, pan: side * 0.1 });
+        regolith?.step(x, z, member.yaw, dims.limb * 2.2, dims.limb * 3.5);
+        regolith?.puff(x, z, walker.vx, walker.vz, motion === 'hop' ? 34 : 14);
       }
 
+      member.landing = Math.max(0, member.landing - dt / (0.25 + 0.2 * member.impact));
+      const push = dt > 0 ? ((speed - speedBefore) / dt) * direction : 0;
+      member.lean += (Math.min(0.22, Math.max(-0.22, push * 0.05)) - member.lean) * Math.min(1, dt * 9);
+      const sin = Math.sin(member.yaw);
+      const cos = Math.cos(member.yaw);
+      const floor = (forward: number, right: number) => ground(walker.x + cos * right - sin * forward, walker.z - sin * right - cos * forward) - walker.y;
       member.bend = Math.max(0, member.bend - dt);
-      actor.animate({ motion, phase: actor.phase, speed, time: this.time + member.release, climb: walker.vy, carrying: member.held.length > 0, bow: Math.sin((member.bend / BEND_SECONDS) * Math.PI) });
+      actor.animate({ motion, phase: actor.phase, speed, time: this.time + member.release, climb: walker.vy, carrying: member.held.length > 0, bow: Math.sin((member.bend / BEND_SECONDS) * Math.PI), crouch: Math.sin(member.landing * Math.PI) * member.impact, lean: member.lean, floor: riding ? undefined : floor });
       actor.group.position.set(walker.x, walker.y, walker.z);
       actor.group.rotation.set(0, member.yaw, 0);
-      actor.setShadow(riding ? 0 : walker.y - ground(walker.x, walker.z));
       for (const { baby } of member.held) baby.animate({ motion: 'held', phase: 0, time: this.time });
 
       const next = member.held[member.held.length - 1];
