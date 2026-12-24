@@ -1,8 +1,7 @@
 import type { Site } from '../core/sites';
 
-/** The height field of the ground around a site, in the site frame: x is east and z is south. */
+/** The height field of the ground around the Earth site, in the site frame: x is east and z is south. */
 export interface Terrain {
-  body: 'earth' | 'moon';
   /** Planet radius in m. */
   radius: number;
   flatRadius: number;
@@ -43,27 +42,6 @@ export function noise(x: number, y: number, seed = 1): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-/** The height of the craters of one size class. */
-export function craters(x: number, z: number, cell: number, chance: number, seed: number): number {
-  const cx = Math.floor(x / cell);
-  const cz = Math.floor(z / cell);
-  let h = 0;
-  for (let i = cx - 1; i <= cx + 1; i++) {
-    for (let j = cz - 1; j <= cz + 1; j++) {
-      if (hash2(i, j, seed) > chance) continue;
-      const px = (i + hash2(i, j, seed + 1)) * cell;
-      const pz = (j + hash2(i, j, seed + 2)) * cell;
-      const r = cell * (0.14 + 0.3 * hash2(i, j, seed + 3) ** 2);
-      const d = Math.hypot(x - px, z - pz) / r;
-      if (d >= 2) continue;
-      const bowl = d < 1 ? (d * d - 1) * 0.28 : 0;
-      const rim = 0.09 * Math.exp(-(((d - 1) / 0.32) ** 2)) * (1 - smooth(1.6, 2, d));
-      h += r * (bowl + rim);
-    }
-  }
-  return h;
-}
-
 /** The east coordinate of the Earth coastline. */
 export function coastline(z: number, flatRadius: number): number {
   return flatRadius + 140 + (noise(z / 420, 0.5, 7) - 0.5) * 170 + (noise(z / 90, 3.5, 8) - 0.5) * 30;
@@ -79,30 +57,9 @@ function earthRelief(x: number, z: number, flat: number): number {
   return natural * (dunes + hills);
 }
 
-/**
- * Keeps a height above zero with a smooth floor. The space module draws the Moon sphere just below the mean radius,
- * so the sphere hides ground that is lower.
- */
-const aboveZero = (h: number) => (h > 8 ? h : 8 * Math.exp((h - 8) / 8));
-
-function moonRelief(x: number, z: number, flat: number): number {
-  const d = Math.hypot(x, z);
-  const natural = smooth(flat, flat + 260, d);
-  if (natural === 0) return 0;
-  const swell = (noise(x / 900, z / 900, 21) - 0.45) * 90 + (noise(x / 260, z / 260, 22) - 0.5) * 18;
-  const bowls = craters(x, z, 900, 0.5, 31) + craters(x, z, 260, 0.6, 41) + craters(x, z, 80, 0.5, 51) + craters(x, z, 24, 0.35, 61);
-  const far = smooth(1500, 4000, d) * noise(x / 1800, z / 1800, 23) * 160;
-  const fade = 1 - smooth(EXTENT * 0.75, EXTENT * 0.98, d);
-  return natural * fade * aboveZero(45 + swell + bowls + far);
-}
-
 export function createTerrain(site: Site, radius: number): Terrain {
-  const body = site.body === 'earth' ? 'earth' : 'moon';
-  const relief = body === 'earth'
-    ? (x: number, z: number) => earthRelief(x, z, site.flatRadius) * (1 - smooth(EXTENT * 0.75, EXTENT * 0.98, Math.hypot(x, z)))
-    : (x: number, z: number) => moonRelief(x, z, site.flatRadius);
+  const relief = (x: number, z: number) => earthRelief(x, z, site.flatRadius) * (1 - smooth(EXTENT * 0.75, EXTENT * 0.98, Math.hypot(x, z)));
   return {
-    body,
     radius,
     flatRadius: site.flatRadius,
     extent: EXTENT,

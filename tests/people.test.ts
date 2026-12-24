@@ -1,3 +1,7 @@
+import { rockGeometry } from '../src/people/moon-rocks';
+import { buildRockTile, ROCK_TILE } from '../src/people/rock-shape';
+import { buildMoonMaps, MoonField } from '../src/people/moon-field';
+import { castHorizon } from '../src/people/moon-horizon';
 import { describe, expect, it } from 'vitest';
 import { Vector3, type BufferGeometry } from 'three';
 import { dome, PartList } from '../src/people/geometry';
@@ -177,13 +181,13 @@ describe('gait', () => {
 
 describe('terrain', () => {
   const earth = createTerrain(SITES.earth!, EARTH);
-  const moon = createTerrain(SITES.moon!, MOON);
+  const maps = buildMoonMaps(SITES.moon!.flatRadius, true);
+  const moon = new MoonField(maps, MOON);
 
-  it('is at the mean radius within the flat radius', () => {
-    for (const [terrain, site] of [[earth, SITES.earth!], [moon, SITES.moon!]] as const) {
-      for (let a = 0; a < 6.28; a += 0.3) {
-        for (const r of [0, 50, site.flatRadius * 0.99]) expect(terrain.relief(Math.cos(a) * r, Math.sin(a) * r)).toBeCloseTo(0, 9);
-      }
+  it('is at the mean radius around the pads', () => {
+    for (let a = 0; a < 6.28; a += 0.3) {
+      for (const r of [0, 50, SITES.earth!.flatRadius * 0.99]) expect(earth.relief(Math.cos(a) * r, Math.sin(a) * r)).toBeCloseTo(0, 9);
+      for (const r of [0, 50, 100]) expect(moon.relief(Math.cos(a) * r, Math.sin(a) * r)).toBe(0);
     }
   });
 
@@ -201,7 +205,7 @@ describe('terrain', () => {
   });
 
   it('has craters and hills on the Moon, at least 15 km across', () => {
-    expect(moon.extent * 2).toBeGreaterThanOrEqual(15000);
+    expect(maps.far.size * maps.far.cell).toBeGreaterThanOrEqual(15000);
     let min = 0;
     let max = 0;
     for (let x = -5000; x <= 5000; x += 97) {
@@ -212,16 +216,80 @@ describe('terrain', () => {
   });
 
   it('gives the walking height of the mesh triangles', () => {
-    const grid = new TerrainGrid(moon);
+    const grid = new TerrainGrid(earth);
     const [x, z] = grid.point(150, 7);
-    expect(grid.height(x, z)).toBeCloseTo(moon.height(x, z), 2);
+    expect(grid.height(x, z)).toBeCloseTo(earth.height(x, z), 2);
     for (let i = 0; i < 200; i++) {
       const px = Math.cos(i) * (i * 6);
       const pz = Math.sin(i * 1.3) * (i * 4);
-      expect(Math.abs(grid.height(px, pz) - moon.height(px, pz))).toBeLessThan(6);
+      expect(Math.abs(grid.height(px, pz) - earth.height(px, pz))).toBeLessThan(6);
     }
     const a = grid.height(700, 300);
     expect(Math.abs(grid.height(700.01, 300) - a)).toBeLessThan(0.05);
+  });
+});
+
+describe('shadows of the ground', () => {
+  const size = 256;
+  const layer = { size, cell: 1 };
+  const wall = new Float32Array(size * size);
+  for (let j = 0; j < size; j++) wall[j * size + 160] = 10;
+  const at = (map: Float32Array, x: number, z: number) => map[(z + size / 2) * size + x + size / 2]!;
+
+  it('puts the shadow on the side away from the Sun, with the correct length', () => {
+    for (const [x, z] of [[1, 0], [0.9, 0.3], [0.8, -0.5]] as const) {
+      const flat = Math.hypot(x, z);
+      const horizon = castHorizon(layer, wall, { x: x / flat, y: 0.5, z: z / flat });
+      const length = (10 / 0.5) * (x / flat);
+      expect(at(horizon.height, 32 - Math.floor(length * 0.8), 0)).toBeGreaterThan(0);
+      expect(at(horizon.height, 32 - Math.ceil(length * 1.2), 0)).toBeLessThan(0);
+      expect(at(horizon.height, 40, 0)).toBeLessThan(0);
+    }
+  });
+
+  it('is the same after a turn of the ground and the Sun', () => {
+    const turned = new Float32Array(size * size);
+    for (let i = 0; i < size; i++) turned[96 * size + i] = 10;
+    const horizon = castHorizon(layer, turned, { x: 0, y: 0.5, z: -1 });
+    expect(at(horizon.height, 0, -32 + 15)).toBeCloseTo(2.5, 1);
+    expect(at(horizon.height, 0, -40)).toBeLessThan(0);
+  });
+});
+
+describe('Moon rocks', () => {
+  it('have a closed shape with normals that point out', () => {
+    for (const seed of [101, 202, 303]) {
+      const geometry = rockGeometry(seed, 5);
+      const position = geometry.getAttribute('position');
+      const normal = geometry.getAttribute('normal');
+      for (let i = 0; i < position.count; i++) {
+        const p = new Vector3().fromBufferAttribute(position, i);
+        const n = new Vector3().fromBufferAttribute(normal, i);
+        expect(p.length()).toBeGreaterThan(0.4);
+        expect(p.length()).toBeLessThan(1.3);
+        expect(n.length()).toBeCloseTo(1, 4);
+        expect(n.dot(p.normalize())).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('have a texture that uses most of its range and repeats without a step', () => {
+    const tile = buildRockTile();
+    const height = (i: number, j: number, k: number) => tile[((k * ROCK_TILE + j) * ROCK_TILE + i) * 4 + 3]!;
+    let low = 255;
+    let high = 0;
+    let inside = 0;
+    let border = 0;
+    for (let k = 0; k < ROCK_TILE; k++) {
+      for (let j = 0; j < ROCK_TILE; j++) {
+        low = Math.min(low, height(5, j, k));
+        high = Math.max(high, height(5, j, k));
+        inside += Math.abs(height(31, j, k) - height(32, j, k));
+        border += Math.abs(height(ROCK_TILE - 1, j, k) - height(0, j, k));
+      }
+    }
+    expect(high - low).toBeGreaterThan(60);
+    expect(border).toBeLessThan(inside * 2);
   });
 });
 

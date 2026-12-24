@@ -6,7 +6,10 @@ import { Cast } from './cast';
 import { lighting } from './materials';
 import { Studio } from './studio';
 import { Surface } from './surface';
-import { buildTerrain, Regolith } from './terrain';
+import { MoonField, type MoonMaps } from './moon-field';
+import type { MoonBuild } from './moon-light.worker';
+import { buildMoonTerrain, buildTerrain, Regolith, type Ground as GroundPatch } from './terrain';
+import { terrainShade } from '../core/terrainShade';
 
 /** A terrain patch exists when the camera is nearer than this to its site, in m. */
 const LOAD_DISTANCE = 150_000;
@@ -15,7 +18,7 @@ const DEFAULT_CAPTAIN: CrewMember = { id: 'captain', type: 'adult-female', name:
 
 interface Ground {
   site: Site;
-  terrain: ReturnType<typeof buildTerrain>;
+  terrain: GroundPatch;
   regolith: Regolith | null;
 }
 
@@ -25,16 +28,38 @@ export function createPeopleModule(): GameModule {
   const boarding = new Boarding();
   const surface = new Surface();
   const grounds = new Map<BodyId, Ground>();
+  let moonPatch: ReturnType<typeof buildMoonTerrain> | null = null;
   let exitRequested = false;
   let enterRequested = false;
   let skipRequested = false;
 
-  const groundOf = (ctx: GameContext, site: Site): Ground => {
+  let moon: { field: MoonField; worker: Worker } | null = null;
+
+  /** Makes the height maps of the Moon in a worker. The Moon site has no ground until they arrive. */
+  const loadMoon = (ctx: GameContext) => {
+    const worker = new Worker(new URL('./moon-light.worker.ts', import.meta.url), { type: 'module' });
+    const { radius } = ctx.bodies.moon;
+    worker.onmessage = ({ data }: MessageEvent<MoonMaps>) => {
+      moon = { field: new MoonField(data, radius), worker };
+    };
+    worker.postMessage({ flatRadius: SITES.moon!.flatRadius, radius, low: ctx.quality === 'low' } satisfies MoonBuild);
+  };
+
+  const groundOf = (ctx: GameContext, site: Site): Ground | null => {
     let ground = grounds.get(site.body);
     if (!ground) {
-      const terrain = buildTerrain(site, ctx.bodies[site.body].radius, ctx.quality === 'low');
-      const regolith = site.body === 'moon' ? new Regolith(terrain) : null;
-      if (regolith) terrain.group.add(regolith.group);
+      let terrain: GroundPatch;
+      let regolith: Regolith | null = null;
+      if (site.body === 'moon') {
+        if (!moon) return null;
+        const patch = buildMoonTerrain(moon.field, moon.worker, ctx.quality === 'low');
+        regolith = new Regolith(patch);
+        patch.group.add(regolith.group);
+        terrain = patch;
+        moonPatch = patch;
+      } else {
+        terrain = buildTerrain(site, ctx.bodies[site.body].radius, ctx.quality === 'low');
+      }
       ctx.scene.add(terrain.group);
       ground = { site, terrain, regolith };
       grounds.set(site.body, ground);
@@ -49,6 +74,7 @@ export function createPeopleModule(): GameModule {
       const up = directionFromLatLon(site.latitude, site.longitude, new Vector3()).multiplyScalar(body.radius);
       up.applyQuaternion(ctx.ephemeris.orientation(site.body, ctx.state.time, new Quaternion()));
       const origin = up.add(ctx.ephemeris.position(site.body, ctx.state.time, new Vector3()));
+      if (site.body === 'moon') terrainShade.weight.value = 0;
       const near = ctx.state.phase !== 'crew' && origin.distanceTo(ctx.cameraPosition) < LOAD_DISTANCE;
       const ground = near ? groundOf(ctx, site) : grounds.get(site.body);
       if (!ground) continue;
@@ -59,6 +85,13 @@ export function createPeopleModule(): GameModule {
       ground.terrain.group.quaternion.copy(frame.orientation);
       ground.terrain.group.eye = ctx.cameraPosition;
       ground.terrain.group.world.copy(frame.origin);
+      if (ground.terrain === moonPatch) {
+        const toSun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize();
+        terrainShade.sun.value.copy(toSun);
+        const inverse = frame.orientation.clone().invert();
+        const eye = (ctx.state.phase === 'surface' ? ctx.state.captain.position : ctx.cameraPosition).clone().sub(frame.origin).applyQuaternion(inverse);
+        moonPatch.surface.update(eye.x, eye.z, toSun.applyQuaternion(inverse));
+      }
     }
   };
 
@@ -79,8 +112,8 @@ export function createPeopleModule(): GameModule {
   const leaveShip = (ctx: GameContext) => {
     const body = ctx.state.ship.landedOn;
     const site = body && SITES[body];
-    if (!site) return;
-    const ground = groundOf(ctx, site);
+    const ground = site && groundOf(ctx, site);
+    if (!ground) return;
     const frame = siteFrame(site, ctx.bodies[site.body], ctx.ephemeris, ctx.state.time);
     ground.regolith?.clear();
     const crew = ctx.state.crew.length ? ctx.state.crew : [DEFAULT_CAPTAIN];
@@ -90,6 +123,7 @@ export function createPeopleModule(): GameModule {
 
   return {
     init(ctx) {
+      loadMoon(ctx);
       ctx.scene.add(studio.group, boarding.group, surface.group);
       studio.group.visible = boarding.group.visible = surface.group.visible = false;
       ctx.bus.on('crewReady', ({ crew }) => {
@@ -142,7 +176,7 @@ export function createPeopleModule(): GameModule {
       skipRequested = false;
 
       if (exitRequested) leaveShip(ctx);
-      exitRequested = false;
+      if (state.phase !== 'landed') exitRequested = false;
       if (enterRequested && state.phase === 'surface') {
         surface.stop();
         state.phase = 'landed';
@@ -164,7 +198,9 @@ export function createPeopleModule(): GameModule {
           ground.regolith?.update(step, moon.mu / (moon.radius * moon.radius));
         }
       }
+    },
 
+    lateUpdate(ctx) {
       updateTerrain(ctx);
     },
   };

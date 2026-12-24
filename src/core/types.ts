@@ -258,4 +258,6 @@ export interface FrameTime {
 export interface GameModule {
   init(ctx: GameContext): void | Promise<void>;
   update(ctx: GameContext, dt: FrameTime): void;
+  /** Runs after `update` of all modules. Here the camera and all positions belong to the same moment. */
+  lateUpdate?(ctx: GameContext): void;
 }

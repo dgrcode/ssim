@@ -63,6 +63,7 @@ export async function startEngine(options: EngineOptions): Promise<GameContext> 
     const game = real * state.timeScale;
     state.time += game;
     for (const module of options.modules) module.update(ctx, { real, game });
+    for (const module of options.modules) module.lateUpdate?.(ctx);
     renderer.render(ctx.scene, camera);
   });
   Object.assign(window, { game: ctx });

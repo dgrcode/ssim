@@ -2,13 +2,17 @@ import {
   BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion,
   CanvasTexture, Vector3, type Texture,
 } from 'three';
-import type { Node } from 'three/webgpu';
-import { attribute, float, mix, mx_noise_float, normalView, positionLocal, positionView, smoothstep, texture, time, uniform, uv, vec3, vertexColor } from 'three/tsl';
+import { MeshLambertNodeMaterial, type Node } from 'three/webgpu';
+import { terrainShade } from '../core/terrainShade';
+import type { MoonField } from './moon-field';
+import { moonRocks } from './moon-rocks';
+import { dustColor, dustLight, MoonGround } from './moon-ground';
+import { attribute, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalView, normalWorld, positionLocal, positionView, smoothstep, texture, time, uniform, uv, vec3, vec4, vertexColor } from 'three/tsl';
 import type { Site } from '../core/sites';
 import { Anchored } from './anchored';
 import { litMaterial } from './materials';
 import { seeded } from './look';
-import { createTerrain, noise, craters, coastline, SEA_LEVEL, type Terrain } from './terrain-height';
+import { createTerrain, noise, coastline, SEA_LEVEL, type Terrain } from './terrain-height';
 import { TerrainGrid } from './terrain-grid';
 import { EARTH_LANDING_SPOT, MOON_PAD_RADIUS, SHIP_LANDING_SPOT } from '../vehicle/layout';
 
@@ -24,13 +28,6 @@ function padHeight(moon: boolean, x: number, z: number): number {
 }
 
 function groundColor(terrain: Terrain, x: number, z: number, out: Color): Color {
-  if (terrain.body === 'moon') {
-    const tone = 0.19 + (noise(x / 45, z / 45, 71) - 0.5) * 0.07 + (noise(x / 420, z / 420, 72) - 0.5) * 0.12 + (noise(x / 9, z / 9, 73) - 0.5) * 0.035;
-    const painted = craters(x, z, 55, 0.45, 81) * 0.016 + craters(x, z, 210, 0.4, 82) * 0.003;
-    const far = Math.min(1, Math.max(0, (Math.hypot(x, z) - 700) / 4500));
-    const t = Math.min(0.34, Math.max(0.07, tone + painted)) * (0.72 - 0.22 * far);
-    return out.setRGB(t * 1.02, t, t * 0.96);
-  }
   const shore = coastline(z, terrain.flatRadius) - x;
   const patch = noise(x / 38, z / 38, 91);
   const fine = noise(x / 7, z / 7, 92);
@@ -117,14 +114,16 @@ interface Instance {
   tint: number;
 }
 
-function instanced(group: Group, grid: TerrainGrid, geometry: BufferGeometry, items: Instance[], sink: number, castShadow = true) {
+type HeightAt = (x: number, z: number) => number;
+
+function instanced(group: Group, height: HeightAt, geometry: BufferGeometry, items: Instance[], sink: number, castShadow = true) {
   const mesh = new InstancedMesh(geometry, litMaterial(vec3(vertexColor()), float(0.95)), items.length);
   const matrix = new Matrix4();
   const turn = new Quaternion();
   const tint = new Color();
   items.forEach((item, i) => {
     turn.setFromAxisAngle(UP, item.turn);
-    const y = grid.height(item.x, item.z) - SINK - item.size * sink;
+    const y = height(item.x, item.z) - item.size * sink;
     matrix.compose(new Vector3(item.x, y, item.z), turn, new Vector3(item.size, item.size * item.squash, item.size));
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, tint.setScalar(item.tint));
@@ -203,18 +202,7 @@ const around = (random: () => number, cx: number, cz: number, radius: number, bi
 
 function decorate(group: Group, grid: TerrainGrid, quality: number) {
   const terrain = grid.terrain;
-  if (terrain.body === 'moon') {
-    const rocks = (count: number, seed: number, radius: number, min: number, max: number, bias: number) =>
-      scatter(count, seed, (random) => {
-        const [x, z] = around(random, 0, 0, radius, bias);
-        if (Math.hypot(x, z) < MOON_PAD_RADIUS + 4) return null;
-        return { x, z, size: min + (max - min) * random() ** 3, turn: random() * 7, squash: 0.45 + random() * 0.45, tint: 0.75 + random() * 0.5 };
-      });
-    instanced(group, grid, rockGeometry(3, 0x6f6b67), rocks(5000 * quality, 1, 320, 0.02, 0.2, 0.75), 0.15);
-    instanced(group, grid, rockGeometry(9, 0x77736f), rocks(1400 * quality, 2, 900, 0.1, 0.55, 0.65), 0.2);
-    instanced(group, grid, rockGeometry(14, 0x716d69), rocks(500 * quality, 3, 3200, 0.5, 4, 0.7), 0.25);
-    return;
-  }
+  const height = (x: number, z: number) => grid.height(x, z) - SINK;
   const inland = (x: number, z: number, margin: number) => coastline(z, terrain.flatRadius) - x > margin;
   const clear = (x: number, z: number) => padHeight(false, x, z) < 0;
   const tufts = (count: number, seed: number, cx: number, cz: number, radius: number, size: number) =>
@@ -224,74 +212,103 @@ function decorate(group: Group, grid: TerrainGrid, quality: number) {
       return { x, z, size: size * (0.6 + random() * 0.8), turn: random() * 7, squash: 0.8 + random() * 0.6, tint: 0.85 + random() * 0.3 };
     });
   const tuft = tuftGeometry();
-  instanced(group, grid, tuft, tufts(9000 * quality, 11, SHIP_LANDING_SPOT.x, SHIP_LANDING_SPOT.z, 190, 0.3), 0, false);
-  instanced(group, grid, tuft, tufts(5000 * quality, 12, 0, 0, 600, 0.45), 0, false);
-  instanced(group, grid, tuft, tufts(3500 * quality, 13, 1350, 0, 420, 0.55), 0, false);
+  instanced(group, height, tuft, tufts(9000 * quality, 11, SHIP_LANDING_SPOT.x, SHIP_LANDING_SPOT.z, 190, 0.3), 0, false);
+  instanced(group, height, tuft, tufts(5000 * quality, 12, 0, 0, 600, 0.45), 0, false);
+  instanced(group, height, tuft, tufts(3500 * quality, 13, 1350, 0, 420, 0.55), 0, false);
   const bushes = scatter(900 * quality, 14, (random) => {
     const [x, z] = around(random, 0, 0, 2400, 0.55);
     if (Math.hypot(x, z) < 260 || !inland(x, z, 230) || noise(x / 140, z / 140, 96) < 0.55) return null;
     return { x, z, size: 0.5 + random() * 1.4, turn: random() * 7, squash: 0.55 + random() * 0.4, tint: 0.8 + random() * 0.4 };
   });
-  instanced(group, grid, rockGeometry(21, 0x6f8c42), bushes, 0.2);
+  instanced(group, height, rockGeometry(21, 0x6f8c42), bushes, 0.2);
   const pebbles = scatter(2500 * quality, 15, (random) => {
     const z = (random() - 0.5) * 900;
     const x = coastline(z, terrain.flatRadius) - 3 - random() ** 2 * 200;
     return { x, z, size: 0.03 + random() ** 3 * 0.12, turn: random() * 7, squash: 0.5, tint: 0.8 + random() * 0.6 };
   });
-  instanced(group, grid, rockGeometry(22, 0xc9b9a0), pebbles, 0.1);
+  instanced(group, height, rockGeometry(22, 0xc9b9a0), pebbles, 0.1);
 }
 
-/** Builds the visible ground around a site, in the site frame. */
-export function buildTerrain(site: Site, radius: number, lowQuality: boolean) {
+/** The ground around a site. All positions are in the site frame. */
+export interface Ground {
+  group: Anchored;
+  /** Fades the ground patch into the planet surface, and returns false when it is not visible. `height` is the height of the camera above the mean radius in m. */
+  setViewHeight(height: number): boolean;
+  /** The walking height. */
+  ground: HeightAt;
+  /** True where the ground has no pad. */
+  soft(x: number, z: number): boolean;
+}
+
+function fader(details: Group, presence: { value: number }, start: number, end: number) {
+  return (height: number) => {
+    const t = Math.min(1, Math.max(0, (height - start) / (end - start)));
+    presence.value = 1 - t * t * (3 - 2 * t);
+    details.visible = t === 0;
+    return t < 1;
+  };
+}
+
+export function buildMoonTerrain(field: MoonField, worker: Worker, lowQuality: boolean) {
+  const group = new Anchored();
+  const details = new Group();
+  const presence = uniform(1);
+  const surface = new MoonGround(field, presence, worker);
+  const height = (x: number, z: number) => surface.ground(x, z);
+  group.add(surface.mesh, details);
+  details.add(...moonRocks(field, height, lowQuality));
+  terrainShade.toSite.onRenderUpdate(() => {
+    terrainShade.toSite.value.copy(group.matrixWorld).invert();
+  });
+  const fade = fader(details, presence, 10000, 28000);
+  return {
+    group,
+    surface,
+    setViewHeight(viewHeight: number) {
+      const visible = fade(viewHeight);
+      surface.setPresence(presence.value);
+      return visible;
+    },
+    ground: (x: number, z: number) => Math.max(height(x, z), padHeight(true, x, z)),
+    soft: (x: number, z: number) => padHeight(true, x, z) < 0,
+  } satisfies Ground & { surface: MoonGround };
+}
+
+/** Builds the visible ground around the Earth site. */
+export function buildTerrain(site: Site, radius: number, lowQuality: boolean): Ground {
   const terrain = createTerrain(site, radius);
   const grid = new TerrainGrid(terrain, lowQuality ? 224 : 384);
   const group = new Anchored();
-  const moon = terrain.body === 'moon';
   const presence = uniform(1);
   const details = new Group();
   group.add(details);
 
-  const grain = mx_noise_float(positionLocal.mul(moon ? 2.3 : 3.1)).mul(0.14)
+  const grain = mx_noise_float(positionLocal.mul(3.1)).mul(0.14)
     .add(mx_noise_float(positionLocal.mul(0.31)).mul(0.1))
     .add(mx_noise_float(positionLocal.mul(11)).mul(0.07))
     .add(1);
   const ground = gridMeshes(grid, (x, z, out) => groundColor(terrain, x, z, out), (i, j) => grid.heights[i * grid.segments + j]! - SINK, () => true);
   addFaded(group, ground, presence, () => litMaterial(vec3(vertexColor()).mul(grain), float(0.96)));
 
-  if (!moon) {
-    const level = (i: number, j: number) => {
-      const [x, z] = grid.point(i, j);
-      return SEA_LEVEL + terrain.height(x, z) - terrain.relief(x, z);
-    };
-    const water = gridMeshes(grid, (x, z, out) => {
-      const depth = Math.min(1, Math.max(0, (x - coastline(z, terrain.flatRadius)) / 260));
-      return out.setHex(0x3f8f94).lerp(new Color(0x14405e), depth);
-    }, level, (x, z) => x > coastline(z, terrain.flatRadius) - 60);
-    const waves = mx_noise_float(vec3(positionLocal.x.mul(0.21).add(time.mul(0.35)), positionLocal.z.mul(0.09), time.mul(0.2))).mul(0.16)
-      .add(mx_noise_float(vec3(positionLocal.x.mul(0.9).sub(time.mul(0.5)), positionLocal.z.mul(0.5), time.mul(0.3))).mul(0.08))
-      .add(1);
-    addFaded(group, water, presence, () => litMaterial(vec3(vertexColor()).mul(waves), float(0.22)));
-  }
+  const level = (i: number, j: number) => {
+    const [x, z] = grid.point(i, j);
+    return SEA_LEVEL + terrain.height(x, z) - terrain.relief(x, z);
+  };
+  const water = gridMeshes(grid, (x, z, out) => {
+    const depth = Math.min(1, Math.max(0, (x - coastline(z, terrain.flatRadius)) / 260));
+    return out.setHex(0x3f8f94).lerp(new Color(0x14405e), depth);
+  }, level, (x, z) => x > coastline(z, terrain.flatRadius) - 60);
+  const waves = mx_noise_float(vec3(positionLocal.x.mul(0.21).add(time.mul(0.35)), positionLocal.z.mul(0.09), time.mul(0.2))).mul(0.16)
+    .add(mx_noise_float(vec3(positionLocal.x.mul(0.9).sub(time.mul(0.5)), positionLocal.z.mul(0.5), time.mul(0.3))).mul(0.08))
+    .add(1);
+  addFaded(group, water, presence, () => litMaterial(vec3(vertexColor()).mul(waves), float(0.22)));
 
   decorate(details, grid, lowQuality ? 0.4 : 1);
   return {
     group,
-    grid,
-    /** Fades the ground patch into the planet surface. `height` is the height of the camera above the mean radius in m. */
-    setViewHeight(height: number) {
-      const [start, end] = moon ? [10000, 28000] : [2500, 5500];
-      const t = Math.min(1, Math.max(0, (height - start!) / (end! - start!)));
-      presence.value = 1 - t * t * (3 - 2 * t);
-      details.visible = t === 0;
-      return t < 1;
-    },
-    /** The walking height at a point of the site frame. */
-    ground: (x: number, z: number) => {
-      return Math.max(grid.height(x, z) - SINK, padHeight(moon, x, z));
-    },
-    /** True where the ground has no pad. */
-    soft: (x: number, z: number) => padHeight(moon, x, z) < 0,
-    tint: (x: number, z: number, out: Color) => groundColor(terrain, x, z, out),
+    setViewHeight: fader(details, presence, 2500, 5500),
+    ground: (x, z) => Math.max(grid.height(x, z) - SINK, padHeight(false, x, z)),
+    soft: (x, z) => padHeight(false, x, z) < 0,
   };
 }
 
@@ -299,6 +316,9 @@ const PRINTS = 1500;
 const DUST = 900;
 /** The depth in m of a footprint in the light. The mesh of the ground stays flat. */
 const PRINT_DEPTH = 0.03;
+
+/** Each print is this much nearer to the camera in m, along the line of sight. The ground does not cover it, and its place in the picture does not change. */
+const PRINT_LIFT = 0.03;
 
 /** Draws a boot sole. `height` draws the depth of the print, and the other version draws its mask. */
 function soleTexture(height: boolean) {
@@ -357,11 +377,12 @@ export class Regolith {
   private nextPrint = 0;
   private nextParticle = 0;
 
-  constructor(private terrain: Pick<ReturnType<typeof buildTerrain>, 'ground' | 'soft' | 'tint'>) {
+  constructor(private terrain: ReturnType<typeof buildMoonTerrain>) {
     const depthMap = soleTexture(true);
     const height = texture(depthMap);
-    const material = litMaterial(vec3(mix(float(0.72), float(1), smoothstep(0.2, 0.6, height.r))), float(0.96));
-    material.emissiveNode = null;
+    const material = new MeshLambertNodeMaterial();
+    material.colorNode = vec4(dustColor(mix(float(0.75), float(1), smoothstep(0.2, 0.6, height.r))).mul(dustLight(normalWorld)), 1);
+    material.positionNode = positionLocal.add(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(positionLocal).normalize().mul(PRINT_LIFT));
     material.normalNode = reliefNormal(depthMap, PRINT_DEPTH);
     material.opacityNode = texture(soleTexture(false)).a;
     material.transparent = true;
@@ -382,14 +403,14 @@ export class Regolith {
 
   /** Leaves a footprint that lies on the slope. A pad does not take footprints. */
   step(x: number, z: number, yaw: number, width: number, length: number) {
-    const { ground, soft, tint } = this.terrain;
+    const { ground, soft, surface } = this.terrain;
     if (!soft(x, z)) return;
     const reach = length / 2;
     const normal = new Vector3(ground(x - reach, z) - ground(x + reach, z), 2 * reach, ground(x, z - reach) - ground(x, z + reach)).normalize();
     const turn = new Quaternion().setFromUnitVectors(UP, normal).multiply(new Quaternion().setFromAxisAngle(UP, yaw));
-    const position = new Vector3(x, ground(x, z), z).addScaledVector(normal, 0.004);
+    const position = new Vector3(x, ground(x, z), z);
     this.prints.setMatrixAt(this.nextPrint, new Matrix4().compose(position, turn, new Vector3(width, 1, length)));
-    this.prints.setColorAt(this.nextPrint, tint(x, z, new Color()));
+    this.prints.setColorAt(this.nextPrint, new Color().setScalar(surface.field.albedo(x, z)));
     this.nextPrint = (this.nextPrint + 1) % PRINTS;
     this.prints.instanceMatrix.needsUpdate = true;
     this.prints.instanceColor!.needsUpdate = true;

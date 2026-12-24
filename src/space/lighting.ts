@@ -1,6 +1,7 @@
 import { mix, positionWorld, shadow, smoothstep, uniform } from 'three/tsl';
 import { DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
+import { terrainSunlight } from '../core/terrainShade';
 import { SHADOW_LAYER } from '../core/layers';
 import type { GameContext } from '../core/types';
 import { AIR, type AirTables } from './air';
@@ -57,7 +58,7 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
   const closeCenter = uniform(new Vector3());
   const closeWeight = uniform(0);
   const inClose = smoothstep(CLOSE_SIZE * 0.95, CLOSE_SIZE * 0.75, positionWorld.distance(closeCenter)).mul(closeWeight);
-  (sun.shadow as { shadowNode?: unknown }).shadowNode = mix(shadowOf(sun), shadowOf(close), inClose);
+  (sun.shadow as { shadowNode?: unknown }).shadowNode = mix(shadowOf(sun), shadowOf(close), inClose).mul(terrainSunlight());
   setExtent(close, CLOSE_SIZE);
 
   const data = new Uint16Array(WIDTH * HEIGHT * 4);

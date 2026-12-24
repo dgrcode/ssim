@@ -41,6 +41,8 @@ interface Member {
   /** The remaining part from 1 to 0 of the knee bend after a jump, and its depth. */
   landing: number;
   impact: number;
+  /** The height in m that the body still has from the ground before a bump. It keeps the body and the camera steady on rough ground. */
+  float: number;
   /** The forward lean of the upper body in rad. It follows the acceleration. */
   lean: number;
   /** Remaining seconds of the bend that puts a baby down. */
@@ -141,7 +143,7 @@ export class Surface {
         actor, walker: createWalker(this.foot.x, this.foot.y, this.foot.z), yaw: this.yaw,
         release: i === 0 ? 0 : LIFT_SECONDS + 0.2 + i * 0.45,
         target: [this.foot.x + direction.x * reach, this.foot.z + direction.z * reach],
-        pause: 0, speed: 1.2, held: [], landing: 0, impact: 0, lean: 0, bend: 0, parent: null,
+        pause: 0, speed: 1.2, held: [], landing: 0, impact: 0, float: 0, lean: 0, bend: 0, parent: null,
       };
       this.add(actor);
       member.held = (carriers.get(actor) ?? []).map((baby, n) => {
@@ -171,7 +173,7 @@ export class Surface {
     this.add(baby);
     this.members.push({
       actor: baby, walker, yaw: carrier.yaw, release: 0, target: [walker.x + forward[0], walker.z + forward[1]],
-      pause: 1.5, speed: 0.3, held: [], landing: 0, impact: 0, lean: 0, bend: 0, parent: carrier,
+      pause: 1.5, speed: 0.3, held: [], landing: 0, impact: 0, float: 0, lean: 0, bend: 0, parent: carrier,
     });
   }
 
@@ -231,11 +233,14 @@ export class Surface {
       if (!riding) {
         const before = walker.grounded;
         const fall = walker.vy;
+        const heightBefore = walker.y;
         stepWalker(walker, command, world, dt);
         if (member === captain) guideBack(walker, 0, 0, site.body === 'earth' ? 1900 : 1000, dt);
         for (const o of this.obstacles) avoidCircle(walker, o.x, o.z, o.r);
         if (site.body === 'earth') guideFromSea(walker, site.flatRadius, dt);
         if (member !== captain) this.separate(member);
+        if (before && walker.grounded) member.float += heightBefore - walker.y;
+        member.float = Math.min(0.12, Math.max(-0.12, member.float * Math.exp(-dt * 9)));
         if (!before && walker.grounded && fall < -0.8) {
           member.landing = 1;
           member.impact = Math.min(1, -fall / JUMP_SPEED);
@@ -276,10 +281,10 @@ export class Surface {
       member.lean += (Math.min(0.22, Math.max(-0.22, push * 0.05)) - member.lean) * Math.min(1, dt * 9);
       const sin = Math.sin(member.yaw);
       const cos = Math.cos(member.yaw);
-      const floor = (forward: number, right: number) => ground(walker.x + cos * right - sin * forward, walker.z - sin * right - cos * forward) - walker.y;
+      const floor = (forward: number, right: number) => ground(walker.x + cos * right - sin * forward, walker.z - sin * right - cos * forward) - walker.y - member.float;
       member.bend = Math.max(0, member.bend - dt);
       actor.animate({ motion, phase: actor.phase, speed, time: this.time + member.release, climb: walker.vy, carrying: member.held.length > 0, bow: Math.sin((member.bend / BEND_SECONDS) * Math.PI), crouch: Math.sin(member.landing * Math.PI) * member.impact, lean: member.lean, floor: riding ? undefined : floor });
-      actor.group.position.set(walker.x, walker.y, walker.z);
+      actor.group.position.set(walker.x, walker.y + member.float, walker.z);
       actor.group.rotation.set(0, member.yaw, 0);
       for (const { baby } of member.held) baby.animate({ motion: 'held', phase: 0, time: this.time });
 
@@ -296,7 +301,7 @@ export class Surface {
     if (c) {
       const { captain: out } = ctx.state;
       const riding = this.time < LIFT_SECONDS;
-      out.position.set(c.walker.x, c.walker.y, c.walker.z).applyQuaternion(frame.orientation).add(frame.origin);
+      out.position.set(c.walker.x, c.walker.y + c.float, c.walker.z).applyQuaternion(frame.orientation).add(frame.origin);
       out.velocity.set(c.walker.vx, c.walker.vy, c.walker.vz).applyQuaternion(frame.orientation).add(frame.velocity);
       out.orientation.copy(frame.orientation).multiply(new Quaternion().setFromAxisAngle(UP, this.yaw));
       out.lookPitch = this.pitch;

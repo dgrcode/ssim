@@ -767,7 +767,7 @@ export function createFlight(ctx: GameContext) {
       const burnt = mode.kind === 'ascent' && mode.plan.body === 'earth' ? Math.min(1, mode.t / 150) : mode.kind === 'ground' ? 0 : null;
       if (burnt !== null) state.booster.fuel = 1 - (1 - RETURN_FUEL) * burnt;
     }
-    updateEnvironment(ctx, arrivalTime());
+    if (state.phase !== 'surface') updateEnvironment(ctx, arrivalTime());
     if (ship.crashIndicator && mode.kind !== 'hold'
       && state.environment.altitude > floorAltitude(bodies[ship.referenceBody]) + 100) ship.crashIndicator = false;
   }
@@ -833,9 +833,15 @@ export function createFlight(ctx: GameContext) {
     state.timeScale = smooth(state.timeScale, Math.min(state.timeScaleTarget, limit), dt.real);
   }
 
+  /** The people module moves the captain after `update`, so the readings for the captain come later. */
+  function lateUpdate() {
+    if (state.phase === 'surface') updateEnvironment(ctx, arrivalTime());
+  }
+
   return {
     init,
     update,
+    lateUpdate,
     /** True when `toggleFastTravel` starts fast travel. */
     canFastTravel,
     /** The motion that controls the ship, for tests and the development page. */

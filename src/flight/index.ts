@@ -11,5 +11,8 @@ export function createFlightModule(): GameModule {
     update(_ctx, dt) {
       flight.update(dt);
     },
+    lateUpdate() {
+      flight.lateUpdate();
+    },
   };
 }
