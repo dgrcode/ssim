@@ -75,7 +75,7 @@ export function stepWalker(w: Walker, command: WalkCommand, world: WalkWorld, dt
 }
 
 /** Pushes the walker out of a vertical cylinder and removes the velocity toward its axis. */
-export function avoidCircle(w: Walker, x: number, z: number, radius: number): void {
+export function avoidCircle(w: Pick<Walker, 'x' | 'z' | 'vx' | 'vz'>, x: number, z: number, radius: number): void {
   const dx = w.x - x;
   const dz = w.z - z;
   const d = Math.hypot(dx, dz);
@@ -92,7 +92,7 @@ export function avoidCircle(w: Walker, x: number, z: number, radius: number): vo
 }
 
 /** Gently turns a walker back that is farther than `limit` from a point. It returns true while it does that. */
-export function guideBack(w: Walker, x: number, z: number, limit: number, dt: number): boolean {
+export function guideBack(w: Pick<Walker, 'x' | 'z' | 'vx' | 'vz'>, x: number, z: number, limit: number, dt: number): boolean {
   const dx = x - w.x;
   const dz = z - w.z;
   const d = Math.hypot(dx, dz);

@@ -3,10 +3,12 @@ import { MeshLambertNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraPosition, clamp, float, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, smoothstep, texture3D, transformNormalToView, vec3, vec4 } from 'three/tsl';
 import { terrainShade, terrainSunlight } from '../core/terrainShade';
 import { MOON_PAD_RADIUS } from '../vehicle/layout';
+import { headlight } from './headlamp';
 import { seeded } from './look';
 import { lighting } from './materials';
 import type { MoonField } from './moon-field';
 import { dustColor, dustLight, SHADOW_LIGHT } from './moon-ground';
+import { RockField, type Rock } from './rock-field';
 import { ROCK_SLOPE, ROCK_TILE, rockShape } from './rock-shape';
 
 /** The light that the sunlit ground reflects to a surface that points down, relative to the color of the surface. */
@@ -96,15 +98,16 @@ function rockMaterial(tile: Uint8Array<ArrayBuffer>) {
   const color = dustColor(mix(look.y.mul(relief.add(1).clamp(0.55, 1.35)), look.x, dust));
   material.colorNode = vec4(color.mul(dustLight(turned(toSite.transpose(), normal))), 1);
   const fromGround = turned(toSite, terrainShade.sun).y.max(0).mul(normal.y.oneMinus()).mul(terrainSunlight()).mul(GROUND_LIGHT);
-  material.emissiveNode = color.mul(lighting.fill.mul(SHADOW_LIGHT).add(fromGround));
+  material.emissiveNode = color.mul(lighting.fill.mul(SHADOW_LIGHT).add(fromGround).add(headlight(positionLocal, normal)));
   return material;
 }
 
 /** The rocks of the Moon site. `height` gives the ground in the site frame. */
-export function moonRocks(field: MoonField, height: (x: number, z: number) => number, lowQuality: boolean): InstancedMesh[] {
+export function moonRocks(field: MoonField, height: (x: number, z: number) => number, lowQuality: boolean): { meshes: InstancedMesh[]; field: RockField } {
+  const rocks: Rock[] = [];
   const material = rockMaterial(field.rock);
   const turn = new Quaternion();
-  return CLASSES.flatMap(({ count, radius, bias, min, max, detail, seeds }) =>
+  const meshes = CLASSES.flatMap(({ count, radius, bias, min, max, detail, seeds }) =>
     seeds.map((seed) => {
       const random = seeded(seed);
       const total = Math.round((count * (lowQuality ? 0.4 : 1)) / seeds.length);
@@ -121,7 +124,10 @@ export function moonRocks(field: MoonField, height: (x: number, z: number) => nu
         const z = Math.sin(angle) * reach;
         const squash = 0.55 + random() * 0.4;
         turn.setFromAxisAngle(UP, random() * Math.PI * 2);
-        matrix.compose(new Vector3(x, height(x, z) + size * squash * (random() * 0.35 - 0.1), z), turn, new Vector3(size, size * squash, size * (0.7 + random() * 0.3)));
+        const rise = size * squash * (random() * 0.35 - 0.1);
+        const depth = size * (0.7 + random() * 0.3);
+        matrix.compose(new Vector3(x, height(x, z) + rise, z), turn, new Vector3(size, size * squash, depth));
+        if (size > 0.06) rocks.push({ x, z, r: ((size + depth) / 2) * 0.86, top: rise + size * squash * 0.86 });
         mesh.setMatrixAt(n, matrix);
         look.set([field.albedo(x, z), 0.1 + random() * 0.09], n * 2);
       }
@@ -131,4 +137,5 @@ export function moonRocks(field: MoonField, height: (x: number, z: number) => nu
       return mesh;
     }),
   );
+  return { meshes, field: new RockField(rocks) };
 }

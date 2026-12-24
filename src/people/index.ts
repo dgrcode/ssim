@@ -139,6 +139,9 @@ export function createPeopleModule(): GameModule {
       ctx.bus.on('exitShip', () => {
         if (ctx.state.phase === 'landed') exitRequested = true;
       });
+      ctx.bus.on('toggleQuad', () => {
+        if (ctx.state.phase === 'surface') surface.toggleQuad();
+      });
       ctx.bus.on('enterShip', () => {
         if (ctx.state.phase === 'surface') enterRequested = true;
       });
@@ -179,6 +182,7 @@ export function createPeopleModule(): GameModule {
       if (state.phase !== 'landed') exitRequested = false;
       if (enterRequested && state.phase === 'surface') {
         surface.stop();
+        state.captain.quad = null;
         state.phase = 'landed';
       }
       enterRequested = false;
@@ -188,7 +192,7 @@ export function createPeopleModule(): GameModule {
         const ground = grounds.get(body);
         if (ground) {
           const frame = siteFrame(ground.site, ctx.bodies[body], ctx.ephemeris, state.time);
-          surface.update(ctx, frame, step, ground.terrain.ground, ground.regolith);
+          surface.update(ctx, frame, step, ground.terrain.ground, ground.regolith, ground.terrain === moonPatch ? moonPatch.rocks : null);
           const inverse = frame.orientation.clone().invert();
           ctx.groundClearance = (point) => {
             const local = point.clone().sub(frame.origin).applyQuaternion(inverse);

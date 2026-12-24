@@ -49,6 +49,7 @@ export class Synth {
   private crackle: Voice;
   private wind: Voice;
   private hum: Voice;
+  private motor: { gain: GainNode; tones: { oscillator: OscillatorNode; ratio: number }[] };
   private music: GainNode;
   private muffle: BiquadFilterNode;
   private nextChord = 0;
@@ -86,6 +87,15 @@ export class Synth {
     for (const [frequency, level] of [[38, 0.7], [57, 0.35]] as const) this.drone(frequency, 'sine', level, this.sub);
     this.sub.connect(this.master);
     for (const [frequency, level] of [[92, 0.22], [138.5, 0.08], [277, 0.025]] as const) this.drone(frequency, 'sine', level, this.hum.gain);
+    const motorFilter = context.createBiquadFilter();
+    motorFilter.type = 'lowpass';
+    motorFilter.frequency.value = 620;
+    this.motor = { gain: context.createGain(), tones: [] };
+    this.motor.gain.gain.value = 0;
+    motorFilter.connect(this.motor.gain).connect(this.master);
+    for (const [ratio, type, level] of [[1, 'triangle', 0.5], [2.01, 'sawtooth', 0.12], [5.98, 'sine', 0.1]] as const) {
+      this.motor.tones.push({ ratio, oscillator: this.drone(60 * ratio, type, level, motorFilter) });
+    }
     this.music = context.createGain();
     this.music.gain.value = 0;
     this.music.connect(this.master);
@@ -133,6 +143,7 @@ export class Synth {
     gain.gain.value = level;
     oscillator.connect(gain).connect(to);
     oscillator.start();
+    return oscillator;
   }
 
   setMuted(muted: boolean) {
@@ -152,6 +163,8 @@ export class Synth {
     set(this.wind.gain.gain, mix.wind * 0.6);
     set(this.wind.filter.frequency, mix.windTone);
     set(this.hum.gain.gain, mix.hum * 0.22);
+    set(this.motor.gain.gain, mix.motor * 0.2);
+    for (const { oscillator, ratio } of this.motor.tones) set(oscillator.frequency, mix.motorTone * ratio);
     set(this.music.gain, mix.music);
     set(this.muffle.frequency, mix.ear === 'outside' ? 12000 : mix.ear === 'cabin' ? 600 : 900);
     this.schedule(now + 0.6);

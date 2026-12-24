@@ -180,3 +180,14 @@ Code: MIT. Original models: Creative Commons with attribution (CC BY 4.0). Third
 4. Launch: the pad, the booster, the timeline, and the stage separation.
 5. Moon landing: landing sequence, walking, and helmet view.
 6. Crew: selection screen, cinematic, and sound.
+
+## 25. Moon quad
+
+An electric quad stands near the ship on the Moon. The captain walks to it and gets on. It makes long distances easy: the captain can go up to 4 km from the landing site.
+
+- The design is original and made for the Moon: wheels of woven wire, large dust fenders, a battery, headlights, and an antenna. It has no logos.
+- The gravity is real. The quad brakes slowly, slides in fast turns, and flies far from the edge of a crater. It does not turn over, so that a small child can drive it.
+- The wheels leave tracks and throw dust. The dust falls in arcs, because there is no air.
+- Large rocks stop the quad and the people. The wheels go over small rocks.
+- The headlights become bright in a shadow and at night.
+- Controls: `R` or the X button gets on and off. The movement keys or the left stick drive and steer. Space or the A button brakes.

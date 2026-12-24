@@ -24,7 +24,7 @@ export function createState(time: number): GameState {
     target: null,
     ship: { ...rigid(), autopilot: 'hold', landedOn: 'earth', referenceBody: 'earth', crashIndicator: false, fastTravel: 0 },
     booster: { ...rigid(), attached: true, fuel: 1, landed: false },
-    captain: { position: new Vector3(), velocity: new Vector3(), orientation: new Quaternion(), lookPitch: 0, grounded: true },
+    captain: { position: new Vector3(), velocity: new Vector3(), orientation: new Quaternion(), lookPitch: 0, grounded: true, quad: null },
     crew: [],
     launch: { events: [], clock: -10, waitingFor: 'countdown' },
     environment: {

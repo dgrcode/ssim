@@ -122,6 +122,7 @@ export class Hud {
     };
     hold('thrust', 'thrust', 'Thrust', (down) => (this.input.touch.thrust = down ? 1 : 0));
     hold('jump', 'takeoff', 'Jump', (down) => (this.input.touchJump = down));
+    hold('brake', 'stop', 'Brake', (down) => (this.input.touchJump = down));
     return touch;
   }
 
@@ -204,7 +205,13 @@ export class Hud {
           time,
         ];
       case 'surface':
-        return [view, { key: 'enter', icon: 'enter', label: 'Board vehicle', primary: true, run: () => bus.send('enterShip') }, time];
+        if (state.captain.quad === 'driving') return [view, { key: 'quad', icon: 'quad', label: 'Leave quad', primary: true, run: () => bus.send('toggleQuad') }, time];
+        return [
+          view,
+          ...(state.captain.quad === 'near' ? [{ key: 'quad', icon: 'quad', label: 'Drive quad', primary: true, run: () => bus.send('toggleQuad') } as const] : []),
+          { key: 'enter', icon: 'enter', label: 'Board vehicle', primary: state.captain.quad === null, run: () => bus.send('enterShip') },
+          time,
+        ];
       default:
         return [];
     }
@@ -252,7 +259,8 @@ export class Hud {
       .filter((id) => state.target !== null || (id !== 'distance' && id !== 'arrival'))
       .map((id) => this.readout(readouts[id], id === 'air' ? gasHtml : '')).join('');
     setHtml(this.left, list(leftIds));
-    setHtml(this.right, list(rightIds));
+    const driving = onFoot && state.captain.quad === 'driving';
+    setHtml(this.right, list(driving ? ['speed', ...rightIds] : rightIds));
 
     const chips = ALERTS.flatMap(([key, iconName, label]) => {
       const level = state.environment.alerts[key];
@@ -284,5 +292,6 @@ export class Hud {
     const canTouch = state.phase === 'space' || state.phase === 'landing' || onFoot;
     this.touch.hidden = !canTouch;
     this.touch.classList.toggle('walking', onFoot);
+    this.touch.classList.toggle('driving', driving);
   }
 }

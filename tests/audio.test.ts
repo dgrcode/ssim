@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_SURFACES, STEP_VARIANTS, stepTone } from '../src/audio/footsteps';
 import { airFactor, computeMix, countdownBeat, raisedAlert, type MixInput } from '../src/audio/mix';
 
-const mix = (input: Partial<MixInput>) => computeMix({ phase: 'ascent', view: 'third-person', density: 1.225, speed: 0, throttle: 0, distance: 100, fastTravel: 0, ...input });
+const mix = (input: Partial<MixInput>) => computeMix({ phase: 'ascent', view: 'third-person', density: 1.225, speed: 0, throttle: 0, distance: 100, fastTravel: 0, quad: null, ...input });
 
 describe('sound rules', () => {
   it('is silent in third-person view in space', () => {

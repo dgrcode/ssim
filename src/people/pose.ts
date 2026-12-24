@@ -21,8 +21,19 @@ export interface Pose {
  * - `air`: in a jump.
  * - `crawl`: a baby on the ground.
  * - `held`: a baby in the arms of a crew member.
+ * - `ride`: on the seat of the quad, with the hands on the handlebar.
  */
-export type Motion = 'idle' | 'walk' | 'run' | 'hop' | 'air' | 'crawl' | 'held';
+export type Motion = 'idle' | 'walk' | 'run' | 'hop' | 'air' | 'crawl' | 'held' | 'ride';
+
+/** The places of the hands and the feet of a rider. Lengths are in m. */
+export interface SeatPose {
+  /** The ankle, forward from the hips, above the origin of the person, and to the side. */
+  foot: { forward: number; height: number; right: number };
+  /** The hand, forward and down from the shoulder, and to the side from the middle. */
+  hand: { forward: number; down: number; right: number };
+  /** The angle in rad that the trunk leans forward. */
+  lean: number;
+}
 
 export interface PoseInput {
   motion: Motion;
@@ -46,6 +57,10 @@ export interface PoseInput {
   lean?: number;
   /** The height of the ground relative to the origin of the person, at a point forward and to the right in m. */
   floor?: (forward: number, right: number) => number;
+  /** For `ride`. */
+  seat?: SeatPose;
+  /** The angle in rad of the handlebar, for `ride`. Positive values turn left. */
+  turn?: number;
 }
 
 export function createPose(): Pose {
@@ -196,6 +211,36 @@ function stride(dims: Dims, out: Pose, motion: Stride, phase: number, speed: num
   placeFeet(dims, out, feet, wanted - crouch * dims.hipY * 0.2);
 }
 
+function ride(dims: Dims, out: Pose, seat: SeatPose, turn: number) {
+  const a = out.angles;
+  a.spine[0] = -seat.lean;
+  a.head[0] = seat.lean;
+  a.head[1] = turn * 0.6;
+  for (const [side, sign] of [['L', -1], ['R', 1]] as const) {
+    const { foot, hand } = seat;
+    const down = dims.hipY - foot.height;
+    let splay = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      bendLeg(dims, out, side, { forward: foot.forward, height: dims.hipY - down / Math.cos(splay), pitch: 0 }, dims.hipY);
+      splay = Math.asin(Math.min(0.8, (foot.right - dims.hip) / (dims.thigh + dims.shin * Math.cos(a[`knee${side}`][0]))));
+    }
+    a[`hip${side}`][2] = sign * splay;
+    const forward = hand.forward + sign * Math.sin(turn) * hand.right;
+    const { upperArm: upper, foreArm: fore } = dims;
+    let spread = 0;
+    let bend = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      const reach = Math.min((upper + fore) * 0.995, Math.hypot(forward, hand.down / Math.cos(spread)));
+      const lead = Math.acos((upper ** 2 + reach ** 2 - fore ** 2) / (2 * upper * reach));
+      bend = Math.acos(Math.min(1, Math.max(-1, (reach ** 2 - upper ** 2 - fore ** 2) / (2 * upper * fore))));
+      a[`shoulder${side}`][0] = Math.atan2(forward, hand.down / Math.cos(spread)) - lead + seat.lean;
+      spread = Math.asin(Math.min(0.8, (hand.right - dims.shoulder) / (upper + fore * Math.cos(bend))));
+    }
+    a[`shoulder${side}`][2] = sign * spread;
+    a[`elbow${side}`][0] = bend;
+  }
+}
+
 export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
   const a = out.angles;
   for (const name of BONE_NAMES) a[name].fill(0);
@@ -209,6 +254,13 @@ export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
   a.shoulderR[2] = 0.13;
   a.elbowL[0] = 0.18;
   a.elbowR[0] = 0.18;
+
+  if (motion === 'ride') {
+    if (input.seat) ride(dims, out, input.seat, input.turn ?? 0);
+    a.chest[0] = breathe * 0.012;
+    a.spine[0] -= lean;
+    return out;
+  }
 
   if (motion === 'crawl') {
     const s = Math.sin(cycle);

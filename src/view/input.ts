@@ -4,7 +4,7 @@ import type { Direction } from './nav';
 
 /** A single press. Held controls go to `ControlInput`. */
 export type Press =
-  | { type: 'action' | 'view' | 'menu' | 'back' | 'confirm' | 'target' | 'land' | 'fast' }
+  | { type: 'action' | 'view' | 'menu' | 'back' | 'confirm' | 'target' | 'land' | 'fast' | 'quad' }
   | { type: 'timeScale'; index: number }
   | { type: 'timeStep'; step: 1 | -1 }
   | { type: 'nav'; direction: Direction };
@@ -115,6 +115,7 @@ export class InputController {
     else if (e.code === 'KeyT' && !e.repeat) press({ type: 'target' });
     else if (e.code === 'KeyL' && !e.repeat) press({ type: 'land' });
     else if (e.code === 'KeyF' && !e.repeat) press({ type: 'fast' });
+    else if (e.code === 'KeyR' && !e.repeat) press({ type: 'quad' });
     else if (digit) press({ type: 'timeScale', index: Number(digit[1]) - 1 });
     else {
       this.keys.add(e.code);
@@ -137,6 +138,7 @@ export class InputController {
     const menu = menuActive();
     if (down(PAD.a)) press({ type: menu ? 'confirm' : 'action' });
     if (menu && down(PAD.b)) press({ type: 'back' });
+    if (!menu && down(PAD.x)) press({ type: 'quad' });
     if (down(PAD.y)) press({ type: 'view' });
     if (down(PAD.start) || down(PAD.back)) press({ type: menu ? 'back' : 'menu' });
     if (down(PAD.lb)) press({ type: 'timeStep', step: -1 });
@@ -159,9 +161,11 @@ export class InputController {
 
   /**
    * Writes the held controls to `input`.
-   * `walking` makes Space and the A button a jump. It makes the roll controls and the side keys turn the captain.
+   * `walk` makes Space and the A button a jump. It makes the roll keys and the side keys turn the captain.
+   * `drive` makes Space and the A button the brake. The side keys steer.
    */
-  update(input: ControlInput, dt: number, walking: boolean): void {
+  update(input: ControlInput, dt: number, mode: 'fly' | 'walk' | 'drive'): void {
+    const walking = mode === 'walk';
     const pad = this.readPad(dt);
     const menu = this.options.menuActive();
     const keys = keyboardAxes(this.keys);
@@ -176,9 +180,9 @@ export class InputController {
       pitch: axes.moveForward,
       roll: axes.roll,
       thrust: axes.thrust,
-      lookX: Math.max(-1, Math.min(1, axes.lookX + (walking ? axes.roll : 0) + dragRate(this.drag.x))),
+      lookX: Math.max(-1, Math.min(1, axes.lookX + (walking && !menu ? keys.roll : 0) + dragRate(this.drag.x))),
       lookY: Math.max(-1, Math.min(1, axes.lookY - dragRate(this.drag.y))),
-      jump: walking && !menu && (this.touchJump || this.keys.has('Space') || (this.padButtons[PAD.a] ?? false)),
+      jump: mode !== 'fly' && !menu && (this.touchJump || this.keys.has('Space') || (this.padButtons[PAD.a] ?? false)),
     });
   }
 }

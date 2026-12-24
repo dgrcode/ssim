@@ -127,9 +127,9 @@ body.has-touch .hud .touch:not([hidden]) { display: block; }
 .hold { right: 22px; bottom: 132px; width: 80px; height: 80px; border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); font-size: 10px !important; letter-spacing: 0.1em; text-transform: uppercase; }
 .hold:active { border-color: var(--accent); }
 .hold .ico { width: 26px; height: 26px; }
-.hold.jump { display: none; }
+.hold.jump, .hold.brake { display: none; }
 .walking .hold.thrust { display: none; }
-.walking .hold.jump { display: flex; }
+.walking:not(.driving) .hold.jump, .driving .hold.brake { display: flex; }
 body.has-touch .autopilot { bottom: calc(250px + env(safe-area-inset-bottom)); }
 
 .crew-screen { position: absolute; inset: 0; }

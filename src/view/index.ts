@@ -67,7 +67,8 @@ export function createViewModule(): GameModule {
     } else if (event.type === 'fast') {
       const fast = state.ship.fastTravel > 0 || canFastTravel(state.target, state.ship.referenceBody, ctx.bodies);
       if (state.phase === 'space' && fast) bus.send('toggleFastTravel');
-    } else if (event.type === 'timeScale') bus.send('setTimeScale', { scale: TIME_SCALES[event.index]! });
+    } else if (event.type === 'quad') bus.send('toggleQuad');
+    else if (event.type === 'timeScale') bus.send('setTimeScale', { scale: TIME_SCALES[event.index]! });
     else if (event.type === 'timeStep') bus.send('setTimeScale', { scale: stepTimeScale(state.timeScaleTarget, event.step) });
   }
 
@@ -111,7 +112,7 @@ export function createViewModule(): GameModule {
 
     update(ctx, dt) {
       const { state } = ctx;
-      input.update(ctx.input, dt.real, state.phase === 'surface');
+      input.update(ctx.input, dt.real, state.phase !== 'surface' ? 'fly' : state.captain.quad === 'driving' ? 'drive' : 'walk');
       const look = input.takeLook();
       const cinematicOwner = state.phase === 'crew' || state.phase === 'boarding';
 

@@ -5,6 +5,7 @@ import {
   screenCoordinate, smoothstep, texture, textureLoad, transformNormalToView, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { farWeight, mapUv, nearHeightAt, ON_TERRAIN, terrainShade } from '../core/terrainShade';
+import { headlight } from './headlamp';
 import { lighting } from './materials';
 import { FINE_STEP, MICRO_WIDTH, MOON_EXTENT, SMOOTH_RADIUS, type Layer, type MoonField } from './moon-field';
 import type { LightMaps } from './moon-light.worker';
@@ -193,7 +194,7 @@ export class MoonGround {
     const color = dustColor(surface.z.mul(small.z.mul(0.9).add(grain.z.mul(1.6)).add(1).clamp(0.75, 1.2)), smoothstep(900, 5500, p.length()));
     material.colorNode = vec4(color.mul(dustLight(worldNormal)), 1);
     material.receivedShadowNode = ((shadow: Node<'float'>) => shadow.mul(smallShadow)) as never;
-    material.emissiveNode = color.mul(lighting.fill).mul(SHADOW_LIGHT);
+    material.emissiveNode = color.mul(lighting.fill.mul(SHADOW_LIGHT).add(headlight(site, normal)));
     const edge = p.length().div(MOON_EXTENT);
     material.opacityNode = presence.mul(smoothstep(0.985, 0.68, edge));
 

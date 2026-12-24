@@ -142,6 +142,8 @@ export interface CaptainState {
   /** Angle in rad. Positive values look up. */
   lookPitch: number;
   grounded: boolean;
+  /** `near`: the captain can get on the quad. `null`: there is no quad in reach. */
+  quad: 'near' | 'driving' | null;
 }
 
 export type LaunchEventId = 'countdown' | 'ignition' | 'separation' | 'booster-landing' | 'orbit';
@@ -185,6 +187,7 @@ export interface ControlInput {
   moveForward: number;
   lookX: number;
   lookY: number;
+  /** A jump on foot, and the brake on the quad. */
   jump: boolean;
 }
 
@@ -215,6 +218,8 @@ export interface Commands {
   takeOff: void;
   exitShip: void;
   enterShip: void;
+  /** Gets on or off the quad. */
+  toggleQuad: void;
   setTimeScale: { scale: number };
   toggleFastTravel: void;
   toggleView: void;

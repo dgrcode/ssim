@@ -284,7 +284,7 @@ export class CameraRig {
     const forward = new Vector3(0, 0, -1).applyQuaternion(captain.orientation).projectOnPlane(up).normalize();
     const pitch = clamp(captain.lookPitch - 0.18, -1.3, 0.9);
     const direction = forward.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch));
-    pose.offset.copy(up).multiplyScalar(height).addScaledVector(direction, -5.5 * this.orbit.zoom);
+    pose.offset.copy(up).multiplyScalar(height).addScaledVector(direction, (captain.quad === 'driving' ? -6.8 : -5.5) * this.orbit.zoom);
     lookRotation(direction, up, pose.quaternion);
   }
 

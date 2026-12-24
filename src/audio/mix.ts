@@ -12,6 +12,8 @@ export interface MixInput {
   /** Distance in m from the camera to the ship. */
   distance: number;
   fastTravel: number;
+  /** The speed of the quad in m/s, or `null` when nobody drives it. */
+  quad: number | null;
 }
 
 /** Levels are from 0 to 1. */
@@ -28,6 +30,10 @@ export interface Mix {
   /** The cockpit hum. */
   hum: number;
   breathing: number;
+  /** The electric motors of the quad. A rider hears them through the seat and the suit. */
+  motor: number;
+  /** The pitch of the motors in Hz. */
+  motorTone: number;
   /** The music of the crew selection. */
   music: number;
   /** The level of sounds of objects, such as separation, thumps, and footsteps. */
@@ -51,9 +57,9 @@ export function earOf(phase: GamePhase, view: ViewMode): Mix['ear'] {
 }
 
 export function computeMix(input: MixInput): Mix {
-  const { phase, view, density, speed, throttle, distance, fastTravel } = input;
+  const { phase, view, density, speed, throttle, distance, fastTravel, quad } = input;
   const ear = earOf(phase, view);
-  const mix: Mix = { ear, engine: 0, engineTone: 200, crackle: 0, wind: 0, windTone: 600, hum: 0, breathing: 0, music: 0, world: 0 };
+  const mix: Mix = { ear, engine: 0, engineTone: 200, crackle: 0, wind: 0, windTone: 600, hum: 0, breathing: 0, motor: 0, motorTone: 60, music: 0, world: 0 };
   if (phase === 'crew') return { ...mix, music: 1 };
 
   const air = airFactor(density);
@@ -77,6 +83,10 @@ export function computeMix(input: MixInput): Mix {
     mix.windTone = 350;
     mix.breathing = 1;
     mix.world = 0.75;
+    if (quad !== null) {
+      mix.motor = 0.35 + 0.65 * clamp(quad / 8);
+      mix.motorTone = 55 + quad * 21;
+    }
   } else {
     mix.engine = power * air * near;
     mix.engineTone = 140 + 2200 * near * near * air;

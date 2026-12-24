@@ -82,7 +82,7 @@ async function measure(run: (s: Synth) => void) {
   return `peak ${peak.toFixed(3)}  rms ${Math.sqrt(sum / data.length).toFixed(4)}`;
 }
 
-const mixOf = (input: Partial<MixInput>) => computeMix({ phase: 'ascent', view: 'third-person', density: 1.225, speed: 0, throttle: 0, distance: 100, fastTravel: 0, ...input });
+const mixOf = (input: Partial<MixInput>) => computeMix({ phase: 'ascent', view: 'third-person', density: 1.225, speed: 0, throttle: 0, distance: 100, fastTravel: 0, quad: null, ...input });
 const scenarios: Record<string, (s: Synth) => void> = {
   'engine outside': (s) => s.apply(mixOf({ throttle: 1 })),
   'engine cabin vacuum': (s) => s.apply(mixOf({ throttle: 1, view: 'first-person', density: 0 })),

@@ -63,7 +63,7 @@ export function createAudioModule(): GameModule {
       ctx.ui.addEventListener('pointerdown', (event) => {
         if (event.target instanceof Element && event.target.closest('button, [role="button"], select')) click();
       }, { capture: true });
-      for (const command of ['setTarget', 'toggleView', 'toggleFastTravel', 'setTimeScale', 'land', 'takeOff', 'exitShip', 'enterShip'] as const) {
+      for (const command of ['setTarget', 'toggleView', 'toggleFastTravel', 'setTimeScale', 'land', 'takeOff', 'exitShip', 'enterShip', 'toggleQuad'] as const) {
         ctx.bus.on(command, click);
       }
       ctx.bus.on('crewReady', () => synth?.chime());
@@ -82,6 +82,7 @@ export function createAudioModule(): GameModule {
         throttle,
         distance: ctx.cameraPosition.distanceTo(state.ship.position),
         fastTravel: state.ship.fastTravel,
+        quad: state.phase === 'surface' && state.captain.quad === 'driving' ? env.speed : null,
       });
       synth?.apply(mix);
 

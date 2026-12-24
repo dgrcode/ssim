@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import type { GameContext } from '../core/types';
 import type { Site, SiteFrame } from '../core/sites';
 import { EARTH_LANDING_SPOT, SHIP_DOOR_LOCAL, TOWER_POSITION } from '../vehicle/layout';
@@ -7,13 +7,22 @@ import { assignCarriers, holdBaby, type Actor } from './cast';
 import { shellMaterial } from './materials';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
 import { contactForward, cycleLength, footContact, gaitOf, type Motion } from './pose';
-import type { Regolith } from './terrain';
+import { aimHeadlamp, headlamp } from './headlamp';
+import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
+import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
+import type { Rock, RockField } from './rock-field';
+import { TRACK_LENGTH, type Regolith } from './terrain';
 import { coastline } from './terrain-height';
 
 const UP = new Vector3(0, 1, 0);
 const LIFT_SECONDS = 4;
 const BEND_SECONDS = 1.1;
 const SHIP_CLEARANCE = 7;
+/** The largest distance in m from the captain to the quad, to get on it. */
+const QUAD_REACH = 2.7;
+const MOUNT_SECONDS = 0.55;
+/** How far the captain can go from the site center, in m. */
+const RANGE = { earth: 1900, moon: 4000 };
 /** The distance in m from the door to the lift. It keeps the walk camera out of the hull. */
 const BOOM = 6.2;
 /** The structures of the launch sites that block the way. See the site files of the vehicle module. */
@@ -107,6 +116,23 @@ export class Surface {
   private outward = new Vector3();
   private site: Site | null = null;
   private jumpHeld = false;
+  private quad: { body: Quad; model: QuadModel } | null = null;
+  private driving = false;
+  /** True while the quad brakes before the captain gets off. */
+  private leaving = false;
+  private fit: Fit | null = null;
+  /** From 0 (on foot) to 1 (on the seat). */
+  private seated = 0;
+  /** The angle in rad between the view and the front of the quad. */
+  private glance = 0;
+  private glanceHold = 0;
+  private tilt = new Quaternion();
+  private rolled = [0, 0, 0, 0];
+  /** The large rocks that the quad is above. */
+  private below = new Set<Rock>();
+  private dustDue = 0;
+  private shadeCheck = 0;
+  private dark = false;
 
   constructor() {
     this.group.add(this.lift.group);
@@ -155,6 +181,7 @@ export class Surface {
       return member;
     });
     this.captain = this.members[0] ?? null;
+    this.placeQuad(ctx, site, ground);
     this.group.visible = true;
   }
 
@@ -177,7 +204,147 @@ export class Surface {
     });
   }
 
-  update(ctx: GameContext, frame: SiteFrame, dt: number, ground: (x: number, z: number) => number, regolith: Regolith | null) {
+  private placeQuad(ctx: GameContext, site: Site, ground: (x: number, z: number) => number) {
+    this.driving = this.leaving = false;
+    this.seated = this.glance = 0;
+    this.below.clear();
+    headlamp.power.value = 0;
+    if (this.quad) this.quad.model.group.visible = site.body === 'moon';
+    if (site.body !== 'moon' || !this.captain) return;
+    if (!this.quad) {
+      this.quad = { body: new Quad(), model: new QuadModel() };
+      this.group.add(this.quad.model.group);
+    }
+    const { mu, radius } = ctx.bodies.moon;
+    const gravity = mu / (radius * radius);
+    const { x, z } = this.outward;
+    this.quad.body.place(this.foot.x + x * 5.5 - z * 3.4, this.foot.z + z * 5.5 + x * 3.4, this.yaw + 0.35, { gravity, ground });
+    this.fit = fitRider(this.captain.actor.person.dims);
+    this.quad.model.setBar(this.fit.bar);
+    this.quad.model.update(this.quad.body, gravity);
+  }
+
+  private get canMount(): boolean {
+    const { captain, quad } = this;
+    if (!captain || !quad?.model.group.visible || this.time < LIFT_SECONDS || captain.held.length > 0) return false;
+    const { position } = quad.body;
+    return Math.hypot(captain.walker.x - position.x, captain.walker.z - position.z) < QUAD_REACH && Math.abs(captain.walker.y - position.y) < 1.5;
+  }
+
+  /** Gets on the quad when it is near, or stops the quad and gets off. */
+  toggleQuad(): void {
+    if (this.driving) this.leaving = true;
+    else if (this.canMount) {
+      this.driving = true;
+      this.leaving = false;
+      this.glance = 0;
+      this.tilt.identity();
+    }
+  }
+
+  private getOff(ground: (x: number, z: number) => number, rocks: RockField | null) {
+    const { captain, quad } = this;
+    if (!captain || !quad) return;
+    const { position, yaw } = quad.body;
+    const blocked = ([x, z]: readonly [number, number]) => [...this.obstacles, ...(rocks?.solid(x, z) ?? [])].some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.3);
+    const places = [-1, 1].map((side) => [position.x + Math.cos(yaw) * side * 1.4, position.z - Math.sin(yaw) * side * 1.4] as const);
+    const [x, z] = places.find((place) => !blocked(place)) ?? places[0]!;
+    Object.assign(captain.walker, createWalker(x, ground(x, z), z));
+    captain.yaw = yaw;
+    captain.float = 0;
+    this.driving = this.leaving = false;
+    this.jumpHeld = true;
+  }
+
+  private updateQuad(ctx: GameContext, frame: SiteFrame, dt: number, world: QuadWorld, regolith: Regolith | null, rocks: RockField | null) {
+    const { quad } = this;
+    if (!quad || this.site?.body !== 'moon') return;
+    const { input } = ctx;
+    const { body, model } = quad;
+    const active = this.driving && this.seated > 0.9 && !this.leaving;
+    body.update(active ? { drive: input.moveForward, steer: input.moveX, brake: input.jump } : { drive: 0, steer: 0, brake: true }, world, dt);
+
+    const moving = { x: body.position.x, z: body.position.z, vx: body.velocity.x, vz: body.velocity.z };
+    for (const o of this.obstacles) avoidCircle(moving, o.x, o.z, o.r + QUAD_CLEARANCE);
+    const reach = QUAD_CLEARANCE * 0.8;
+    const near = rocks?.solid(moving.x, moving.z) ?? [];
+    for (const rock of this.below) if (!near.includes(rock) || Math.hypot(moving.x - rock.x, moving.z - rock.z) > rock.r + reach) this.below.delete(rock);
+    for (const rock of near) {
+      if (body.position.y > world.ground(rock.x, rock.z) + rock.top) this.below.add(rock);
+      if (!this.below.has(rock)) avoidCircle(moving, rock.x, rock.z, rock.r + reach);
+    }
+    guideBack(moving, 0, 0, RANGE.moon, dt);
+    body.position.set(moving.x, body.position.y, moving.z);
+    body.velocity.set(moving.vx, body.velocity.y, moving.vz);
+    model.update(body, world.gravity);
+
+    const { speed, yaw, steer } = body;
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    const slip = active ? Math.abs(input.moveForward) * Math.max(0, 1 - Math.abs(speed) / 4) : 0;
+    this.dustDue += dt * (Math.abs(speed) * 55 + slip * 160);
+    const amount = Math.floor(this.dustDue);
+    this.dustDue -= amount;
+    WHEEL_PLACES.forEach(([side, end], i) => {
+      if (!body.wheels[i]!.grounded) return;
+      const x = body.position.x + cos * side * HALF_TRACK + sin * end * HALF_BASE;
+      const z = body.position.z - sin * side * HALF_TRACK + cos * end * HALF_BASE;
+      const throwing = (Math.abs(speed) * 0.22 + slip * 1.6) * (Math.sign(speed) || 1);
+      if (amount > 0) regolith?.spray(x, z, sin * throwing, Math.abs(throwing) * 0.8, cos * throwing, amount);
+      this.rolled[i]! += Math.abs(speed) * dt;
+      const back = Math.sign(speed) || 1;
+      for (; this.rolled[i]! >= TRACK_LENGTH; this.rolled[i]! -= TRACK_LENGTH) {
+        const behind = (this.rolled[i]! - TRACK_LENGTH) * back;
+        if (end > 0 || Math.abs(steer) > 0.1) regolith?.track(x + sin * behind, z + cos * behind, yaw + (end < 0 ? steer : 0));
+      }
+    });
+
+    this.shadeCheck -= dt;
+    if (this.shadeCheck <= 0) {
+      this.shadeCheck = 0.4;
+      const sun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize().applyQuaternion(frame.orientation.clone().invert());
+      const flat = Math.hypot(sun.x, sun.z);
+      this.dark = sun.y < 0.05;
+      for (let reach = 2; reach < 900 && !this.dark; reach *= 1.12) {
+        const at = body.position.y + 0.8 + (reach * sun.y) / flat;
+        this.dark = world.ground(body.position.x + (sun.x / flat) * reach, body.position.z + (sun.z / flat) * reach) > at;
+      }
+    }
+    const wanted = this.driving ? (this.dark ? 1.5 : 0.12) : 0;
+    const power = headlamp.power.value + (wanted - headlamp.power.value) * Math.min(1, dt * 5);
+    aimHeadlamp(new Matrix4().compose(body.position, body.orientation, new Vector3(1, 1, 1)), LAMP, power);
+
+    if (this.driving && this.leaving && Math.abs(speed) < 0.4 && body.grounded) this.getOff(world.ground, rocks);
+  }
+
+  /** Puts the captain on the seat and turns the view with the quad. */
+  private ride(ctx: GameContext, member: Member, dt: number) {
+    const { body } = this.quad!;
+    const { input } = ctx;
+    const { origin, seat } = this.fit!;
+    const { actor, walker } = member;
+    this.glance -= input.lookX * 2.2 * dt;
+    this.glanceHold = Math.abs(input.lookX) > 0.02 ? 1.2 : this.glanceHold - dt;
+    if (this.glanceHold < 0 && Math.abs(body.speed) > 1) this.glance *= Math.exp(-dt * 2);
+    this.glance = Math.atan2(Math.sin(this.glance), Math.cos(this.glance));
+    const wanted = body.yaw + this.glance;
+    const turn = Math.atan2(Math.sin(wanted - this.yaw), Math.cos(wanted - this.yaw));
+    this.yaw += turn * (ctx.state.view === 'first-person' ? 1 : Math.min(1, dt * 5));
+    this.tilt.slerp(body.orientation.clone().premultiply(new Quaternion().setFromAxisAngle(UP, -body.yaw)), Math.min(1, dt * 9));
+
+    const t = this.seated * this.seated * (3 - 2 * this.seated);
+    const place = origin.clone().applyQuaternion(body.orientation).add(body.position);
+    actor.group.position.set(walker.x, walker.y + Math.sin(t * Math.PI) * 0.25, walker.z).lerp(place, t);
+    actor.group.quaternion.setFromAxisAngle(UP, member.yaw).slerp(body.orientation, t);
+    const push = Math.min(0.12, Math.max(-0.12, input.moveForward * 0.07));
+    actor.animate({ motion: 'ride', phase: 0, time: this.time + member.release, seat, turn: barTurn(body), lean: push });
+    if (this.seated >= 1) {
+      Object.assign(walker, { x: body.position.x, y: body.position.y, z: body.position.z, vx: body.velocity.x, vy: body.velocity.y, vz: body.velocity.z, grounded: body.grounded });
+      member.yaw = body.yaw;
+    }
+  }
+
+  update(ctx: GameContext, frame: SiteFrame, dt: number, ground: (x: number, z: number) => number, regolith: Regolith | null, rocks: RockField | null) {
     const site = this.site;
     const captain = this.captain;
     if (!site) return;
@@ -197,8 +364,11 @@ export class Surface {
     const world: WalkWorld = { gravity, ground };
     const { input } = ctx;
 
+    this.updateQuad(ctx, frame, dt, { gravity, ground: rocks ? (x, z) => ground(x, z) + rocks.bump(x, z, this.below) : ground }, regolith, rocks);
+    this.seated = this.driving ? Math.min(1, this.seated + dt / MOUNT_SECONDS) : 0;
+
     if (captain) {
-      this.yaw -= input.lookX * 2.2 * dt;
+      if (!this.driving) this.yaw -= input.lookX * 2.2 * dt;
       this.pitch = Math.min(1.3, Math.max(-1.2, this.pitch + input.lookY * 1.5 * dt));
     }
 
@@ -207,6 +377,10 @@ export class Surface {
       const out = this.time >= member.release;
       actor.group.visible = out;
       if (!out) continue;
+      if (member === captain && this.driving) {
+        this.ride(ctx, member, dt);
+        continue;
+      }
       const riding = member === captain && this.time < LIFT_SECONDS;
       const command: WalkCommand = { vx: 0, vz: 0, jump: false };
       let facing = member.yaw;
@@ -235,8 +409,11 @@ export class Surface {
         const fall = walker.vy;
         const heightBefore = walker.y;
         stepWalker(walker, command, world, dt);
-        if (member === captain) guideBack(walker, 0, 0, site.body === 'earth' ? 1900 : 1000, dt);
+        if (member === captain) guideBack(walker, 0, 0, RANGE[site.body === 'earth' ? 'earth' : 'moon'], dt);
         for (const o of this.obstacles) avoidCircle(walker, o.x, o.z, o.r);
+        for (const rock of rocks?.solid(walker.x, walker.z) ?? []) avoidCircle(walker, rock.x, rock.z, rock.r + 0.2);
+        const parked = this.quad?.model.group.visible ? this.quad.body.position : null;
+        if (parked && Math.abs(parked.y - walker.y) < 1) avoidCircle(walker, parked.x, parked.z, 1.2);
         if (site.body === 'earth') guideFromSea(walker, site.flatRadius, dt);
         if (member !== captain) this.separate(member);
         if (before && walker.grounded) member.float += heightBefore - walker.y;
@@ -301,9 +478,16 @@ export class Surface {
     if (c) {
       const { captain: out } = ctx.state;
       const riding = this.time < LIFT_SECONDS;
-      out.position.set(c.walker.x, c.walker.y + c.float, c.walker.z).applyQuaternion(frame.orientation).add(frame.origin);
+      if (this.driving) out.position.copy(c.actor.group.position);
+      else out.position.set(c.walker.x, c.walker.y + c.float, c.walker.z);
+      out.position.applyQuaternion(frame.orientation).add(frame.origin);
       out.velocity.set(c.walker.vx, c.walker.vy, c.walker.vz).applyQuaternion(frame.orientation).add(frame.velocity);
       out.orientation.copy(frame.orientation).multiply(new Quaternion().setFromAxisAngle(UP, this.yaw));
+      if (this.driving && this.quad) {
+        const look = this.yaw - this.quad.body.yaw;
+        out.orientation.copy(frame.orientation).multiply(new Quaternion().setFromAxisAngle(UP, this.quad.body.yaw)).multiply(this.tilt).multiply(new Quaternion().setFromAxisAngle(UP, look));
+      }
+      out.quad = this.driving ? 'driving' : this.canMount ? 'near' : null;
       out.lookPitch = this.pitch;
       out.grounded = riding || c.walker.grounded;
       c.actor.setBodyVisible(ctx.state.view !== 'first-person');
@@ -362,6 +546,8 @@ export class Surface {
   }
 
   stop() {
+    this.driving = this.leaving = false;
+    headlamp.power.value = 0;
     for (const member of this.members) {
       member.actor.group.removeFromParent();
       member.actor.group.visible = true;
