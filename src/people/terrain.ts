@@ -7,8 +7,8 @@ import { terrainShade } from '../core/terrainShade';
 import type { MoonField } from './moon-field';
 import { moonRocks } from './moon-rocks';
 import type { RockField } from './rock-field';
-import { dustColor, dustLight, MoonGround } from './moon-ground';
-import { attribute, cameraPosition, cameraViewMatrix, float, mix, modelWorldMatrixInverse, mx_noise_float, normalView, normalWorld, positionLocal, positionView, smoothstep, texture, time, transformDirection, uniform, uv, vec3, vec4, vertexColor } from 'three/tsl';
+import { dustColor, dustLight, MoonGround, nightLight } from './moon-ground';
+import { attribute, cameraPosition, cameraViewMatrix, float, mix, modelWorldMatrixInverse, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, smoothstep, texture, time, transformDirection, uniform, uv, varyingProperty, vec3, vec4, vertexColor } from 'three/tsl';
 import type { Site } from '../core/sites';
 import { Anchored } from './anchored';
 import { litMaterial } from './materials';
@@ -403,7 +403,10 @@ class Marks {
   constructor(depthMap: CanvasTexture, mask: CanvasTexture, size: readonly [number, number], private count: number) {
     const height = texture(depthMap);
     const material = new MeshLambertNodeMaterial();
-    material.colorNode = vec4(dustColor(mix(float(0.75), float(1), smoothstep(0.2, 0.6, height.r))).mul(dustLight(normalWorld)), 1);
+    const color = dustColor(mix(float(0.75), float(1), smoothstep(0.2, 0.6, height.r)));
+    const inSite = (v: Node<'vec4'>) => (terrainShade.toSite.mul(v) as unknown as Node<'vec4'>).xyz;
+    material.colorNode = vec4(color.mul(dustLight(normalWorld)), 1);
+    material.emissiveNode = color.mul(varyingProperty('vec3', 'vInstanceColor')).mul(nightLight(inSite(vec4(positionWorld, 1)), inSite(vec4(normalWorld, 0)).normalize()));
     material.positionNode = positionLocal.add(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(positionLocal).normalize().mul(PRINT_LIFT));
     material.normalNode = reliefNormal(depthMap, PRINT_DEPTH);
     material.opacityNode = texture(mask).a;

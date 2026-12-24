@@ -21,6 +21,8 @@ export const terrainShade = {
   toSite: uniform(new Matrix4()) as unknown as Node<'mat4'> & { value: Matrix4; onRenderUpdate(update: () => void): unknown },
   /** Unit direction to the Sun in the render frame. */
   sun: uniform(new Vector3(0, 1, 0)),
+  /** Unit direction to the Earth in the site frame. */
+  earth: uniform(new Vector3(0, 1, 0)),
   nearLight: texture(emptyLight),
   farLight: texture(emptyLight),
   nearHeight: textureLoad(emptyHeight),

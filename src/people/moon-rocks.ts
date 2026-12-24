@@ -3,11 +3,9 @@ import { MeshLambertNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraPosition, clamp, float, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, smoothstep, texture3D, transformNormalToView, vec3, vec4 } from 'three/tsl';
 import { terrainShade, terrainSunlight } from '../core/terrainShade';
 import { MOON_PAD_RADIUS } from '../vehicle/layout';
-import { headlight } from './headlamp';
 import { seeded } from './look';
-import { lighting } from './materials';
 import type { MoonField } from './moon-field';
-import { dustColor, dustLight, SHADOW_LIGHT } from './moon-ground';
+import { dustColor, dustLight, nightLight } from './moon-ground';
 import { RockField, type Rock } from './rock-field';
 import { ROCK_SLOPE, ROCK_TILE, rockShape } from './rock-shape';
 
@@ -98,7 +96,7 @@ function rockMaterial(tile: Uint8Array<ArrayBuffer>) {
   const color = dustColor(mix(look.y.mul(relief.add(1).clamp(0.55, 1.35)), look.x, dust));
   material.colorNode = vec4(color.mul(dustLight(turned(toSite.transpose(), normal))), 1);
   const fromGround = turned(toSite, terrainShade.sun).y.max(0).mul(normal.y.oneMinus()).mul(terrainSunlight()).mul(GROUND_LIGHT);
-  material.emissiveNode = color.mul(lighting.fill.mul(SHADOW_LIGHT).add(fromGround).add(headlight(positionLocal, normal)));
+  material.emissiveNode = color.mul(fromGround.add(nightLight(positionLocal, normal)));
   return material;
 }
 

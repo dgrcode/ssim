@@ -2,6 +2,7 @@
 import { Color, Vector3, type Side, FrontSide } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { Fn, dot, float, max, mix, mx_noise_float, pow, smoothstep, texture, uniform, vec3 } from 'three/tsl';
+import { lightWithLamps } from '../core/lamps';
 import type { SurfaceTextures } from './textures';
 
 /** The uniforms that describe the surroundings of the camera for reflections and ambient light. */
@@ -60,7 +61,7 @@ export function paint(environment: Environment, options: PaintOptions = {}): Mes
     side: options.side ?? FrontSide,
   });
   material.envNode = environment.node;
-  return material;
+  return lightWithLamps(material);
 }
 
 export function textured(environment: Environment, textures: SurfaceTextures, repeat: readonly [number, number] = [1, 1]): MeshStandardNodeMaterial {
@@ -69,13 +70,13 @@ export function textured(environment: Environment, textures: SurfaceTextures, re
   material.roughnessMap = textures.orm;
   material.metalnessMap = textures.orm;
   material.envNode = environment.node;
-  return material;
+  return lightWithLamps(material);
 }
 
 export function mapped(environment: Environment, map: ReturnType<typeof texture>['value'], roughness = 0.9): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial({ map, roughness, metalness: 0 });
   material.envNode = environment.node;
-  return material;
+  return lightWithLamps(material);
 }
 
 /** All materials that the parts share. */

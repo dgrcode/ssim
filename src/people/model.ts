@@ -1,4 +1,4 @@
-import { CanvasTexture, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, CircleGeometry, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3 } from 'three';
 import type { BufferGeometry, Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Appearance } from '../core/appearance';
@@ -8,7 +8,7 @@ import { dimsOf, type Dims } from './dims';
 import { bodyGeometry, skeletonFor } from './body';
 import { ball, box, dome, ring } from './geometry';
 import { HEAD_CENTER } from './head';
-import { bodyMaterial, decalMaterial, shellMaterial, visorMaterial } from './materials';
+import { bodyMaterial, decalMaterial, lampMaterial, shellMaterial, visorMaterial } from './materials';
 import { BONE_NAMES, type BoneName, type Pose } from './pose';
 
 const flagImages = new Map<string, Promise<HTMLImageElement | null>>();
@@ -158,10 +158,11 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
     flat.deleteAttribute('uv');
     return flat;
   }));
-  owned.push(hard, glass);
+  const lenses = mergeGeometries([-1, 1].map((s) => new CircleGeometry(r * 0.085, 16).rotateY(Math.PI).translate(s * radius * 1.02, r * 0.35, r * -0.103)));
+  owned.push(hard, glass, lenses);
   const hardParts = new Mesh(hard, shellMaterial);
   hardParts.castShadow = hardParts.receiveShadow = true;
-  helmet.add(hardParts);
+  helmet.add(hardParts, new Mesh(lenses, lampMaterial));
   const visor = new Mesh(glass, visorMaterial);
   visor.renderOrder = 2;
   visor.castShadow = true;

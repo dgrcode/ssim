@@ -1,15 +1,26 @@
+import { Vector3 } from 'three';
+import { SITES, siteFrame } from './core/sites';
 import type { GameContext, GameModule, GameState } from './core/types';
 import { defaultCaptain } from './view/crew';
 
 /** The places where the debug page can start, in the order of a trip. */
-const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface'] as const;
+const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night'] as const;
 type Start = (typeof STARTS)[number];
 
 const STEP = 1 / 60;
+/** The night start waits until `sunHeight` is less than this value. */
+const NIGHT_HEIGHT = -0.3;
 const MAX_STEPS = 60_000;
 
 export function isDebugPage(): boolean {
   return /\/debug\/?$/.test(location.pathname);
+}
+
+/** The sine of the angle of the Sun above the horizon of the Moon site. */
+function sunHeight({ state, bodies, ephemeris }: GameContext): number {
+  const { origin, orientation } = siteFrame(SITES.moon!, bodies.moon, ephemeris, state.time);
+  const toSun = ephemeris.position('sun', state.time, new Vector3()).sub(origin).normalize();
+  return toSun.dot(new Vector3(0, 1, 0).applyQuaternion(orientation));
 }
 
 /** Runs only the flight module, without pictures, until `done` returns true. It selects `scale` for each step. */
@@ -53,6 +64,10 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   bus.send('land');
   if (start === 'moon-landing') return skip((s) => s.phase === 'landing' && s.environment.altitude < 3000);
   skip((s) => s.phase === 'landed');
+  if (reached('moon-surface')) return;
+
+  while (sunHeight(ctx) > NIGHT_HEIGHT) state.time += 3600;
+  flight.update(ctx, { real: STEP, game: 0 });
 }
 
 /** Goes to the start in the `at` query parameter (default: the countdown) and shows a list of the other starts. */

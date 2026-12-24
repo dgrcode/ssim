@@ -211,6 +211,7 @@ An electric quad stands near the ship on the Moon. The captain walks to it and g
 - The wheels leave tracks and throw dust. The dust falls in arcs, because there is no air.
 - Large rocks stop the quad and the people. The wheels go over small rocks.
 - The headlights become bright in a shadow and at night.
+- The night on the Moon is almost black. The lamps on the helmets go on automatically in the dark, and they show the ground where the person looks. The lights of the base stay visible from far away.
 - The captain walks to the side of the quad, holds the handlebar, steps on the foot board, and brings the other leg over the seat. To get off, they do the same in the opposite direction.
 - Controls: `R` or the X button gets on and off. The movement keys or the left stick drive and steer. Space or the A button brakes.
 

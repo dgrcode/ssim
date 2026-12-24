@@ -11,6 +11,9 @@ import type { MoonBuild } from './moon-light.worker';
 import { buildMoonTerrain, buildTerrain, Regolith, type Ground as GroundPatch } from './terrain';
 import { terrainShade } from '../core/terrainShade';
 
+/** The light of the Earth during the night on the Moon, relative to the weak light in the shadows of the day. */
+const MOON_NIGHT = 0.18;
+
 /** A terrain patch exists when the camera is nearer than this to its site, in m. */
 const LOAD_DISTANCE = 150_000;
 
@@ -89,6 +92,8 @@ export function createPeopleModule(): GameModule {
         const toSun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize();
         terrainShade.sun.value.copy(toSun);
         const inverse = frame.orientation.clone().invert();
+        const earth = ctx.ephemeris.position('earth', ctx.state.time, new Vector3());
+        terrainShade.earth.value.copy(earth.sub(frame.origin).normalize().applyQuaternion(inverse));
         const eye = (ctx.state.phase === 'surface' ? ctx.state.captain.position : ctx.cameraPosition).clone().sub(frame.origin).applyQuaternion(inverse);
         moonPatch.surface.update(eye.x, eye.z, toSun.applyQuaternion(inverse));
       }
@@ -104,7 +109,10 @@ export function createPeopleModule(): GameModule {
       const frame = siteFrame(site, ctx.bodies[id], ctx.ephemeris, ctx.state.time);
       const toSun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize();
       const elevation = toSun.dot(new Vector3(0, 1, 0).applyQuaternion(frame.orientation));
-      fill = 0.16 * Math.min(1, Math.max(0, (0.2 - elevation) / 0.3));
+      if (id === 'moon') lighting.fillFrom.value.copy(ctx.ephemeris.position('earth', ctx.state.time, new Vector3())).sub(frame.origin).normalize();
+      else lighting.fillFrom.value.set(0, 1, 0).applyQuaternion(frame.orientation);
+      const night = id === 'moon' ? MOON_NIGHT + (1 - MOON_NIGHT) * Math.min(1, Math.max(0, (elevation + 0.08) / 0.13)) : 1;
+      fill = 0.16 * night * Math.min(1, Math.max(0, (0.2 - elevation) / 0.3));
     }
     lighting.fill.value = fill;
   };

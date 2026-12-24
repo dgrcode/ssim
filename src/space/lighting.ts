@@ -178,13 +178,14 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
     const bodyMu = nadirUp.dot(toSun);
     const bodyDay = smooth(-0.3, 0.6, bodyMu);
     const albedo = nearMoon ? [0.11, 0.105, 0.1] : [0.12, 0.17, 0.28];
+    const onMoon = nearMoon ? smooth(0.95, 0.995, radiusRatio) : 0;
     const cosDisc = Math.sqrt(Math.max(1 - radiusRatio * radiusRatio, 0));
     for (let i = 0; i < directions.length; i++) {
       const d = directions[i]!;
       const h = d.dot(nadirUp);
       const below = smooth(cosDisc - 0.1, cosDisc + 0.1, -h);
       const bounce = E * bodyDay * (nearMoon ? 0.6 : 0.8) * 0.45;
-      const night = nearMoon ? 0.12 : 0.1;
+      const night = nearMoon ? 0.12 - 0.095 * onMoon * smooth(0.05, -0.08, bodyMu) : 0.1;
       const rgb = [0, 1, 2].map((c) => {
         const space = below * (albedo[c]! * bounce) + [night, night, night * 1.4][c]!;
         const skyColor = [0.3, 0.5, 0.95][c]! * (1 - 0.35 * Math.max(h, 0)) + 0.35 * (1 - Math.abs(h));

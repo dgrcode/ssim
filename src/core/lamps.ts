@@ -1,0 +1,67 @@
+import { Vector3, Vector4 } from 'three';
+import { diffuseColor, float, Fn, Loop, materialEmissive, max, normalize, normalWorld, positionWorld, smoothstep, uniform, uniformArray, vec4 } from 'three/tsl';
+import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
+import { terrainShade } from './terrainShade';
+
+/** A lamp on the Moon. All values are in the site frame. */
+export interface Lamp {
+  position: Vector3;
+  /** Unit vector. */
+  direction: Vector3;
+  /** 0 when the lamp is off. */
+  power: number;
+  /** The distance in m at which the light has half of its power. */
+  reach: number;
+}
+
+/** The largest number of lamps that give light at the same time. */
+export const MAX_LAMPS = 8;
+
+const spots = Array.from({ length: MAX_LAMPS }, () => new Vector4());
+const beams = Array.from({ length: MAX_LAMPS }, () => new Vector4());
+const spotNodes = uniformArray(spots, 'vec4');
+const beamNodes = uniformArray(beams, 'vec4');
+const count = uniform(0, 'int');
+
+/** Sets the lamps that give light. The first `MAX_LAMPS` lamps with power apply. */
+export function setLamps(lamps: readonly Lamp[]): void {
+  const lit = lamps.filter((lamp) => lamp.power > 0.001).slice(0, MAX_LAMPS);
+  lit.forEach(({ position, direction, power, reach }, i) => {
+    spots[i]!.set(position.x, position.y, position.z, power);
+    beams[i]!.set(direction.x, direction.y, direction.z, reach);
+  });
+  count.value = lit.length;
+}
+
+/** The light of all lamps at a surface point, for a position and a unit normal in the site frame. The lamps make no shadows. */
+export function lampLight(point: Node<'vec3'>, normal: Node<'vec3'>): Node<'float'> {
+  return Fn(() => {
+    const sum = float(0).toVar();
+    const at = point.toVar();
+    const facing = normal.toVar();
+    Loop({ start: 0, end: count, type: 'int' }, ({ i }) => {
+      const spot = spotNodes.element(i) as unknown as Node<'vec4'>;
+      const beam = beamNodes.element(i) as unknown as Node<'vec4'>;
+      const ray = at.sub(spot.xyz).toVar();
+      const distance = max(ray.length(), 0.4).toVar();
+      const away = normalize(ray).toVar();
+      const inside = away.dot(beam.xyz);
+      const cone = smoothstep(0.8, 0.97, inside).mul(0.8).add(smoothstep(0.35, 0.9, inside).mul(0.2));
+      const slant = max(facing.dot(away).negate(), 0).mul(0.8).add(0.2);
+      sum.addAssign(spot.w.mul(cone).mul(slant).div(distance.div(beam.w).pow(2).add(1)));
+    });
+    return sum;
+  })();
+}
+
+/** The light of all lamps at the current point of any mesh. */
+export const lampLightHere = lampLight(
+  (terrainShade.toSite.mul(vec4(positionWorld, 1)) as unknown as Node<'vec4'>).xyz,
+  (terrainShade.toSite.mul(vec4(normalWorld, 0)) as unknown as Node<'vec4'>).xyz.normalize(),
+);
+
+/** Adds the light of the lamps to a material that has no `emissiveNode`. */
+export function lightWithLamps<T extends MeshStandardNodeMaterial>(material: T): T {
+  material.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(lampLightHere));
+  return material;
+}

@@ -5,7 +5,7 @@ import {
   screenCoordinate, smoothstep, texture, textureLoad, transformNormalToView, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { farWeight, mapUv, nearHeightAt, ON_TERRAIN, terrainShade } from '../core/terrainShade';
-import { headlight } from './headlamp';
+import { lampLight } from '../core/lamps';
 import { lighting } from './materials';
 import { FINE_STEP, MICRO_WIDTH, MOON_EXTENT, SMOOTH_RADIUS, type Layer, type MoonField } from './moon-field';
 import type { LightMaps } from './moon-light.worker';
@@ -19,7 +19,7 @@ const LEVELS = 11;
 const GRAIN = 11.31;
 const GRAIN_TURN = 0.61;
 /** The light in the shadows, from the lit hills and the Earth, relative to `lighting.fill`. */
-export const SHADOW_LIGHT = 3.5;
+const SHADOW_LIGHT = 3.5;
 /** The sun moves this far in rad before the shadows change. */
 const SUN_STEP = 0.0015;
 
@@ -97,6 +97,15 @@ export function dustLight(normal: Node<'vec3'>): Node<'float'> {
   const outgoing = max(normal.dot(toEye), 0.05);
   const behind = toEye.dot(toSun).clamp(-1, 1).acos().div(-0.22).exp();
   return mix(float(1), float(2).div(incoming.add(outgoing)), 0.6).clamp(0.4, 2.6).mul(behind.mul(0.45).add(0.92));
+}
+
+/**
+ * The light on the ground that does not come from the Sun: the light of the Earth and the lamps.
+ * The position and the unit normal are in the site frame.
+ */
+export function nightLight(point: Node<'vec3'>, normal: Node<'vec3'>): Node<'float'> {
+  const fromEarth = max(normal.dot(terrainShade.earth), 0).mul(0.9).add(0.2);
+  return lighting.fill.mul(SHADOW_LIGHT).mul(fromEarth).add(lampLight(point, normal));
 }
 
 /** `outer` is 1 where the ground meets the planet surface, which has a different tint. */
@@ -194,7 +203,7 @@ export class MoonGround {
     const color = dustColor(surface.z.mul(small.z.mul(0.9).add(grain.z.mul(1.6)).add(1).clamp(0.75, 1.2)), smoothstep(900, 5500, p.length()));
     material.colorNode = vec4(color.mul(dustLight(worldNormal)), 1);
     material.receivedShadowNode = ((shadow: Node<'float'>) => shadow.mul(smallShadow)) as never;
-    material.emissiveNode = color.mul(lighting.fill.mul(SHADOW_LIGHT).add(headlight(site, normal)));
+    material.emissiveNode = color.mul(nightLight(site, normal));
     const edge = p.length().div(MOON_EXTENT);
     material.opacityNode = presence.mul(smoothstep(0.985, 0.68, edge));
 

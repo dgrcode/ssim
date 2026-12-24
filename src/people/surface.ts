@@ -4,11 +4,11 @@ import type { Site, SiteFrame } from '../core/sites';
 import { EARTH_LANDING_SPOT, SHIP_DOOR_LOCAL, TOWER_POSITION } from '../vehicle/layout';
 import { Anchored } from './anchored';
 import { assignCarriers, holdBaby, type Actor } from './cast';
-import { shellMaterial } from './materials';
+import { lighting, shellMaterial } from './materials';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
 import { contactForward, cycleLength, footContact, gaitOf, type Motion } from './pose';
 import { DISMOUNT_SECONDS, MOUNT_SECONDS, mountFrame, PLANTS, STAND_X, STEP, type Stand } from './mount';
-import { aimHeadlamp, headlamp } from './headlamp';
+import { setLamps, type Lamp } from '../core/lamps';
 import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
 import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
 import type { Rock, RockField } from './rock-field';
@@ -97,6 +97,11 @@ function buildLift() {
   return { group, platform, cables, boom };
 }
 
+/** The headlights look a little down, so that they show the ground in front of the wheels. */
+const QUAD_LAMP = { direction: new Vector3(0, -0.13, -1).normalize(), power: 3, reach: 16 };
+/** `pitch` applies when the camera is not in the helmet. */
+const HELMET_LAMP = { pitch: -0.35, power: 1.3, reach: 7 };
+
 /** Turns a walker back to land before the water becomes deeper than the boots. */
 function guideFromSea(walker: Walker, flatRadius: number, dt: number) {
   const limit = coastline(walker.z, flatRadius) + 8;
@@ -138,6 +143,9 @@ export class Surface {
   private dustDue = 0;
   private shadeCheck = 0;
   private dark = false;
+  private quadPower = 0;
+  /** From 0 (off) to 1 (on). */
+  private helmetPower = 0;
 
   constructor() {
     this.group.add(this.lift.group);
@@ -214,7 +222,7 @@ export class Surface {
     this.approach = null;
     this.seated = this.glance = 0;
     this.below.clear();
-    headlamp.power.value = 0;
+    this.quadPower = 0;
     if (this.quad) this.quad.model.group.visible = site.body === 'moon';
     if (site.body !== 'moon' || !this.captain) return;
     if (!this.quad) {
@@ -355,9 +363,29 @@ export class Surface {
       }
     });
 
-    const wanted = this.driving ? (this.dark ? 1.5 : 0.12) : 0;
-    const power = headlamp.power.value + (wanted - headlamp.power.value) * Math.min(1, dt * 5);
-    aimHeadlamp(new Matrix4().compose(body.position, body.orientation, new Vector3(1, 1, 1)), LAMP, power);
+    this.quadPower += ((this.driving ? (this.dark ? QUAD_LAMP.power : 0.12) : 0) - this.quadPower) * Math.min(1, dt * 5);
+  }
+
+  /** Points the lamps of the quad and of the helmets. The captain comes first, because the number of lamps has a limit. */
+  private updateLamps(ctx: GameContext, dt: number) {
+    const onMoon = this.site?.body === 'moon';
+    this.helmetPower += ((onMoon && this.dark ? 1 : 0) - this.helmetPower) * Math.min(1, dt * 5);
+    lighting.lamps.value = this.helmetPower;
+    const lamps: Lamp[] = [];
+    if (onMoon && this.quad) {
+      const place = new Matrix4().compose(this.quad.body.position, this.quad.body.orientation, new Vector3(1, 1, 1));
+      lamps.push({ position: LAMP.clone().applyMatrix4(place), direction: QUAD_LAMP.direction.clone().transformDirection(place), power: this.quadPower, reach: QUAD_LAMP.reach });
+    }
+    for (const member of [...this.members].sort((a, b) => Number(b === this.captain) - Number(a === this.captain))) {
+      const { group, person, isBaby } = member.actor;
+      const eyes = member === this.captain && ctx.state.view === 'first-person';
+      const yaw = eyes ? this.yaw : member.yaw;
+      const pitch = eyes ? this.pitch : HELMET_LAMP.pitch;
+      const direction = new Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      const position = group.position.clone().addScaledVector(UP, person.dims.height * 0.95).addScaledVector(direction, 0.2);
+      lamps.push({ position, direction, power: this.helmetPower * HELMET_LAMP.power * (isBaby ? 0.4 : 1), reach: HELMET_LAMP.reach });
+    }
+    setLamps(lamps);
   }
 
   /** Moves the captain on, to, and from the seat, and turns the view with the quad. */
@@ -568,6 +596,7 @@ export class Surface {
       out.grounded = riding || c.walker.grounded;
       c.actor.setBodyVisible(ctx.state.view !== 'first-person');
     }
+    this.updateLamps(ctx, dt);
     this.group.quaternion.copy(frame.orientation);
     this.group.eye = ctx.cameraPosition;
     this.group.world.copy(frame.origin);
@@ -624,7 +653,8 @@ export class Surface {
   stop() {
     this.approach = null;
     this.driving = this.leaving = false;
-    headlamp.power.value = 0;
+    this.quadPower = this.helmetPower = lighting.lamps.value = 0;
+    setLamps([]);
     for (const member of this.members) {
       member.actor.group.removeFromParent();
       member.actor.group.visible = true;
