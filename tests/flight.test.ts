@@ -409,6 +409,29 @@ describe('manual flight and safety', () => {
     expect(sim.state().ship.autopilot).toBe('coast');
   });
 
+  it('turns with thrusters that start and stop the rotation', () => {
+    const sim = createSim();
+    launch(sim);
+    sim.run(2);
+    const { ship } = sim.state();
+    const turned = (seconds: number) => {
+      const before = ship.orientation.clone();
+      sim.run(seconds);
+      return before.angleTo(ship.orientation);
+    };
+    sim.ctx.input.yaw = 1;
+    sim.step();
+    expect(ship.thrusters.z).toBeCloseTo(1);
+    sim.run(1.5);
+    expect(ship.thrusters.length()).toBeLessThan(0.01);
+    expect(turned(1)).toBeCloseTo(0.8, 1);
+    sim.ctx.input.yaw = 0;
+    sim.step();
+    expect(ship.thrusters.z).toBeCloseTo(-1);
+    sim.run(1.5);
+    expect(turned(1)).toBeLessThan(1e-6);
+  });
+
   it('has no position jump when manual flight starts', () => {
     const sim = createSim();
     launch(sim);

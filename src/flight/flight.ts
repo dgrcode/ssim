@@ -5,7 +5,7 @@ import { ascentOrientation, ascentPosition, planAscent, type AscentPlan } from '
 import { createBooster, RETURN_FUEL } from './booster';
 import {
   BOOSTER_LANDING_OFFSET, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
-  SHIP_LANDING_OFFSET, SPEED_OF_LIGHT, SUN_ORBIT_RADII, THRUST_BUILD_UP, TIME_SCALES, TRANSFER_ACCELERATION, TURN_RATE,
+  SHIP_LANDING_OFFSET, SPEED_OF_LIGHT, SUN_ORBIT_RADII, THRUST_BUILD_UP, TIME_SCALES, TRANSFER_ACCELERATION, TURN_ACCELERATION, TURN_RATE,
 } from './config';
 import { descentPosition, planDescent, type Descent } from './descent';
 import { updateEnvironment } from './environment';
@@ -57,6 +57,8 @@ export function createFlight(ctx: GameContext) {
   const { state, bodies } = ctx;
   const booster = createBooster(ctx);
   const smooth = createTimeScaleSmoother();
+  /** The manual rotation of the ship in rad per real second, in local axes. */
+  const spin = new Vector3();
   let mode: Mode = { kind: 'ground', body: 'earth', local: new Vector3(), upright: new Quaternion() };
   let landAfterArrival = false;
   let pendingTransfer = false;
@@ -663,17 +665,30 @@ export function createFlight(ctx: GameContext) {
   function handleInput(dt: FrameTime) {
     const { pitch, yaw, roll, thrust } = ctx.input;
     manualInput = state.phase === 'space' && Math.max(Math.abs(pitch), Math.abs(yaw), Math.abs(roll), thrust) > 0.05;
-    if (!manualInput) return;
-    landAfterArrival = false;
-    pendingTransfer = false;
-    if (mode.kind === 'fast') return stopFastTravel();
-    if (mode.kind !== 'free' && mode.kind !== 'hold') goFree(state.ship.referenceBody, false);
-    const turn = TURN_RATE * dt.real;
-    const rotate = (x: number, y: number, z: number, angle: number) =>
-      state.ship.orientation.multiply(new Quaternion().setFromAxisAngle(new Vector3(x, y, z), angle));
-    rotate(1, 0, 0, -pitch * turn);
-    rotate(0, 0, 1, yaw * turn);
-    rotate(0, 1, 0, roll * turn);
+    if (manualInput) {
+      landAfterArrival = false;
+      pendingTransfer = false;
+      if (mode.kind === 'fast') stopFastTravel();
+      else if (mode.kind !== 'free' && mode.kind !== 'hold') goFree(state.ship.referenceBody, false);
+    }
+    const manual = state.phase === 'space' && (mode.kind === 'free' || mode.kind === 'hold');
+    if (manual) turnShip(new Vector3(-pitch, roll, yaw).multiplyScalar(TURN_RATE), dt.real);
+    else {
+      spin.set(0, 0, 0);
+      state.ship.thrusters.set(0, 0, 0);
+    }
+  }
+
+  /** Turns the ship with its thrusters, until its rotation speed is `wanted` rad/s in local axes. */
+  function turnShip(wanted: Vector3, dt: number) {
+    const { orientation, thrusters } = state.ship;
+    const limit = TURN_ACCELERATION * dt;
+    if (limit <= 0) return;
+    const change = wanted.sub(spin).clampLength(0, limit);
+    thrusters.copy(change).divideScalar(limit);
+    spin.add(change);
+    const rate = spin.length();
+    if (rate > 1e-6) orientation.multiply(new Quaternion().setFromAxisAngle(spin.clone().divideScalar(rate), rate * dt)).normalize();
   }
 
   function advanceLaunch(dt: number) {

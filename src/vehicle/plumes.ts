@@ -1,7 +1,7 @@
 /** Engine plumes and glows. */
 import { AdditiveBlending, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Mesh, NormalBlending, Sprite } from 'three';
 import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
-import { abs, dot, fract, max, mix, mx_noise_float, normalView, positionGeometry, positionViewDirection, pow, smoothstep, sin, texture, uniform, vec3 } from 'three/tsl';
+import { abs, dot, fract, max, mix, modelViewMatrix, mx_noise_float, normalView, positionGeometry, positionViewDirection, pow, smoothstep, sin, texture, uniform, vec3, vec4 } from 'three/tsl';
 
 /**
  * One shape of a plume in m. The plume starts at y = 0 and goes toward -Y.
@@ -27,6 +27,8 @@ export interface PlumeStyle {
   brightness?: number;
   /** The exponent of the fade toward the end. A small value keeps the flame strong along its length. */
   falloff?: number;
+  /** The plume disappears when the camera looks along it, because its shell is hollow. */
+  hideEndOn?: boolean;
   /** How much the flame between the shock diamonds loses its brightness, from 0 to 1. */
   contrast?: number;
 }
@@ -35,7 +37,7 @@ export interface PlumeStyle {
 const between = [0.95, 0.2, 0.03] as const;
 
 export function createPlume(core: number, tail: number, style: PlumeStyle = {}) {
-  const { solid = false, rim = false, delay = 0, brightness = solid ? 2.2 : 1, falloff = 1.7, contrast = 0 } = style;
+  const { solid = false, rim = false, delay = 0, brightness = solid ? 2.2 : 1, falloff = 1.7, contrast = 0, hideEndOn = false } = style;
   const u = {
     radius: uniform(1), endRadius: uniform(2), length: uniform(10), intensity: uniform(0), diamonds: uniform(0), spacing: uniform(2), time: uniform(0),
     core: uniform(new Color(core)), tail: uniform(new Color(tail)),
@@ -49,6 +51,7 @@ export function createPlume(core: number, tail: number, style: PlumeStyle = {}) 
   const r = radius.mul(wobble);
   material.positionNode = vec3(positionGeometry.x.mul(r), positionGeometry.y.mul(u.length), positionGeometry.z.mul(r));
 
+  const along = abs(dot(modelViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize(), positionViewDirection));
   const facing = abs(dot(normalView, positionViewDirection));
   const soft = rim ? smoothstep(0.02, 0.2, facing).mul(pow(facing.oneMinus(), 1.4).add(0.03)) : pow(facing, 1.6);
   const distance = t.mul(u.length);
@@ -62,7 +65,7 @@ export function createPlume(core: number, tail: number, style: PlumeStyle = {}) 
   const dark = inside.oneMinus().mul(shocks).mul(contrast);
   const flame = mix(u.core, u.tail, smoothstep(0, 0.65, t)).mul(brightness);
   material.colorNode = mix(flame, vec3(...between), dark).add(vec3(1, 0.93, 0.85).mul(diamond).mul(1.6));
-  material.opacityNode = soft.mul(fade).mul(flow).mul(u.intensity).add(diamond.mul(u.intensity).mul(0.6)).mul(solid ? 0.8 : 0.62).min(1);
+  material.opacityNode = soft.mul(fade).mul(flow).mul(u.intensity).add(diamond.mul(u.intensity).mul(0.6)).mul(solid ? 0.8 : 0.62).min(1).mul(hideEndOn ? smoothstep(0.45, 0.85, along).oneMinus() : 1);
 
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;

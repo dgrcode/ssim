@@ -8,7 +8,7 @@ import { FlightPanel } from './flightPanel';
 import { TIME_SCALES } from './mapping';
 import type { Rect } from './markers';
 import { buildReadouts, outsideGases, type Readout, type ReadoutId } from './readouts';
-import { canFastTravel, showsAutopilot } from './shots';
+import { canFastTravel, canFlyManually, showsAutopilot } from './shots';
 import { textSvg } from './strokeFont';
 
 export type Menu = 'target' | 'time' | null;
@@ -34,8 +34,10 @@ const LIMIT_WORD: Record<TimeLimitReason, string> = {
   launch: 'launch', separation: 'stage separation', booster: 'booster return', orbit: 'orbit', arrival: 'arrival', surface: 'near surface', manual: 'manual flight', landing: 'landing',
 };
 const LEVEL_WORD: Record<Exclude<AlertLevel, 'normal'>, string> = { warning: 'Caution', critical: 'Warning', failure: 'Limit exceeded' };
-const SHIP_PANELS: [ReadoutId[], ReadoutId[]] = [['temperature', 'pressure', 'air', 'gravity'], ['speed', 'altitude', 'distance', 'arrival', 'radio']];
+const SHIP_PANELS: [ReadoutId[], ReadoutId[]] = [['temperature', 'pressure', 'air', 'gravity'], ['speed', 'altitude', 'distance', 'arrival', 'escape', 'radio']];
 const SUIT_PANELS: [ReadoutId[], ReadoutId[]] = [['temperature', 'pressure', 'air'], ['gravity', 'radio']];
+
+const KEYS = [[['W', 'A', 'S', 'D'], 'Turn'], [['Q', 'E'], 'Roll'], [['SHIFT'], 'Engines'], [[',', '.'], 'Time']] as const;
 
 /** The flight and suit indicators, the menus, and the touch controls. */
 export class Hud {
@@ -48,6 +50,8 @@ export class Hud {
   private autopilot: HTMLElement;
   private crash: HTMLElement;
   private dock: HTMLElement;
+  /** The keys for manual flight. */
+  private keys: HTMLElement;
   private touch: HTMLElement;
   private panel: FlightPanel;
   /** The height in px that the instrument panel uses at the bottom of the screen. */
@@ -66,6 +70,7 @@ export class Hud {
     this.crash = el('div', 'crash', this.root, `${icon('stop')}<span><b>SAFETY HOLD</b>Automatic stop · Crew safe</span>`);
     this.panel = new FlightPanel(this.root, () => ctx.bus.send('action'));
     this.dock = el('div', 'dock', this.root);
+    this.keys = el('div', 'keys', this.root, KEYS.map(([keys, label]) => `<span>${keys.map((key) => `<kbd>${key}</kbd>`).join('')}${label}</span>`).join(''));
     this.popup = el('div', 'popup panel', this.root);
     this.popup.hidden = true;
     this.touch = this.createTouch();
@@ -229,7 +234,7 @@ export class Hud {
 
   /** The panel areas that marker labels must not cover. */
   blockedAreas(): Rect[] {
-    return [this.left, this.right, this.dock, this.top, this.autopilot, this.panel.root]
+    return [this.left, this.right, this.dock, this.keys, this.top, this.autopilot, this.panel.root]
       .map((node) => node.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0);
   }
@@ -263,11 +268,14 @@ export class Hud {
     this.root.parentElement!.style.setProperty('--band', `${this.band}px`);
 
     const readouts = buildReadouts(state, bodies);
+    const manual = canFlyManually(state) && !launching;
+    this.keys.hidden = !manual || this.menu !== null;
     const gases = outsideGases(state);
     const gasHtml = gases.length ? `<div class="gases">${gases.map((g) => `<u>${g.name} ${g.percent}</u>`).join('')}</div>` : '';
     const [leftIds, rightIds] = onFoot ? SUIT_PANELS : SHIP_PANELS;
     const list = (ids: ReadoutId[]) => ids
       .filter((id) => !panel || (id !== 'speed' && id !== 'altitude'))
+      .filter((id) => id !== 'escape' || (manual && state.ship.referenceBody !== 'sun'))
       .filter((id) => state.target !== null || (id !== 'distance' && id !== 'arrival'))
       .map((id) => this.readout(readouts[id], id === 'air' ? gasHtml : '')).join('');
     setHtml(this.left, list(leftIds));

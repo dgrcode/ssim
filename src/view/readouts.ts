@@ -4,7 +4,7 @@ import type { IconName } from './icons';
 
 export type ReadoutId =
   | 'temperature' | 'pressure' | 'air' | 'gravity'
-  | 'speed' | 'altitude' | 'distance' | 'arrival' | 'radio';
+  | 'speed' | 'altitude' | 'distance' | 'arrival' | 'radio' | 'escape';
 
 /** One indicator, ready to show. */
 export interface Readout {
@@ -32,6 +32,8 @@ export function buildReadouts(state: GameState, bodies: Record<BodyId, BodyData>
   const make = (id: ReadoutId, icon: IconName, label: string, reading: { value: string; unit: string }, level: AlertLevel = 'normal'): Readout =>
     ({ id, icon, label, level, ...reading });
   const text = (value: string) => ({ value, unit: '' });
+  const body = bodies[state.ship.referenceBody];
+  const escape = Math.sqrt((2 * body.mu) / (body.radius + Math.max(env.altitude, 0)));
   return {
     temperature: make('temperature', 'temperature', 'External temp', formatTemperature(env.temperature), env.alerts.temperature),
     pressure: make('pressure', 'pressure', 'External pressure', formatPressure(env.pressure), env.alerts.pressure),
@@ -44,6 +46,7 @@ export function buildReadouts(state: GameState, bodies: Record<BodyId, BodyData>
       env.targetDistance === null ? text('—') : formatDistance(env.targetDistance),
     ),
     arrival: make('arrival', 'arrival', 'ETA', text(formatDuration(env.arrivalTime))),
+    escape: make('escape', 'takeoff', env.speed < escape ? `Speed to leave · ${body.name}` : `Leaving · ${body.name}`, formatSpeed(escape)),
     radio: make('radio', 'radio', 'Signal delay · Earth', text(formatDuration(env.radioDelay))),
   };
 }

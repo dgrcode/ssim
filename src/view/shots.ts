@@ -43,6 +43,11 @@ export function showsAutopilot(state: Pick<GameState, 'phase' | 'ship'>): boolea
   return FLIGHT_PHASES.has(state.phase) && state.ship.landedOn === null && AUTOPILOT_MODES.has(state.ship.autopilot);
 }
 
+/** True when the player can turn the ship and start its engines, and no autopilot trip is active. */
+export function canFlyManually(state: Pick<GameState, 'phase' | 'ship'>): boolean {
+  return state.phase === 'space' && ['orbit', 'manual', 'coast', 'hold'].includes(state.ship.autopilot);
+}
+
 /** True when fast travel applies: the target and the reference body are in different planet systems. */
 export function canFastTravel(target: BodyId | null, reference: BodyId, bodies: Record<BodyId, BodyData>): boolean {
   const system = (id: BodyId) => (bodies[id].kind === 'moon' ? bodies[id].parent : id);

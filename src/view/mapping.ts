@@ -20,6 +20,12 @@ export function stepTimeScale(current: number, step: 1 | -1): number {
   return [...TIME_SCALES].reverse().find((s) => s < current) ?? TIME_SCALES[0];
 }
 
+/** The time speed change of a key: `.` is faster and `,` is slower, also while Shift is down for the engines. */
+export function timeStepKey({ key, code, shiftKey }: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey'>): 1 | -1 | null {
+  if (key === '.' || (shiftKey && code === 'Period')) return 1;
+  return key === ',' || (shiftKey && code === 'Comma') ? -1 : null;
+}
+
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
 
 export function keyboardAxes(keys: ReadonlySet<string>): Axes {

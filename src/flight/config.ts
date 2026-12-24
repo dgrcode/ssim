@@ -21,6 +21,9 @@ export const MANUAL_ACCELERATION = 20;
 /** Manual rotation speed in rad per real second. */
 export const TURN_RATE = 0.8;
 
+/** The change of the manual rotation speed in rad/s per real second. */
+export const TURN_ACCELERATION = 0.8;
+
 /** Altitude in m of the orbit that the autopilot enters. For the Sun, see `SUN_ORBIT_RADII`. */
 export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: SITES.moon!.orbitAltitude };
 export const SUN_ORBIT_RADII = 25;

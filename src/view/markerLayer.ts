@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { BOOSTER_HEIGHT, SHIP_HEIGHT } from '../core/sites';
 import type { GameContext } from '../core/types';
 import { el, setHtml } from './dom';
-import { formatFarDistance } from './format';
+import { formatFarDistance, formatSpeed } from './format';
 import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers, type Insets, type Rect } from './markers';
 import { textSvg } from './strokeFont';
 
@@ -21,6 +21,8 @@ interface Item {
   relative: Vector3;
   /** The distance in m that the label shows. The default is the distance from the camera. */
   distance?: number;
+  /** The second line of the label. The default is the distance. */
+  note?: string;
 }
 
 /** The distance in m from which the ship gets a mark on foot. */
@@ -57,6 +59,16 @@ export class MarkerLayer {
     mark.line.style.display = visible ? '' : 'none';
   }
 
+  /** The direction of the motion around the reference body, when the player controls the ship. */
+  private flightDirection(ctx: GameContext): Item | null {
+    const { phase, ship, time } = ctx.state;
+    if (phase !== 'space' || (ship.autopilot !== 'manual' && ship.autopilot !== 'coast')) return null;
+    const relative = ship.velocity.clone().sub(ctx.ephemeris.velocity(ship.referenceBody, time, new Vector3()));
+    const { value, unit } = formatSpeed(relative.length());
+    if (relative.lengthSq() < 1) return null;
+    return { id: 'direction', name: 'Flight direction', radius: 0, relative: relative.setLength(1000), note: `${value} ${unit}` };
+  }
+
   /** The booster between the separation and its landing. */
   private flyingBooster(ctx: GameContext): Item | null {
     const { booster, ship, launch } = ctx.state;
@@ -89,6 +101,9 @@ export class MarkerLayer {
     const booster = this.flyingBooster(ctx);
     if (booster) all.push(booster);
     else if (this.marks.has('booster')) this.show(this.mark('booster'), false);
+    const direction = this.flightDirection(ctx);
+    if (direction) all.push(direction);
+    else if (this.marks.has('direction')) this.show(this.mark('direction'), false);
     all.sort((a, b) => Number(b.id === state.target) - Number(a.id === state.target) || a.relative.length() - b.relative.length());
 
     const up = state.phase === 'surface' ? ephemeris.position(state.ship.referenceBody, state.time, new Vector3()).sub(state.captain.position).normalize().negate() : null;
@@ -112,6 +127,7 @@ export class MarkerLayer {
         this.show(mark, false);
         continue;
       }
+      const note = body.note ?? formatFarDistance(distance);
       const p = places[index]!;
       const hider = all.find((o) => o !== body && o.radius > 0 && isOccluded(relative, o.relative, o.radius));
       const isTarget = state.target === body.id;
@@ -124,8 +140,8 @@ export class MarkerLayer {
       mark.ring.style.cssText = `width:${size}px;height:${size}px;transform:translate(${p.x - size / 2}px,${p.y - size / 2}px)${p.onScreen ? '' : ` rotate(${p.angle}rad)`}`;
       mark.label.className = `mark-label${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
       setHtml(mark.label, projected
-        ? `${textSvg(body.name.toUpperCase(), 11, 1.5)}${textSvg(formatFarDistance(distance), 9, 1.1)}${hider ? textSvg(`BEHIND ${hider.name.toUpperCase()}`, 7, 1) : ''}`
-        : `<b>${body.name}</b><span>${formatFarDistance(distance)}</span>${hider ? `<em>OCCULTED · ${hider.name}</em>` : ''}`);
+        ? `${textSvg(body.name.toUpperCase(), 11, 1.5)}${textSvg(note, 9, 1.1)}${hider ? textSvg(`BEHIND ${hider.name.toUpperCase()}`, 7, 1) : ''}`
+        : `<b>${body.name}</b><span>${note}</span>${hider ? `<em>OCCULTED · ${hider.name}</em>` : ''}`);
       const reach = p.onScreen ? size / 2 : 14;
       const gap = Math.min(reach, 60) + (projected ? 20 : 8);
       shown.push({ id: body.id, x: p.x, y: p.y, reach });

@@ -4,7 +4,7 @@ import type { BodyId, FrameTime, GameContext, GameModule } from '../core/types';
 import { BOOSTER_NOZZLES, SHIP_NOZZLES } from '../core/nozzles';
 import { createBooster } from './booster';
 import { createEarthSite, QUICK_DISCONNECT_VENTS } from './earthSite';
-import { airFactor, approach, clamp01, doorWanted, legsWanted, reentryIntensity, smooth } from './logic';
+import { airFactor, approach, clamp01, doorWanted, HULL_RADIUS, legsWanted, reentryIntensity, smooth } from './logic';
 import { createEnvironment, createMaterials, paint } from './materials';
 import { createClouds, type CloudLight } from './clouds';
 import { createLaunchEffects } from './launchEffects';
@@ -59,8 +59,10 @@ export function createVehicleModule(): GameModule {
       spare.position.copy(place);
       earth.group.add(spare);
     }
-    const thrusters = createThrusters();
-    vehicle.booster.group.add(thrusters.group);
+    const boosterJets = createThrusters(halo, { top: BOOSTER_HEIGHT - 10, base: 3, topRadius: HULL_RADIUS + 0.1, baseRadius: HULL_RADIUS + 0.9 });
+    const shipJets = createThrusters(halo, { top: 35, base: 15, topRadius: HULL_RADIUS + 0.1, baseRadius: HULL_RADIUS + 0.1 });
+    vehicle.booster.group.add(boosterJets.group);
+    vehicle.ship.group.add(shipJets.group);
     const moon = createMoonSite(environment, materials);
 
     const engineLight = new PointLight(0xffa25c, 0, 0, 2);
@@ -87,7 +89,7 @@ export function createVehicleModule(): GameModule {
     separation.add(burst.sprite, flash.sprite);
 
     ctx.scene.add(vehicle.ship.group, vehicle.booster.group, earth.group, moon.group, separation, engineLight);
-    return { ...vehicle, thrusters, earth, moon, engineLight, fire, blaze, padLight, vapor, clouds, launch, dust, sheet, burst, flash, separation };
+    return { ...vehicle, boosterJets, shipJets, earth, moon, engineLight, fire, blaze, padLight, vapor, clouds, launch, dust, sheet, burst, flash, separation };
   }
 
   const world = new Vector3();
@@ -290,7 +292,8 @@ export function createVehicleModule(): GameModule {
       const shipThrottle = attached ? 0 : ship.throttle;
       const padDistance = state.ship.referenceBody === 'earth' && state.environment.altitude < 400 ? Math.max(state.environment.altitude - (attached ? BOOSTER_HEIGHT : 0), 2) : Infinity;
       p.boosterExhaust.set(boosterThrottle, attached ? air : airFactor(booster.density) * 0.85, time, attached ? padDistance : Infinity);
-      p.thrusters.set(booster.thrusters, time);
+      p.boosterJets.set(booster.thrusters, time);
+      p.shipJets.set(ship.thrusters, time);
       p.shipExhaust.set(shipThrottle, air, time);
       p.booster.setEngineGlow(boosterThrottle);
       p.ship.setEngineGlow(shipThrottle);

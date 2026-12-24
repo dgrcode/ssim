@@ -9,7 +9,7 @@ import { createState } from '../src/core/state';
 import type { PersonType } from '../src/core/types';
 import { addCrew, assign, captainOf, changeAstronaut, defaultRoster, deleteAstronaut, deleteCrew, makeCaptain, MAX_CREW, parseRoster, peopleOf, recruit, unassign, type Roster } from '../src/view/roster';
 import { formatClock, formatDistance, formatDuration, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
-import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES } from '../src/view/mapping';
+import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES, timeStepKey } from '../src/view/mapping';
 import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers } from '../src/view/markers';
 import { gasFormula } from '../src/view/readouts';
 import { nextFocus } from '../src/view/nav';
@@ -239,6 +239,9 @@ describe('input mapping', () => {
     expect(stepTimeScale(3000, 1)).toBe(3000);
     expect(stepTimeScale(1, -1)).toBe(1);
     expect(stepTimeScale(300, -1)).toBe(100);
+    expect(timeStepKey({ key: '.', code: 'Period', shiftKey: false })).toBe(1);
+    expect(timeStepKey({ key: ';', code: 'Comma', shiftKey: true })).toBe(-1);
+    expect(timeStepKey({ key: ';', code: 'Semicolon', shiftKey: false })).toBe(null);
   });
 
   it('moves the menu focus by position', () => {

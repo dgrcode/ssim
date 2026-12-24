@@ -87,6 +87,8 @@ export interface ShipState extends RigidState {
   crashIndicator: boolean;
   /** From 0 (normal flight) to 1 (full fast travel speed). */
   fastTravel: number;
+  /** The torque of the gas thrusters in local axes. The length is the power, from 0 to 1. */
+  thrusters: Vector3;
 }
 
 export interface BoosterState extends RigidState {
