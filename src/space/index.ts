@@ -1,5 +1,5 @@
 import { ACESFilmicToneMapping, CustomBlending, Matrix4, Mesh, OneFactor, PCFShadowMap, SphereGeometry, SrcAlphaFactor, Vector3, BackSide, ZeroFactor } from 'three';
-import type { GameContext, GameModule } from '../core/types';
+import type { BodyId, GameContext, GameModule } from '../core/types';
 import { AIR, createAirTables } from './air';
 import { loadTextures } from './assets';
 import { createEarthMaterial, createEarthUniforms, createSkyMaterial } from './earth';
@@ -8,6 +8,7 @@ import { discVisibility } from '../core/discVisibility';
 import { createLighting } from './lighting';
 import { createMoonMaterial, createMoonUniforms } from './moon';
 import { createCraterTexture, createNoiseTexture } from './noise';
+import { createPlanets } from './planets';
 import { createStars } from './sky';
 import { createSun } from './sun';
 
@@ -20,7 +21,7 @@ async function createScene(ctx: GameContext, report?: (part: number) => void) {
   renderer.shadowMap.type = PCFShadowMap;
 
   const textures = await loadTextures(quality, Math.min(4, renderer.getMaxAnisotropy()), report && ((part) => report(part * 0.6)));
-  const tables = createAirTables();
+  const tables = createAirTables(AIR);
   const noise = createNoiseTexture();
   const craters = createCraterTexture();
   const steps = quality === 'low' ? 10 : quality === 'medium' ? 14 : 18;
@@ -51,12 +52,15 @@ async function createScene(ctx: GameContext, report?: (part: number) => void) {
 
   const stars = createStars(textures.stars);
   const sun = createSun(textures.sun, bodies.sun.radius);
-  const lighting = createLighting(ctx, tables);
-  scene.add(stars.mesh, sun.disc, sun.glare, earth.mesh, moon.mesh, dome);
+  const planets = createPlanets(ctx, noise, craters, steps);
+  const airs = new Map([['earth' as BodyId, tables], ...planets.flatMap(({ id, tables: air }) => (air ? [[id, air] as const] : []))]);
+  const lighting = createLighting(ctx, airs);
+  scene.add(stars.mesh, sun.disc, sun.glare, earth.mesh, moon.mesh, dome, ...planets.flatMap(({ meshes }) => meshes));
 
   const toSun = new Vector3();
   const offset = new Vector3();
   const color = [0, 0, 0];
+  const through = [1, 1, 1];
   const rotation = new Matrix4();
   let exposure = BASE_EXPOSURE;
 
@@ -72,6 +76,7 @@ async function createScene(ctx: GameContext, report?: (part: number) => void) {
     toSun.divideScalar(sunDistance);
     const sunRadius = Math.asin(Math.min(bodies.sun.radius / sunDistance, 1));
     earthUniforms.sunRadius.value = moonUniforms.sunRadius.value = sunRadius;
+    for (const planet of planets) planet.update(pixelAngle, sunRadius);
     toBodyKm(earthFrame, moonFrame.center, earthUniforms.moon.value);
     toBodyKm(moonFrame, earthFrame.center, moonUniforms.earth.value);
 
@@ -93,7 +98,7 @@ async function createScene(ctx: GameContext, report?: (part: number) => void) {
 
     ctx.toRender(offset.set(0, 0, 0), sun.disc.position);
     ctx.ephemeris.orientation('sun', state.time, sun.disc.quaternion);
-    const light = lighting.update(real);
+    lighting.update(real);
 
     const r = distance * 0.001;
     const mu = earthFrame.fromCenter.dot(toSun) / distance;
@@ -103,7 +108,18 @@ async function createScene(ctx: GameContext, report?: (part: number) => void) {
       earthCover = behind(earthFrame.center, bodies.earth.radius);
       color.fill(1);
     }
-    const glare = moonCover * earthCover;
+    let glare = moonCover * earthCover;
+    /** How much of the day sky of a planet, other than Earth, hides the stars. */
+    let planetDay = 0;
+    for (const { frame, tables: air, radius } of planets) {
+      const away = frame.fromCenter.length();
+      if (air && away * 0.001 < air.air.top + 50) {
+        const height = frame.fromCenter.dot(toSun) / away;
+        air.transmittance(Math.max(away * 0.001, air.air.ground + 0.002), height, through);
+        for (let c = 0; c < 3; c++) color[c]! *= through[c]!;
+        planetDay = (1 - Math.min(Math.max((frame.altitude - 5000) / 60000, 0), 1)) * Math.min(Math.max((height + 0.12) / 0.17, 0), 1);
+      } else glare *= behind(frame.center, radius);
+    }
     sun.color.value.set(color[0]!, color[1]! * 0.97, color[2]! * 0.92).multiplyScalar(glare);
     sun.size.value = sunRadius;
     sun.intensity.value = Math.min(Math.max(30 * (sunRadius / 0.02) ** -1, 2.2), 30);
@@ -113,11 +129,11 @@ async function createScene(ctx: GameContext, report?: (part: number) => void) {
 
     const air = 1 - Math.min(Math.max((earthFrame.altitude - 3000) / 60000, 0), 1);
     const dayHere = Math.min(Math.max((mu + 0.12) / 0.17, 0), 1) * moonCover;
-    stars.brightness.value = 1 - air * dayHere;
+    stars.brightness.value = (1 - air * dayHere) * (1 - planetDay);
     const nightOnGround = Math.max(air * (1 - dayHere), 0);
     const sunHeight = earthFrame.fromCenter.dot(toSun) / distance;
     const twilight = air * Math.max(1 - Math.abs(sunHeight + 0.03) / 0.2, 0);
-    const target = BASE_EXPOSURE * (1 + 0.8 * nightOnGround + 1.6 * twilight + (light.moonHeight < 1e4 && light.muSun < 0 ? 0.6 : 0));
+    const target = BASE_EXPOSURE * (1 + 0.8 * nightOnGround + 1.6 * twilight + (moonFrame.altitude < 1e4 && mu < 0 ? 0.6 : 0));
     exposure += (target - exposure) * Math.min(real * 2, 1);
     renderer.toneMappingExposure = exposure;
   };

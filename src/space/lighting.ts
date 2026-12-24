@@ -4,9 +4,10 @@ import type { Node } from 'three/webgpu';
 import { discVisibility } from '../core/discVisibility';
 import { terrainSunlight } from '../core/terrainShade';
 import { SHADOW_LAYER } from '../core/layers';
-import type { GameContext } from '../core/types';
-import { AIR, type AirTables } from './air';
+import type { BodyId, GameContext } from '../core/types';
+import type { AirTables } from './air';
 import { SUN_IRRADIANCE as E } from './shading';
+import { SURROUNDINGS } from './surroundings';
 
 const WIDTH = 64;
 const HEIGHT = 32;
@@ -28,8 +29,11 @@ function setExtent(light: DirectionalLight, size: number) {
   camera.updateProjectionMatrix();
 }
 
-/** The sun light with shadows, and an environment map for the ambient light and the reflections. */
-export function createLighting(ctx: GameContext, tables: AirTables) {
+type Orbiter = Exclude<BodyId, 'sun'>;
+
+/** The sun light with shadows, and an environment map for the ambient light and the reflections. `airs` has the bodies with an atmosphere. */
+export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTables>) {
+  const orbiters = (Object.keys(ctx.bodies) as BodyId[]).filter((id): id is Orbiter => id !== 'sun');
   const sun = new DirectionalLight(0xffffff, E);
   sun.castShadow = true;
   const mapSize = ctx.quality === 'low' ? 1024 : 4096;
@@ -70,14 +74,15 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
   const toSun = new Vector3();
   const up = new Vector3();
   const body = new Vector3();
-  const local = new Vector3();
+  const away = new Vector3();
   const color = [0, 0, 0];
+  const sunColor = [1, 1, 1];
   let last = '';
   let wait = 0;
   let shadowSize = 0;
 
   /** The visible fraction of the Sun from a world point behind one body. */
-  function visibility(point: Vector3, id: 'earth' | 'moon', radius: number, sunRadius: number): number {
+  function visibility(point: Vector3, id: BodyId, radius: number, sunRadius: number): number {
     ctx.ephemeris.position(id, ctx.state.time, body).sub(point);
     const distance = body.length();
     return discVisibility(body.angleTo(toSun), Math.asin(Math.min(radius / distance, 1)), sunRadius);
@@ -115,31 +120,43 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
     toSun.divideScalar(sunDistance);
     const sunRadius = Math.asin(Math.min(bodies.sun.radius / sunDistance, 1));
 
-    ephemeris.position('earth', state.time, body);
-    up.copy(focus).sub(body);
-    const earthDistance = up.length();
-    up.divideScalar(earthDistance);
-    const earthHeight = earthDistance - bodies.earth.radius;
-    const muSun = up.dot(toSun);
-
-    let moonVisible = visibility(focus, 'moon', bodies.moon.radius, sunRadius);
-    ephemeris.position('moon', state.time, body);
-    const fromMoon = local.copy(focus).sub(body);
-    const moonDistance = fromMoon.length();
-    const moonHeight = moonDistance - bodies.moon.radius;
-    if (moonHeight < 2e4) moonVisible = smooth(-sunRadius, sunRadius, fromMoon.dot(toSun) / moonDistance + Math.acos(Math.min(bodies.moon.radius / moonDistance, 1)));
-
-    let earthVisible = 1;
-    if (earthDistance * 0.001 < AIR.top + 50) {
-      tables.transmittance(Math.max(earthDistance * 0.001, AIR.ground + 0.002), muSun, color);
-    } else {
-      earthVisible = visibility(focus, 'earth', bodies.earth.radius + 20000, sunRadius);
-      color.fill(1);
+    let nearest: Orbiter = 'earth';
+    let closest = Infinity;
+    for (const id of orbiters) {
+      const near = ephemeris.position(id, state.time, body).distanceTo(focus) / bodies[id].radius;
+      if (near < closest) [nearest, closest] = [id, near];
     }
-    const visible = moonVisible * earthVisible;
-    const peak = Math.max(color[0]!, color[1]!, color[2]!, 1e-6);
-    sun.color.setRGB(color[0]! / peak, color[1]! / peak, color[2]! / peak);
+
+    let visible = 1;
+    /** The part of the sunlight that the bodies other than the nearest one let through. */
+    let others = 1;
+    sunColor.fill(1);
+    for (const id of orbiters) {
+      const { radius } = bodies[id];
+      const air = airs.get(id);
+      ephemeris.position(id, state.time, body);
+      const distance = away.copy(focus).sub(body).length();
+      const mu = away.dot(toSun) / distance;
+      if (air && distance * 0.001 < air.air.top + 50) {
+        air.transmittance(Math.max(distance * 0.001, air.air.ground + 0.002), mu, color);
+        for (let c = 0; c < 3; c++) sunColor[c]! *= color[c]!;
+        continue;
+      }
+      const part = distance - radius < 2e4
+        ? smooth(-sunRadius, sunRadius, mu + Math.acos(Math.min(radius / distance, 1)))
+        : visibility(focus, id, radius + (air ? 20000 : 0), sunRadius);
+      visible *= part;
+      if (id !== nearest) others *= part;
+    }
+    const peak = Math.max(sunColor[0]!, sunColor[1]!, sunColor[2]!, 1e-6);
+    sun.color.setRGB(sunColor[0]! / peak, sunColor[1]! / peak, sunColor[2]! / peak);
     sun.intensity = E * peak * visible;
+
+    up.copy(focus).sub(ephemeris.position(nearest, state.time, body));
+    const distance = up.length();
+    up.divideScalar(distance);
+    const muSun = up.dot(toSun);
+    const around = SURROUNDINGS[nearest];
 
     if (size !== shadowSize) {
       shadowSize = size;
@@ -157,35 +174,30 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
       closeCenter.value.copy(close.target.position);
     }
 
-    const air = 1 - smooth(5000, 90000, earthHeight);
-    const day = smooth(-0.12, 0.35, muSun) * moonVisible;
-    const nearMoon = moonDistance < earthDistance;
+    const air = airs.has(nearest) ? 1 - smooth(around.fade[0], around.fade[1], distance - bodies[nearest].radius) : 0;
+    const day = smooth(-0.12, 0.35, muSun) * others;
 
     wait -= real;
-    const nadirUp = nearMoon ? local.divideScalar(moonDistance) : up;
-    const radiusRatio = nearMoon ? bodies.moon.radius / moonDistance : bodies.earth.radius / earthDistance;
-    const key = [nadirUp.x, nadirUp.y, nadirUp.z, toSun.x, toSun.y, toSun.z, air, radiusRatio, visible].map((v) => v.toFixed(2)).join();
-    if (key === last || (wait > 0 && last !== '')) return { earthHeight, moonHeight, muSun, air, sunRadius };
+    const radiusRatio = bodies[nearest].radius / distance;
+    const key = [nearest, ...[up.x, up.y, up.z, toSun.x, toSun.y, toSun.z, air, radiusRatio, visible].map((v) => v.toFixed(2))].join();
+    if (key === last || (wait > 0 && last !== '')) return;
     last = key;
     wait = 0.25;
 
-    const bodyMu = nadirUp.dot(toSun);
-    const bodyDay = smooth(-0.3, 0.6, bodyMu);
-    const albedo = nearMoon ? [0.11, 0.105, 0.1] : [0.12, 0.17, 0.28];
-    const onMoon = nearMoon ? smooth(0.95, 0.995, radiusRatio) : 0;
+    const bodyDay = smooth(-0.3, 0.6, muSun);
+    const bounce = E * bodyDay * around.bounce * 0.45;
+    const onGround = smooth(0.95, 0.995, radiusRatio) * smooth(0.05, -0.08, muSun);
+    const night = around.night + (around.groundNight - around.night) * onGround;
     const cosDisc = Math.sqrt(Math.max(1 - radiusRatio * radiusRatio, 0));
     for (let i = 0; i < directions.length; i++) {
       const d = directions[i]!;
-      const h = d.dot(nadirUp);
+      const h = d.dot(up);
       const below = smooth(cosDisc - 0.1, cosDisc + 0.1, -h);
-      const bounce = E * bodyDay * (nearMoon ? 0.6 : 0.8) * 0.45;
-      const night = nearMoon ? 0.12 - 0.095 * onMoon * smooth(0.05, -0.08, bodyMu) : 0.1;
       const rgb = [0, 1, 2].map((c) => {
-        const space = below * (albedo[c]! * bounce) + [night, night, night * 1.4][c]!;
-        const skyColor = [0.3, 0.5, 0.95][c]! * (1 - 0.35 * Math.max(h, 0)) + 0.35 * (1 - Math.abs(h));
-        const groundColor = [0.2, 0.16, 0.12][c]!;
-        const sky = h > 0 ? skyColor * day * 0.9 : groundColor * day * 0.6 * E * 0.2;
-        return space * (1 - air) + (sky + [0.06, 0.08, 0.13][c]!) * air;
+        const space = below * (around.albedo[c]! * bounce) + [night, night, night * 1.4][c]!;
+        const skyColor = around.sky[c]! * (1 - 0.35 * Math.max(h, 0)) + around.haze[c]! * (1 - Math.abs(h));
+        const sky = h > 0 ? skyColor * day * 0.9 : around.ground[c]! * day * 0.6 * E * 0.2;
+        return space * (1 - air) + (sky + around.nightSky[c]!) * air;
       });
       data[i * 4] = DataUtils.toHalfFloat(rgb[0]!);
       data[i * 4 + 1] = DataUtils.toHalfFloat(rgb[1]!);
@@ -194,7 +206,6 @@ export function createLighting(ctx: GameContext, tables: AirTables) {
     }
     environment.needsUpdate = true;
     environment.needsPMREMUpdate = true;
-    return { earthHeight, moonHeight, muSun, air, sunRadius };
   }
 
   return { sun, update };

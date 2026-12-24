@@ -1,7 +1,7 @@
 /** Shader node helpers that the sky and the planet materials share. Lengths are in km in the body-fixed frame. */
 import { abs, asin, atan, clamp, cross, dFdx, dFdy, dot, exp, float, fract, If, length, Loop, max, min, select, smoothstep, sqrt, texture, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { AIR, SCATTER_SIZE, TRANSMITTANCE_SIZE, type AirTables } from './air';
+import { SCATTER_SIZE, TRANSMITTANCE_SIZE, type AirTables } from './air';
 
 export type Float = Node<'float'>;
 export type Vec3 = Node<'vec3'>;
@@ -26,13 +26,14 @@ export function seamless(u: Float, v: Float) {
 }
 
 export function transmittanceNode(tables: AirTables, r: Float, mu: Float): Vec3 {
-  const H = Math.sqrt(AIR.top ** 2 - AIR.ground ** 2);
-  const rr = max(r, AIR.ground + 0.001);
-  const rho = sqrt(rr.sub(AIR.ground).mul(rr.add(AIR.ground)));
+  const { air } = tables;
+  const H = Math.sqrt(air.top ** 2 - air.ground ** 2);
+  const rr = max(r, air.ground + 0.001);
+  const rho = sqrt(rr.sub(air.ground).mul(rr.add(air.ground)));
   const horizon = rho.div(rr).negate();
   const m = max(mu, horizon);
-  const d = rr.mul(m).negate().add(sqrt(max(rr.mul(rr).mul(m.mul(m).sub(1)).add(AIR.top ** 2), 0)));
-  const dmin = float(AIR.top).sub(rr);
+  const d = rr.mul(m).negate().add(sqrt(max(rr.mul(rr).mul(m.mul(m).sub(1)).add(air.top ** 2), 0)));
+  const dmin = float(air.top).sub(rr);
   const [w, h] = TRANSMITTANCE_SIZE;
   const u = clamp(d.sub(dmin).div(rho.add(H).sub(dmin)), 0, 1);
   const uv = vec2(u.mul((w - 1) / w).add(0.5 / w), rho.div(H).mul((h - 1) / h).add(0.5 / h));
@@ -62,7 +63,7 @@ export interface March {
   /** The fraction of sunlight that reaches the atmosphere near the camera during an eclipse. */
   eclipse: Float;
   /** A thin layer inside the atmosphere: its distance on the ray, its radiance per unit irradiance, and its cover. */
-  layer: { distance: Float; color: Vec3; alpha: Float };
+  layer?: { distance: Float; color: Vec3; alpha: Float };
 }
 
 /**
@@ -70,22 +71,24 @@ export interface March {
  * `light` is per unit sun irradiance. `through` is the fraction of the light behind the ray segment that stays.
  */
 export function marchAtmosphere({ tables, origin, direction, limit, sun, steps, eclipse, layer }: March) {
+  const { air } = tables;
   const light = vec3(0).toVar();
   const through = vec3(1).toVar();
   const layerDone = float(0).toVar();
   const b = dot(origin, direction).toVar();
   const closest = length(cross(origin, direction));
-  const disc = float(AIR.top).sub(closest).mul(float(AIR.top).add(closest)).toVar();
+  const disc = float(air.top).sub(closest).mul(float(air.top).add(closest)).toVar();
   const root = sqrt(max(disc, 0));
   const start = max(b.negate().sub(root), 0).toVar();
   const end = min(b.negate().add(root), limit).toVar();
-  const power = select(length(origin).lessThan(AIR.top), float(2), float(1)).toVar();
+  const power = select(length(origin).lessThan(air.top), float(2), float(1)).toVar();
   const mu = dot(direction, sun);
-  const g = AIR.mieG;
   const phaseRayleigh = mu.mul(mu).add(1).mul(3 / (16 * Math.PI)).toVar();
-  const phaseMie = mu.mul(mu).add(1).mul((3 * (1 - g * g)) / (8 * Math.PI * (2 + g * g))).div(float(1 + g * g).sub(mu.mul(2 * g)).pow(1.5)).toVar();
+  const mie = (g: number) => mu.mul(mu).add(1).mul((3 * (1 - g * g)) / (8 * Math.PI * (2 + g * g))).div(float(1 + g * g).sub(mu.mul(2 * g)).pow(1.5));
+  const phaseMie = vec3(mie(air.mieG[0]), mie(air.mieG[1]), mie(air.mieG[2])).toVar();
 
   const addLayer = () => {
+    if (!layer) return;
     light.addAssign(through.mul(layer.color).mul(layer.alpha));
     through.mulAssign(layer.alpha.oneMinus());
     layerDone.assign(1);
@@ -98,19 +101,19 @@ export function marchAtmosphere({ tables, origin, direction, limit, sun, steps, 
       const next = start.add(span.mul(float(i).add(1).div(steps).pow(power))).toVar();
       const dt = next.sub(previous);
       const t = previous.add(dt.mul(0.5));
-      If(layerDone.lessThan(0.5).and(t.greaterThan(layer.distance)), addLayer);
+      if (layer) If(layerDone.lessThan(0.5).and(t.greaterThan(layer.distance)), addLayer);
       const p = origin.add(direction.mul(t));
       const r = length(p).toVar();
-      const h = max(r.sub(AIR.ground), 0).toVar();
-      const rayleigh = exp(h.div(-AIR.rayleighHeight)).toVar();
-      const mie = exp(h.div(-AIR.mieHeight)).toVar();
-      const ozone = max(abs(h.sub(AIR.ozoneCenter)).div(AIR.ozoneWidth).oneMinus(), 0);
-      const scatterRayleigh = vec3(...AIR.rayleigh).mul(rayleigh).toVar();
-      const scatterMie = mie.mul(AIR.mieScatter).toVar();
-      const extinct = scatterRayleigh.add(mie.mul(AIR.mieExtinct)).add(vec3(...AIR.ozone).mul(ozone)).toVar();
+      const h = max(r.sub(air.ground), 0).toVar();
+      const rayleigh = exp(h.div(-air.rayleighHeight)).toVar();
+      const dust = exp(h.div(-air.mieHeight)).toVar();
+      const ozone = max(abs(h.sub(air.ozoneCenter)).div(air.ozoneWidth).oneMinus(), 0);
+      const scatterRayleigh = vec3(...air.rayleigh).mul(rayleigh).toVar();
+      const scatterMie = vec3(...air.mieScatter).mul(dust).toVar();
+      const extinct = scatterRayleigh.add(vec3(...air.mieExtinct).mul(dust)).add(vec3(...air.ozone).mul(ozone)).toVar();
       const muSun = dot(p, sun).div(r).toVar();
       const sunLight = transmittanceNode(tables, r, muSun).mul(eclipse);
-      const uv = vec2(muSun.mul(0.5).add(0.5), h.div(AIR.top - AIR.ground))
+      const uv = vec2(muSun.mul(0.5).add(0.5), h.div(air.top - air.ground))
         .mul((SCATTER_SIZE - 1) / SCATTER_SIZE)
         .add(0.5 / SCATTER_SIZE);
       const many = texture(tables.scatterTexture, uv).level(float(0)).rgb.mul(eclipse);
@@ -121,7 +124,7 @@ export function marchAtmosphere({ tables, origin, direction, limit, sun, steps, 
       previous.assign(next);
     });
   });
-  If(layerDone.lessThan(0.5).and(layer.distance.lessThan(limit)), addLayer);
+  if (layer) If(layerDone.lessThan(0.5).and(layer.distance.lessThan(limit)), addLayer);
   return { light, through };
 }
 

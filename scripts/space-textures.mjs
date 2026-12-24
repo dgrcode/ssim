@@ -18,6 +18,7 @@ for (const [size, width] of [['8k', 8192], ['2k', 2048]]) {
   image('8k_earth_nightmap.jpg', `${size}_earth_night.jpg`, width, 84);
   image('8k_earth_clouds.jpg', `${size}_earth_clouds.jpg`, width, 80, ['-colorspace', 'Gray']);
   image('8k_moon.jpg', `${size}_moon.jpg`, width, 82);
+  image('8k_mars.jpg', `${size}_mars.jpg`, width, 82);
   image('8k_stars_milky_way.jpg', `${size}_stars.jpg`, width, 90);
 }
 for (const [size, width] of [['8k', 4096], ['2k', 2048]]) {

@@ -50,6 +50,11 @@ const PRESETS: Record<string, Preset> = {
   moon: { date: '2026-04-24T02:00:00Z', body: 'moon', latitude: 5, longitude: 10, altitude: 3.6e6, heading: 0, pitch: -89.9 },
   moonlow: { date: '2026-04-27T12:00:00Z', body: 'moon', latitude: 15, longitude: -8, altitude: 60000, heading: 280, pitch: -15 },
   moonfromearth: { ...pad, date: '2026-04-26T01:30:00Z', altitude: 20, heading: 0, pitch: 0, lookAt: 'moon', fov: 2 },
+  mars: { date: '2026-04-24T02:00:00Z', body: 'mars', latitude: 5, longitude: 60, altitude: 7e6, heading: 0, pitch: -89.9 },
+  marslimb: { date: '2026-04-24T02:00:00Z', body: 'mars', latitude: 10, longitude: 40, altitude: 300000, heading: 80, pitch: -20 },
+  marsground: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 60, pitch: 4, fov: 75, model: true },
+  marssunset: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 270, pitch: 4, fov: 75, model: true },
+  marsclimb: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 15000, heading: 270, pitch: -10 },
   stars: { date: '2026-04-15T06:00:00Z', body: 'earth', latitude: 0, longitude: 0, altitude: 2e7, heading: 0, pitch: 0, fov: 80 },
 };
 

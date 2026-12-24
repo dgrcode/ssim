@@ -59,6 +59,17 @@ export const MOTIONS: Record<BodyId, Motion> = {
     },
   },
   moon: { kind: 'lunar', parent: 'earth' },
+  mars: {
+    kind: 'kepler',
+    elements: {
+      semiMajorAxis: [1.52371034, 0.00001847],
+      eccentricity: [0.0933941, 0.00007882],
+      inclination: [1.84969142, -0.00813131],
+      meanLongitude: [-4.55343205, 19140.30268499],
+      perihelionLongitude: [-23.94362959, 0.44441088],
+      ascendingNode: [49.55953891, -0.29257343],
+    },
+  },
 };
 
 export const ROTATIONS: Record<BodyId, Rotation> = {
@@ -85,4 +96,5 @@ export const ROTATIONS: Record<BodyId, Rotation> = {
       { argument: [25.053, 12.9590088], rightAscension: 0.0043, declination: -0.0009, meridian: -0.0044 },
     ],
   },
+  mars: { poleRightAscension: [317.68143, -0.1061], poleDeclination: [52.8865, -0.0609], meridian: 176.63, meridianPerDay: 350.89198226 },
 };

@@ -3,7 +3,7 @@ import { AIR, createAirTables } from '../src/space/air';
 import { discVisibility } from '../src/core/discVisibility';
 
 describe('sunlight', () => {
-  const tables = createAirTables();
+  const tables = createAirTables(AIR);
 
   it('gets redder and weaker toward the horizon', () => {
     const ground = AIR.ground + 0.01;

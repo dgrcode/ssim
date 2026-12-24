@@ -3,7 +3,7 @@ import type { PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
 /** The bodies in the current build. Add an id here and an entry in `src/space/bodies.ts` to add a body. */
-export type BodyId = 'sun' | 'earth' | 'moon';
+export type BodyId = 'sun' | 'earth' | 'moon' | 'mars';
 
 /** The physical data of a body, in SI units. */
 export interface BodyData {

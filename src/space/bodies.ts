@@ -10,4 +10,11 @@ export const BODIES: Record<BodyId, BodyData> = {
     },
   },
   moon: { id: 'moon', name: 'Moon', kind: 'moon', parent: 'earth', radius: 1.7374e6, mu: 4.9028e12, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 250 },
+  mars: {
+    id: 'mars', name: 'Mars', kind: 'planet', parent: 'sun', radius: 3.3895e6, mu: 4.282837e13, hasSolidSurface: true, surfaceTemperature: 210,
+    atmosphere: {
+      surfacePressure: 610, surfaceDensity: 0.015, scaleHeight: 11100, top: 125000, hazard: 'unbreathable',
+      composition: [{ gas: 'CO2', fraction: 0.95 }, { gas: 'N2', fraction: 0.028 }, { gas: 'Ar', fraction: 0.02 }],
+    },
+  },
 };
