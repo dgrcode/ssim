@@ -26,6 +26,11 @@ const LAUNCH_PITCH = 0.2;
 /** The pilot looks a little down, so that the screens are above the buttons. */
 const COCKPIT_PITCH = -0.07;
 const BLEND_SECONDS = 1.4;
+const AROUND_SECONDS = 2.6;
+/** The camera that looks back, relative to the nose of the ship in m. */
+const STERN_CAMERA = { ahead: 58, side: 38, above: 24 };
+/** This camera looks a little down, so that the ship is above the instruments. */
+const STERN_AIM_BELOW = 0.12;
 const GROUND_CLEARANCE = 2;
 const CAMERA_ABOVE_TERRAIN = 0.35;
 /** The launch camera in the site frame. It is south of the pad, so that the ship is in front of the tower. */
@@ -97,6 +102,8 @@ export class CameraRig {
   private last: Pose | null = null;
   private from: Pose | null = null;
   private blend = 1;
+  /** True when the blend goes around the ship, and not in a straight line. */
+  private around = false;
   private seatMode = '';
   private seatTurn = new Quaternion();
   private seatBlend = 1;
@@ -131,11 +138,12 @@ export class CameraRig {
     const onFoot = state.phase === 'surface';
     const kind: AnchorKind = onFoot ? 'captain' : 'ship';
     const shot = this.userView === 'third-person' ? selectShot(state, this.rise(ctx)) : null;
-    state.view = this.userView === 'first-person' ? 'first-person' : shot ? 'cinematic' : 'third-person';
+    state.view = this.userView === 'first-person' ? 'first-person' : shot && shot !== 'stern' ? 'cinematic' : 'third-person';
 
     const key = `${state.view}:${shot ?? ''}:${kind}`;
     if (key !== this.shotKey) {
       const cut = shot !== this.shot && LAUNCH_SHOTS.has(shot) && LAUNCH_SHOTS.has(this.shot);
+      this.around = kind === 'ship' && state.view !== 'first-person' && (shot === 'stern' || this.shot === 'stern');
       if (this.last && !cut) {
         const offset = this.last.offset.clone().add(this.anchor(ctx, this.anchorKind)).sub(this.anchor(ctx, kind));
         this.from = { offset, quaternion: this.last.quaternion.clone(), fov: this.last.fov };
@@ -164,14 +172,16 @@ export class CameraRig {
     else if (shot === 'chase') this.chaseShot(ctx, pose, drag);
     else if (shot === 'track') this.trackShot(ctx, pose);
     else if (shot === 'separation') this.separationShot(ctx, pose);
+    else if (shot === 'stern') this.sternShot(ctx, pose);
     else if (shot === 'landing') this.landingShot(ctx, pose);
     else if (onFoot) this.captainOrbit(ctx, pose);
     else this.shipOrbit(ctx, pose, drag);
 
     if (this.from && this.blend < 1) {
-      this.blend = Math.min(1, this.blend + dt / BLEND_SECONDS);
+      this.blend = Math.min(1, this.blend + dt / (this.around ? AROUND_SECONDS : BLEND_SECONDS));
       const t = this.blend * this.blend * (3 - 2 * this.blend);
-      pose.offset.lerpVectors(this.from.offset, pose.offset, t);
+      if (this.around) this.goAround(ctx, pose.offset, t);
+      else pose.offset.lerpVectors(this.from.offset, pose.offset, t);
       pose.quaternion.slerpQuaternions(this.from.quaternion, pose.quaternion.clone(), t);
       pose.fov = this.from.fov + (pose.fov - this.from.fov) * t;
     }
@@ -193,6 +203,16 @@ export class CameraRig {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
+  }
+
+  /** Moves the camera on an arc around the ship, from the start of the blend to `offset`. */
+  private goAround(ctx: GameContext, offset: Vector3, t: number): void {
+    const middle = Y.clone().applyQuaternion(ctx.state.ship.orientation).multiplyScalar(SHIP_HEIGHT / 2);
+    const start = this.from!.offset.clone().sub(middle);
+    const end = offset.clone().sub(middle);
+    const turn = new Quaternion().slerp(new Quaternion().setFromUnitVectors(start.clone().normalize(), end.clone().normalize()), t);
+    const distance = start.length() + (end.length() - start.length()) * t;
+    offset.copy(start).normalize().applyQuaternion(turn).multiplyScalar(distance).add(middle);
   }
 
   private stayOutsideShip(ctx: GameContext): void {
@@ -466,18 +486,34 @@ export class CameraRig {
     lookRotation(forward.normalize(), this.radialUp(ctx, position, ship.referenceBody), pose.quaternion);
   }
 
-  private separationShot(ctx: GameContext, pose: Pose): void {
-    const { ship, booster } = ctx.state;
-    const nose = Y.clone().applyQuaternion(ship.orientation);
-    const up = this.radialUp(ctx, ship.position, ship.referenceBody);
-    const side = nose.clone().cross(up);
+  /** The horizontal direction to the right side of the flight path of the ship. */
+  private abeam(ctx: GameContext, up: Vector3): Vector3 {
+    const { ship } = ctx.state;
+    const side = Y.clone().applyQuaternion(ship.orientation).cross(up);
     if (side.lengthSq() < 0.01) side.set(1, 0, 0).applyQuaternion(ship.orientation);
-    side.normalize();
-    const separation = booster.attached ? 0 : Math.min(400, booster.position.distanceTo(ship.position));
-    const middle = nose.clone().multiplyScalar((SHIP_HEIGHT - separation) / 2);
-    const distance = Math.max(250, (separation + SHIP_HEIGHT) * 1.55);
-    pose.offset.copy(middle).addScaledVector(side, distance).addScaledVector(up, distance * 0.25);
-    lookRotation(middle.clone().sub(pose.offset).normalize(), up, pose.quaternion);
+    return side.normalize();
+  }
+
+  /** Shows the two stages from the side. */
+  private separationShot(ctx: GameContext, pose: Pose): void {
+    const up = this.radialUp(ctx, ctx.state.ship.position, ctx.state.ship.referenceBody);
+    const { center } = this.stack(ctx);
+    pose.offset.copy(center).addScaledVector(this.abeam(ctx, up), 250).addScaledVector(up, 62);
+    lookRotation(center.clone().sub(pose.offset).normalize(), up, pose.quaternion);
+    pose.fov = 50;
+  }
+
+  /** Flies in front of the ship and looks back. The ship and the booster are in the view. */
+  private sternShot(ctx: GameContext, pose: Pose): void {
+    const { ship, booster } = ctx.state;
+    const up = this.radialUp(ctx, ship.position, ship.referenceBody);
+    const nose = Y.clone().applyQuaternion(ship.orientation);
+    const side = this.abeam(ctx, up);
+    const above = side.clone().cross(nose).normalize();
+    pose.offset.copy(nose).multiplyScalar(SHIP_HEIGHT + STERN_CAMERA.ahead).addScaledVector(side, STERN_CAMERA.side).addScaledVector(above, STERN_CAMERA.above);
+    const toShip = nose.clone().multiplyScalar(SHIP_HEIGHT / 2).sub(pose.offset).normalize();
+    const toBooster = Y.clone().applyQuaternion(booster.orientation).multiplyScalar(BOOSTER_HEIGHT / 2).add(booster.position).sub(ship.position).sub(pose.offset).normalize();
+    lookRotation(toShip.add(toBooster).normalize().addScaledVector(up, -STERN_AIM_BELOW).normalize(), up, pose.quaternion);
     pose.fov = 50;
   }
 }

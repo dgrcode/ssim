@@ -347,6 +347,10 @@ describe('flight signs', () => {
     expect([shot(0), shot(30), shot(200), shot(800)]).toEqual(['pad', 'engine', 'aerial', 'chase']);
     expect(shot(30, { booster: { ...booster, attached: false } })).toBe('track');
     expect(shot(30, { launch: { ...launch, waitingFor: 'separation' } })).toBe('separation');
+    const separated = { ...launch, events: [{ ...launch.events[0]!, done: true }] };
+    const free = { ...booster, attached: false };
+    expect(shot(0, { launch: separated, booster: free })).toBe('stern');
+    expect(shot(0, { launch: separated, booster: { ...free, returning: true } })).toBe(null);
     expect(shot(0, { phase: 'landing' })).toBe('landing');
     expect(shot(0, { phase: 'landing', environment: { ...environment, altitude: 5000 } })).toBe(null);
     expect(shot(0, { phase: 'space' })).toBe(null);

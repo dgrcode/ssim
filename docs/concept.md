@@ -89,6 +89,7 @@ A short cinematic shows the crew on the bridge to the ship. The camera then show
 
 A timeline on a flat arc, similar to the SpaceX streams, shows the key events. The present time is at the top of the arc. The player presses a button for the countdown, the ignition, and the stage separation. All other events are automatic, and precise timing is not necessary.
 
+- After the separation, the booster turns around with jets of cold gas. It then starts its engines and flies back. The camera flies in front of the ship and looks back, so that the player sees the ship and the booster. When the booster starts to fly back, the camera returns to its normal position. From a distance of 50 m until its landing, the booster has a marker, as the Moon and the Sun have.
 - **Proposed:** the timeline waits at an event until the player presses the button.
 - On the left of the timeline, one instrument shows the engines of the active stage. A bright dot is an engine that runs. The arc around the engines shows the propellant. The ship has unlimited fuel, so its arc is full and has an infinity sign.
 - Next to it, a ball shows the vehicle in three dimensions, with the horizon and the direction north.

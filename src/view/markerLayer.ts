@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { SHIP_HEIGHT } from '../core/sites';
+import { BOOSTER_HEIGHT, SHIP_HEIGHT } from '../core/sites';
 import type { GameContext } from '../core/types';
 import { el, setHtml } from './dom';
 import { formatFarDistance } from './format';
@@ -19,10 +19,14 @@ interface Item {
   /** The radius in m, or 0 for an object that is not a body. */
   radius: number;
   relative: Vector3;
+  /** The distance in m that the label shows. The default is the distance from the camera. */
+  distance?: number;
 }
 
 /** The distance in m from which the ship gets a mark on foot. */
 const SHIP_MARK_FROM = 60;
+/** The gap in m between the two stages from which the booster gets a mark. */
+const BOOSTER_MARK_FROM = 50;
 
 /** Augmented-reality marks on the screen positions of the bodies. */
 export class MarkerLayer {
@@ -53,6 +57,16 @@ export class MarkerLayer {
     mark.line.style.display = visible ? '' : 'none';
   }
 
+  /** The booster between the separation and its landing. */
+  private flyingBooster(ctx: GameContext): Item | null {
+    const { booster, ship, launch } = ctx.state;
+    if (booster.attached || booster.landed || !launch.events.some((e) => e.id === 'separation' && e.done)) return null;
+    const axis = new Vector3(0, BOOSTER_HEIGHT, 0).applyQuaternion(booster.orientation);
+    const distance = booster.position.clone().add(axis).distanceTo(ship.position);
+    if (distance < BOOSTER_MARK_FROM) return null;
+    return { id: 'booster', name: 'Booster', radius: 0, relative: axis.multiplyScalar(0.5).add(booster.position).sub(ctx.cameraPosition), distance };
+  }
+
   /**
    * `blocked` are the areas of panels that labels must not cover.
    * `covered` is true for a screen point behind a part of the cockpit.
@@ -72,6 +86,9 @@ export class MarkerLayer {
       if (middle.distanceTo(state.captain.position) > SHIP_MARK_FROM) all.push({ id: 'ship', name: 'Ship', radius: 0, relative: middle.sub(cameraPosition) });
       else if (this.marks.has('ship')) this.show(this.mark('ship'), false);
     } else if (this.marks.has('ship')) this.show(this.mark('ship'), false);
+    const booster = this.flyingBooster(ctx);
+    if (booster) all.push(booster);
+    else if (this.marks.has('booster')) this.show(this.mark('booster'), false);
     all.sort((a, b) => Number(b.id === state.target) - Number(a.id === state.target) || a.relative.length() - b.relative.length());
 
     const up = state.phase === 'surface' ? ephemeris.position(state.ship.referenceBody, state.time, new Vector3()).sub(state.captain.position).normalize().negate() : null;
@@ -90,7 +107,7 @@ export class MarkerLayer {
     for (const [index, body] of all.entries()) {
       const { relative } = body;
       const mark = this.mark(body.id);
-      const distance = relative.length() - body.radius;
+      const distance = body.distance ?? relative.length() - body.radius;
       if (distance < body.radius * 0.6) {
         this.show(mark, false);
         continue;

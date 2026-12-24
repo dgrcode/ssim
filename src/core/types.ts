@@ -94,6 +94,12 @@ export interface BoosterState extends RigidState {
   /** Remaining fuel from 0 to 1. */
   fuel: number;
   landed: boolean;
+  /** True when the boostback burn runs at full power, and after it, also on the ground. */
+  returning: boolean;
+  /** The air density in kg/m³ at the booster. */
+  density: number;
+  /** The torque of the gas thrusters in local axes. The length is the power, from 0 to 1. */
+  thrusters: Vector3;
 }
 
 /** The reason why the game holds the time multiplier below the selected value. */

@@ -14,6 +14,7 @@ import { createExhaust, createGlow } from './plumes';
 import { createReentry } from './reentry';
 import { createDustSheet } from './dustSheet';
 import { createShip, ENGINE_EXIT_Y } from './ship';
+import { createThrusters } from './thrusters';
 import { glowTexture, puffTexture } from './textures';
 
 /** The distance in m from the camera beyond which a site is hidden. */
@@ -58,6 +59,8 @@ export function createVehicleModule(): GameModule {
       spare.position.copy(place);
       earth.group.add(spare);
     }
+    const thrusters = createThrusters();
+    vehicle.booster.group.add(thrusters.group);
     const moon = createMoonSite(environment, materials);
 
     const engineLight = new PointLight(0xffa25c, 0, 0, 2);
@@ -84,7 +87,7 @@ export function createVehicleModule(): GameModule {
     separation.add(burst.sprite, flash.sprite);
 
     ctx.scene.add(vehicle.ship.group, vehicle.booster.group, earth.group, moon.group, separation, engineLight);
-    return { ...vehicle, earth, moon, engineLight, fire, blaze, padLight, vapor, clouds, launch, dust, sheet, burst, flash, separation };
+    return { ...vehicle, thrusters, earth, moon, engineLight, fire, blaze, padLight, vapor, clouds, launch, dust, sheet, burst, flash, separation };
   }
 
   const world = new Vector3();
@@ -286,7 +289,8 @@ export function createVehicleModule(): GameModule {
       const boosterThrottle = attached ? Math.max(booster.throttle, ship.throttle) : booster.landed ? 0 : booster.throttle;
       const shipThrottle = attached ? 0 : ship.throttle;
       const padDistance = state.ship.referenceBody === 'earth' && state.environment.altitude < 400 ? Math.max(state.environment.altitude - (attached ? BOOSTER_HEIGHT : 0), 2) : Infinity;
-      p.boosterExhaust.set(boosterThrottle, attached ? air : air * 0.85, time, attached ? padDistance : Infinity);
+      p.boosterExhaust.set(boosterThrottle, attached ? air : airFactor(booster.density) * 0.85, time, attached ? padDistance : Infinity);
+      p.thrusters.set(booster.thrusters, time);
       p.shipExhaust.set(shipThrottle, air, time);
       p.booster.setEngineGlow(boosterThrottle);
       p.ship.setEngineGlow(shipThrottle);
@@ -303,13 +307,15 @@ export function createVehicleModule(): GameModule {
       animation.door = approach(animation.door, doorWanted(phase) ? 1 : 0, step / 2);
       p.ship.setDoor(animation.door);
 
-      if (animation.wasAttached && !attached) separationBurst(p);
+      if (animation.wasAttached && !attached) {
+        separationBurst(p);
+        p.separation.quaternion.copy(p.booster.group.quaternion);
+      }
       if (attached) p.burst.clear();
       animation.wasAttached = attached;
       animation.separation = Math.max(animation.separation - step / 1.4, 0);
       p.flash.set(24 + (1 - animation.separation) * 40, animation.separation * animation.separation * 0.85);
       p.separation.position.copy(p.booster.group.position);
-      p.separation.quaternion.copy(p.booster.group.quaternion);
       p.burst.update(step, daylight);
 
       const airVelocity = local.copy(ship.velocity).sub(ctx.ephemeris.velocity(ship.referenceBody, state.time, world));

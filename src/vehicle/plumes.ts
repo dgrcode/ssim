@@ -155,7 +155,7 @@ export function createExhaust(halo: CanvasTexture, cluster: Cluster, coreNozzles
       column.set({ radius: cluster.radius * 0.72, endRadius: cluster.radius * (1.05 + thin), length: clip(long * 0.8), intensity: power * air * 1.5, diamonds: air, spacing: cluster.radius * (1.9 + thin) * Math.sqrt(power) }, time);
       sheath.set({ radius: cluster.radius * 1.12, endRadius: cluster.radius * 1.7, length: clip(long * 0.62), intensity: power * air * 1.2, diamonds: 0, spacing: 1 }, time);
       tail.set({ radius: cluster.radius * 1.1, endRadius: cluster.radius * (2.4 + thin), length: clip(long * 1.7), intensity: power * air * 0.75, diamonds: 0, spacing: 1 }, time);
-      vacuum.set({ radius: cluster.radius * 0.7, endRadius: cluster.radius * 8, length: cluster.length * 1.5 * power * flicker, intensity: power * thin * 0.42, diamonds: 0, spacing: 1 }, time);
+      vacuum.set({ radius: cluster.radius * 0.7, endRadius: cluster.radius * 8, length: cluster.length * 1.5 * power * flicker, intensity: power * thin * 0.75, diamonds: 0, spacing: 1 }, time);
       glow.set(cluster.radius * (3 + 3 * air) * flicker, power * (0.2 + 0.4 * air));
     },
   };
