@@ -1,14 +1,16 @@
 /** Geometry of the launch interface. */
 
+/** The scale of the timeline is almost linear up to this time in s from the present, and logarithmic after it. */
+const LINEAR_TIME = 20;
+
 /**
  * The angle of an event on the arc, in rad. 0 is the top of the arc and means "now".
  * Positive values are in the future, on the right side. The result is from -π/2 to π/2.
- * The scale is a root function, so that the events near the present have more space.
+ * Near the present, a mark moves with an almost constant speed.
  */
 export function eventAngle(eventTime: number, clock: number, span: number): number {
-  const dt = eventTime - clock;
-  const ratio = Math.min(1, Math.abs(dt) / Math.max(span, 1e-6));
-  return Math.sign(dt) * ratio ** 0.35 * (Math.PI / 2);
+  const ratio = Math.asinh((eventTime - clock) / LINEAR_TIME) / Math.asinh(Math.max(span, 1e-6) / LINEAR_TIME);
+  return Math.max(-1, Math.min(1, ratio)) * (Math.PI / 2);
 }
 
 /** The longest time between two points of the timeline. */
@@ -24,12 +26,19 @@ export function arcPoint(cx: number, cy: number, radius: number, angle: number):
 
 /**
  * Keeps a minimum angle between the marks, so that they do not cover each other. `angles` are in time order.
+ * The marks move away from the present, so that a mark near the present keeps its position.
  * The results stay from `-limit` to `limit`.
  */
 export function spreadAngles(angles: readonly number[], gap: number, limit: number): number[] {
-  const out: number[] = [];
-  for (const angle of angles) out.push(Math.max(-limit, angle, (out[out.length - 1] ?? -Infinity) + gap));
-  for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i]!, i === out.length - 1 ? limit : out[i + 1]! - gap);
+  const out = [...angles];
+  const now = out.findIndex((angle) => angle >= 0);
+  const next = now < 0 ? out.length : now;
+  const forward = (from: number) => { for (let i = Math.max(from, 1); i < out.length; i++) out[i] = Math.max(out[i]!, out[i - 1]! + gap); };
+  const back = (from: number) => { for (let i = Math.min(from, out.length - 2); i >= 0; i--) out[i] = Math.min(out[i]!, out[i + 1]! - gap); };
+  forward(next);
+  back(next - 1);
+  if (out.length && out[out.length - 1]! > limit) { out[out.length - 1] = limit; back(out.length - 2); }
+  if (out.length && out[0]! < -limit) { out[0] = -limit; forward(1); }
   return out;
 }
 
@@ -77,7 +86,7 @@ export function placeLabels(marks: readonly { x: number; y: number }[], width: n
   const placed: { x: number; y: number }[] = [];
   for (const { x, y } of marks) {
     const free = (p: { x: number; y: number }) => placed.every((q) => Math.abs(q.x - p.x) >= width || Math.abs(q.y - p.y) >= 12);
-    const options = [y - 12, ...(Math.abs(x - cx) > clock ? [y + 19] : []), y - 24, y - 36].map((height) => ({ x, y: height }));
+    const options = [y - 12, y - 24, ...(Math.abs(x - cx) > clock ? [y + 19] : []), y - 36].map((height) => ({ x, y: height }));
     placed.push(options.find(free) ?? options[0]!);
   }
   return placed;

@@ -1,7 +1,7 @@
 /** Engine plumes and glows. */
 import { AdditiveBlending, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Mesh, NormalBlending, Sprite } from 'three';
 import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
-import { abs, cos, dot, max, mix, mx_noise_float, normalView, positionGeometry, positionViewDirection, pow, smoothstep, sin, texture, uniform, vec3 } from 'three/tsl';
+import { abs, dot, fract, max, mix, mx_noise_float, normalView, positionGeometry, positionViewDirection, pow, smoothstep, sin, texture, uniform, vec3 } from 'three/tsl';
 
 /**
  * One shape of a plume in m. The plume starts at y = 0 and goes toward -Y.
@@ -27,10 +27,15 @@ export interface PlumeStyle {
   brightness?: number;
   /** The exponent of the fade toward the end. A small value keeps the flame strong along its length. */
   falloff?: number;
+  /** How much the flame between the shock diamonds loses its brightness, from 0 to 1. */
+  contrast?: number;
 }
 
+/** The linear color of the flame between the shock diamonds. */
+const between = [0.95, 0.2, 0.03] as const;
+
 export function createPlume(core: number, tail: number, style: PlumeStyle = {}) {
-  const { solid = false, rim = false, delay = 0, brightness = solid ? 2.2 : 1, falloff = 1.7 } = style;
+  const { solid = false, rim = false, delay = 0, brightness = solid ? 2.2 : 1, falloff = 1.7, contrast = 0 } = style;
   const u = {
     radius: uniform(1), endRadius: uniform(2), length: uniform(10), intensity: uniform(0), diamonds: uniform(0), spacing: uniform(2), time: uniform(0),
     core: uniform(new Color(core)), tail: uniform(new Color(tail)),
@@ -45,14 +50,19 @@ export function createPlume(core: number, tail: number, style: PlumeStyle = {}) 
   material.positionNode = vec3(positionGeometry.x.mul(r), positionGeometry.y.mul(u.length), positionGeometry.z.mul(r));
 
   const facing = abs(dot(normalView, positionViewDirection));
-  const soft = rim ? smoothstep(0.02, 0.2, facing).mul(pow(facing.oneMinus(), 1.4).add(0.12)) : pow(facing, 1.6);
+  const soft = rim ? smoothstep(0.02, 0.2, facing).mul(pow(facing.oneMinus(), 1.4).add(0.03)) : pow(facing, 1.6);
   const distance = t.mul(u.length);
   const flow = mx_noise_float(vec3(positionGeometry.x.mul(3), distance.mul(0.28).sub(u.time.mul(34)), positionGeometry.z.mul(3))).mul(0.45).add(1);
   const fade = pow(t.oneMinus(), falloff).mul(smoothstep(0, delay || 0.015, t).mul(delay ? 1 : 0.5).add(delay ? 0 : 0.5));
-  const wave = pow(abs(cos(distance.div(u.spacing).mul(Math.PI).sub(1.2))), 10);
-  const diamond = wave.mul(u.diamonds).mul(max(t.mul(-2.2).add(1), 0)).mul(pow(facing, 3));
-  material.colorNode = mix(u.core, u.tail, smoothstep(0, 0.65, t)).mul(brightness).add(vec3(1, 0.93, 0.85).mul(diamond).mul(1.6));
-  material.opacityNode = soft.mul(fade).mul(flow).mul(u.intensity).add(diamond.mul(u.intensity)).mul(solid ? 0.8 : 0.62);
+  const cell = abs(fract(distance.div(u.spacing)).mul(2).sub(1)).oneMinus();
+  const offAxis = facing.mul(facing).oneMinus().max(0).sqrt();
+  const shocks = u.diamonds.mul(max(t.mul(-2).add(1), 0));
+  const inside = smoothstep(-0.12, 0.16, cell.mul(0.8).sub(offAxis));
+  const diamond = inside.mul(shocks);
+  const dark = inside.oneMinus().mul(shocks).mul(contrast);
+  const flame = mix(u.core, u.tail, smoothstep(0, 0.65, t)).mul(brightness);
+  material.colorNode = mix(flame, vec3(...between), dark).add(vec3(1, 0.93, 0.85).mul(diamond).mul(1.6));
+  material.opacityNode = soft.mul(fade).mul(flow).mul(u.intensity).add(diamond.mul(u.intensity).mul(0.6)).mul(solid ? 0.8 : 0.62).min(1);
 
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
@@ -116,7 +126,7 @@ export function createExhaust(halo: CanvasTexture, cluster: Cluster, coreNozzles
     group.add(flame);
     return flame;
   });
-  const column = createPlume(0xfff8ee, 0xffb048, { solid: true, brightness: 6, falloff: 0.55 });
+  const column = createPlume(0xfff8ee, 0xffb048, { solid: true, brightness: 6, falloff: 0.55, contrast: 1 });
   const sheath = createPlume(0x7040ff, 0xe83cb0, { rim: true, brightness: 2.6, falloff: 0.8 });
   const tail = createPlume(0xffc06a, 0xd9521a, { solid: true, delay: 0.3, brightness: 1.8 });
   const vacuum = createPlume(0x86a6ff, 0x3b4f9e);
@@ -140,9 +150,9 @@ export function createExhaust(halo: CanvasTexture, cluster: Cluster, coreNozzles
       const thin = 1 - air;
       const clip = (length: number) => Math.min(length, room + 4);
       const long = cluster.length * power * flicker;
-      core.set({ radius: nozzle * 0.9, endRadius: nozzle * (0.35 + thin * 4), length: clip(cluster.length * (0.16 + 0.2 * thin) * power * flicker), intensity: power * (0.25 + 0.75 * air), diamonds: air, spacing: nozzle * 2.7 }, time);
+      core.set({ radius: nozzle * 0.9, endRadius: nozzle * (0.35 + thin * 4), length: clip(cluster.length * (0.16 + 0.2 * thin) * power * flicker), intensity: power * (0.25 + 0.3 * air), diamonds: air, spacing: nozzle * 2.7 }, time);
       for (const flame of flames) flame.visible = core.mesh.visible;
-      column.set({ radius: cluster.radius * 0.72, endRadius: cluster.radius * (1.05 + thin), length: clip(long * 0.8), intensity: power * air * 1.5, diamonds: air * 0.5, spacing: cluster.radius * 1.5 }, time);
+      column.set({ radius: cluster.radius * 0.72, endRadius: cluster.radius * (1.05 + thin), length: clip(long * 0.8), intensity: power * air * 1.5, diamonds: air, spacing: cluster.radius * (1.9 + thin) * Math.sqrt(power) }, time);
       sheath.set({ radius: cluster.radius * 1.12, endRadius: cluster.radius * 1.7, length: clip(long * 0.62), intensity: power * air * 1.2, diamonds: 0, spacing: 1 }, time);
       tail.set({ radius: cluster.radius * 1.1, endRadius: cluster.radius * (2.4 + thin), length: clip(long * 1.7), intensity: power * air * 0.75, diamonds: 0, spacing: 1 }, time);
       vacuum.set({ radius: cluster.radius * 0.7, endRadius: cluster.radius * 8, length: cluster.length * 1.5 * power * flicker, intensity: power * thin * 0.42, diamonds: 0, spacing: 1 }, time);

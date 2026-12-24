@@ -123,6 +123,25 @@ describe('timeline', () => {
     expect(timelineSpan([-10, 0, 540])).toBe(550);
     expect(arcPoint(0, 0, 10, 0)).toEqual({ x: 0, y: -10 });
   });
+
+  it('moves the ignition mark with an almost constant speed during the countdown', () => {
+    const times = [-10, 0, 150, 440, 500];
+    const at = (clock: number) => spreadAngles(times.map((time) => eventAngle(time, clock, timelineSpan(times))), 0.13, Math.PI / 2)[1]!;
+    const steps = Array.from({ length: 20 }, (_, i) => at(-10 + i) - at(-9 + i));
+    expect(Math.min(...steps)).toBeGreaterThan(0);
+    expect(Math.max(...steps) / Math.min(...steps)).toBeLessThan(1.15);
+  });
+
+  it('keeps the marks apart and in order at all times', () => {
+    const times = [-10, 0, 150, 440, 500];
+    for (let clock = -10; clock <= 520; clock += 2) {
+      const angles = spreadAngles(times.map((time) => eventAngle(time, clock, timelineSpan(times))), 0.13, Math.PI / 2);
+      angles.forEach((angle, i) => {
+        expect(Math.abs(angle)).toBeLessThanOrEqual(Math.PI / 2 + 1e-9);
+        if (i) expect(angle - angles[i - 1]!).toBeGreaterThan(0.13 - 1e-9);
+      });
+    }
+  });
 });
 
 describe('timeline labels', () => {

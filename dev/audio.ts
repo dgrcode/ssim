@@ -3,6 +3,7 @@ import { createAudioModule } from '../src/audio';
 import { fetchSteps } from '../src/audio/footsteps';
 import { computeMix, type MixInput } from '../src/audio/mix';
 import { Synth } from '../src/audio/synth';
+import { fetchVoice } from '../src/audio/voice';
 import { createBus } from '../src/core/bus';
 import { createInput, createState } from '../src/core/state';
 import type { GameContext, GamePhase, StepSurface, ViewMode } from '../src/core/types';
@@ -42,9 +43,10 @@ function button(label: string, run: () => void) {
   events.append(element);
 }
 const recordings = fetchSteps();
+const voice = fetchVoice();
 const footstep = (surface: StepSurface) => ({ surface, distance: 0, height: 1.8, pan: 0 });
 let synth: Synth | null = null;
-const live = () => (synth ??= new Synth(new AudioContext(), recordings));
+const live = () => (synth ??= new Synth(new AudioContext(), recordings, voice));
 button('countdown', () => live().countdown(5));
 button('ignition', () => live().ignition(1));
 button('separation', () => live().separation(1));
@@ -69,7 +71,7 @@ requestAnimationFrame(frame);
 /** Renders one scenario without speakers and returns its peak and average level. */
 async function measure(run: (s: Synth) => void) {
   const offline = new OfflineAudioContext(1, 44100 * 4, 44100);
-  const s = new Synth(offline, recordings);
+  const s = new Synth(offline, recordings, voice);
   await s.ready;
   run(s);
   const data = (await offline.startRendering()).getChannelData(0);

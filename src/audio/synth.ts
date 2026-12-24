@@ -1,8 +1,12 @@
 import type { Footstep, StepSurface } from '../core/types';
 import { STEP_SURFACES, stepTone, type StepFiles } from './footsteps';
 import type { Mix } from './mix';
+import { VOICE_LINES, type VoiceFiles, type VoiceLine } from './voice';
 
 const MASTER = 0.55;
+const VOICE_LEVEL = 1.5;
+/** The largest difference in s between the voice and the clock. */
+const VOICE_DRIFT = 0.25;
 const STEP_LEVEL: Record<StepSurface, number> = { grass: 0.4, regolith: 0.65, metal: 1.1 };
 
 interface Voice {
@@ -36,13 +40,13 @@ function noiseBuffer(context: BaseAudioContext, kind: 'white' | 'pink' | 'brown'
   return buffer;
 }
 
-/** All sounds. The footsteps are recordings. The other sounds are made with oscillators and noise. It works with a live or an offline context. */
+/** All sounds. The footsteps and the voice are recordings. The other sounds are made with oscillators and noise. It works with a live or an offline context. */
 export class Synth {
   private master: GainNode;
   private buffers: Record<'white' | 'pink' | 'brown' | 'crackle', AudioBuffer>;
   private steps: Record<StepSurface, AudioBuffer[]> = { grass: [], regolith: [], metal: [] };
-  /** Settles when the footsteps are ready to play. */
-  readonly ready: Promise<void>;
+  /** Settles when the recordings are ready to play. */
+  readonly ready: Promise<unknown>;
   private lastStep = 0;
   private engine: Voice;
   private sub: GainNode;
@@ -58,8 +62,11 @@ export class Synth {
   private inhale = true;
   private mix: Mix | null = null;
   private muted = false;
+  private readonly lines: Partial<Record<VoiceLine, AudioBuffer>> = {};
+  /** `start` is the context time of the start of the recording. */
+  private voice: { line: VoiceLine; source: AudioBufferSourceNode; start: number; length: number } | null = null;
 
-  constructor(readonly context: BaseAudioContext, recordings: Promise<StepFiles>) {
+  constructor(readonly context: BaseAudioContext, recordings: Promise<StepFiles>, voice: Promise<VoiceFiles>) {
     const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -16;
     limiter.knee.value = 10;
@@ -76,7 +83,7 @@ export class Synth {
     this.muffle.connect(this.master);
     this.buffers = { white: noiseBuffer(context, 'white'), pink: noiseBuffer(context, 'pink'), brown: noiseBuffer(context, 'brown'), crackle: noiseBuffer(context, 'crackle') };
 
-    this.ready = this.decode(recordings);
+    this.ready = Promise.all([this.decode(recordings), this.decodeVoice(voice)]);
 
     this.engine = this.loop('brown', 'lowpass', 200, 0.7);
     this.crackle = this.loop('crackle', 'bandpass', 1100, 0.6);
@@ -112,6 +119,14 @@ export class Synth {
     const files = await recordings;
     await Promise.all(STEP_SURFACES.map(async (surface) => {
       this.steps[surface] = await Promise.all(files[surface].map((file) => this.context.decodeAudioData(file.slice(0))));
+    }));
+  }
+
+  private async decodeVoice(recordings: Promise<VoiceFiles>) {
+    const files = await recordings;
+    await Promise.all(VOICE_LINES.map(async (line) => {
+      const file = files[line];
+      if (file) this.lines[line] = await this.context.decodeAudioData(file.slice(0));
     }));
   }
 
@@ -236,6 +251,37 @@ export class Synth {
     const oscillator = this.note(from, at, length, level, 'sine', 0.008, this.muffle);
     oscillator.frequency.setValueAtTime(from, at);
     oscillator.frequency.exponentialRampToValueAtTime(to, at + length);
+  }
+
+  /** True when the recording of the line can play. */
+  canSay(line: VoiceLine): boolean {
+    return this.lines[line] !== undefined;
+  }
+
+  /**
+   * Plays a line from `position` in s. A call while the same line plays changes nothing, unless the line is
+   * more than `VOICE_DRIFT` away from `position`. A different line starts when the present line ends.
+   */
+  say(line: VoiceLine, position = 0) {
+    const buffer = this.lines[line];
+    if (!buffer || position >= buffer.duration || this.context.state === 'suspended') return;
+    const now = this.context.currentTime;
+    const same = this.voice?.line === line;
+    if (same && Math.abs(now - this.voice!.start - position) < VOICE_DRIFT) return;
+    if (same) this.hush();
+    const at = Math.max(now, this.voice ? this.voice.start + this.voice.length : now);
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    gain.gain.value = VOICE_LEVEL;
+    source.connect(gain).connect(this.master);
+    source.start(at, Math.max(0, position));
+    this.voice = { line, source, start: at - Math.max(0, position), length: buffer.duration };
+  }
+
+  hush() {
+    this.voice?.source.stop();
+    this.voice = null;
   }
 
   countdown(secondsLeft: number) {

@@ -83,7 +83,7 @@ While the player changes the appearance, the camera shows the face.
 
 ## 10. Before launch
 
-A short cinematic shows the crew on the bridge to the ship. The camera then shows the launchpad. The player presses a button to start a 10-second countdown.
+A short cinematic shows the crew on the bridge to the ship. The camera then shows the launchpad. The player presses a button to start a 10-second countdown. The voice is the original commentary of the Apollo 11 launch. It continues with "all engine running, liftoff" when the player starts the engines.
 
 ## 11. Launch
 

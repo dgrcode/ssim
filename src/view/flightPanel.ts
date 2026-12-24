@@ -121,7 +121,7 @@ export class FlightPanel {
     const scale = Math.asin(reach / radius) / (Math.PI / 2);
     const events = [...launch.events].sort((a, b) => a.time - b.time);
     const span = timelineSpan(events.map((e) => e.time));
-    const angles = spreadAngles(events.map((event) => eventAngle(event.time, launch.clock, span)), short ? 0.3 : 0.27, Math.PI / 2);
+    const angles = spreadAngles(events.map((event) => eventAngle(event.time, launch.clock, span)), short ? 0.13 : 0.06, Math.PI / 2);
     const marks = angles.map((angle) => arcPoint(cx, cy, radius, angle * scale));
     const labels = placeLabels(marks, short ? 42 : 94, cx, short ? 66 : 110);
     const html = events.map((event, i) => {

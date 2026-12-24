@@ -2,6 +2,7 @@ import type { AlertLevel, GameModule } from '../core/types';
 import { fetchSteps } from './footsteps';
 import { computeMix, countdownBeat, raisedAlert, type Mix } from './mix';
 import { Synth } from './synth';
+import { COUNTDOWN_LENGTH, fetchVoice } from './voice';
 
 function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -10,6 +11,7 @@ function typing(target: EventTarget | null): boolean {
 export function createAudioModule(): GameModule {
   let synth: Synth | null = null;
   const recordings = fetchSteps();
+  const voice = fetchVoice();
   let muted = false;
   let mix: Mix | null = null;
   let lastClick = 0;
@@ -24,7 +26,7 @@ export function createAudioModule(): GameModule {
   /** Browsers permit audio only after a user gesture. */
   const unlock = () => {
     if (!synth) {
-      synth = new Synth(new AudioContext(), recordings);
+      synth = new Synth(new AudioContext(), recordings, voice);
       synth.setMuted(muted);
     }
     const context = synth.context as AudioContext;
@@ -92,8 +94,12 @@ export function createAudioModule(): GameModule {
         if (before.landedOn === null && state.ship.landedOn !== null) synth?.thump(mix.world);
         if (!before.boosterLanded && state.booster.landed) synth?.thump(mix.world * 0.6);
         if (before.phase === 'ascent' && state.phase === 'space') synth?.chime();
-        const beat = state.phase === 'launchpad' && state.launch.waitingFor === null ? countdownBeat(before.clock, state.launch.clock) : null;
-        if (beat !== null) synth?.countdown(beat);
+        const counting = state.phase === 'launchpad' && state.launch.waitingFor === null;
+        const beat = counting ? countdownBeat(before.clock, state.launch.clock) : null;
+        if (counting && synth?.canSay('countdown')) synth.say('countdown', state.launch.clock + COUNTDOWN_LENGTH);
+        else if (beat !== null) synth?.countdown(beat);
+        if (before.phase === 'launchpad' && state.phase === 'ascent') synth?.say('liftoff');
+        if (state.phase === 'crew' && before.phase !== 'crew') synth?.hush();
         const rank = raisedAlert(before.alerts, env.alerts);
         if (rank || (state.ship.crashIndicator && !before.crash)) synth?.alert(rank || 2);
       }
