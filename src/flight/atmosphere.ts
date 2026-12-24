@@ -47,6 +47,21 @@ export function heatingTemperature(density: number, speed: number): number {
   return (flux / (0.85 * STEFAN_BOLTZMANN)) ** 0.25;
 }
 
+/** The temperature in K of dry dust without air at sunset and at sunrise. The values are for the equator of the Moon. */
+const SUNSET_TEMPERATURE = 125;
+const SUNRISE_TEMPERATURE = 95;
+
+/**
+ * The temperature in K of the ground of a body without air. `sunlight` is the value of `sunlightTemperature`.
+ * `up` and `east` are the parts of the unit direction to the Sun along the vertical and the east.
+ */
+export function airlessGroundTemperature(sunlight: number, up: number, east: number): number {
+  const night = Math.min(1, Math.max(0, 0.5 + Math.atan2(east, -up) / Math.PI));
+  const cooled = SUNRISE_TEMPERATURE + (SUNSET_TEMPERATURE - SUNRISE_TEMPERATURE) * (1 - night) ** 2;
+  const noon = sunlight * 1.4;
+  return (noon ** 4 * Math.max(up, 0) + cooled ** 4) ** 0.25;
+}
+
 /** The equilibrium temperature of an object in sunlight, at a distance from the center of the Sun. */
 export function sunlightTemperature(distance: number, sunRadius = 6.957e8, sunTemperature = 5772): number {
   return sunTemperature * Math.sqrt(sunRadius / (2 * Math.max(distance, sunRadius)));

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { BodyId, GameContext } from '../core/types';
-import { alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature } from './atmosphere';
+import { airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature } from './atmosphere';
 import { SPEED_OF_LIGHT } from './config';
 import { clamp } from './math';
 import { bodyPosition, bodyVelocity, referenceBodyAt, relativeGravity, spinVector } from './world';
@@ -30,7 +30,10 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null):
     temperature = sunlight;
   } else {
     const near = body.atmosphere ? 0 : clamp(1 - altitude / 10e3, 0, 1);
-    temperature = sunlight + (body.surfaceTemperature - sunlight) * near;
+    const up = relative.clone().normalize();
+    const east = spinVector(ctx, reference).cross(up).normalize();
+    const toSun = bodyPosition(ctx, 'sun').sub(subject.position).normalize();
+    temperature = sunlight + (airlessGroundTemperature(sunlight, toSun.dot(up), toSun.dot(east)) - sunlight) * near;
   }
 
   const env = state.environment;

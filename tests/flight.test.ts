@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOOSTER_HEIGHT, SITES, siteFrame } from '../src/core/sites';
-import { alertsFor, heatingTemperature, sampleAtmosphere } from '../src/flight/atmosphere';
+import { airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere } from '../src/flight/atmosphere';
 import { FAST_TRAVEL_FRACTION, SPEED_OF_LIGHT, TIME_SCALES } from '../src/flight/config';
 import { BODIES } from '../src/space/bodies';
 import { createSim, launch, type Sim } from './flight.harness';
@@ -532,6 +532,16 @@ describe('manual flight and safety', () => {
 });
 
 describe('atmosphere', () => {
+  it('makes the ground of the Moon hot at noon and very cold at night', () => {
+    const at = (degrees: number) => airlessGroundTemperature(278.6, Math.cos((degrees * Math.PI) / 180), -Math.sin((degrees * Math.PI) / 180)) - 273.15;
+    expect(at(0)).toBeCloseTo(117, -1);
+    expect(at(60)).toBeCloseTo(55, -1);
+    expect(at(180)).toBeCloseTo(-171, 0);
+    const day = Array.from({ length: 180 }, (_, i) => at(i * 1.5));
+    for (let i = 1; i < day.length; i++) expect(day[i]!).toBeLessThan(day[i - 1]!);
+    expect(at(269)).toBeCloseTo(-178, 0);
+  });
+
   const venus = {
     ...BODIES.earth, surfaceTemperature: 737,
     atmosphere: { ...BODIES.earth.atmosphere!, surfacePressure: 9.2e6, surfaceDensity: 65, scaleHeight: 15900, hazard: 'corrosive' as const },

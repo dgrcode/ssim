@@ -15,5 +15,8 @@ test('each debug start gives the correct state', () => {
   expect(state('moon-orbit')).toMatchObject({ phase: 'space', ship: { referenceBody: 'moon', autopilot: 'orbit' } });
   expect(state('moon-landing').phase).toBe('landing');
   expect(state('moon-surface')).toMatchObject({ phase: 'landed', ship: { landedOn: 'moon' } });
-  expect(state('moon-night')).toMatchObject({ phase: 'landed', ship: { landedOn: 'moon' } });
+  const night = state('moon-night');
+  expect(night).toMatchObject({ phase: 'landed', ship: { landedOn: 'moon' } });
+  expect(night.environment.temperature).toBeGreaterThan(100);
+  expect(night.environment.temperature).toBeLessThan(125);
 });
