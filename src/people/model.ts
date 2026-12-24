@@ -1,6 +1,8 @@
 import { Bone, CanvasTexture, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3 } from 'three';
 import type { BufferGeometry, Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Appearance } from '../core/appearance';
+import { EMBLEM_BLACK, EMBLEM_GOLD, EMBLEM_PATH } from '../core/emblem';
 import type { CrewMember } from '../core/types';
 import { dimsOf, type Dims } from './dims';
 import { ball, box, capsule, dome, PartList, ring, tube } from './geometry';
@@ -35,9 +37,11 @@ function skeletonFor(d: Dims): Record<BoneName, Bone> {
   return bones;
 }
 
-/** Builds the suit geometry in the rest pose of `bones`. */
-function suitGeometry(d: Dims, bones: Record<BoneName, Bone>, member: CrewMember): BufferGeometry {
-  const look = lookOf(member.id, member.type);
+/** Builds the geometry of the suit and the head in the rest pose. */
+function suitGeometry(d: Dims, member: CrewMember): BufferGeometry {
+  const bones = skeletonFor(d);
+  bones.hips.updateMatrixWorld(true);
+  const look = lookOf(member);
   const parts = new PartList();
   const origin = (name: BoneName) => bones[name].getWorldPosition(new Vector3());
   const on = (name: BoneName) => {
@@ -101,9 +105,9 @@ function loadFlag(country: string): Promise<HTMLImageElement | null> {
   return flag;
 }
 
-const ATLAS = { width: 384, height: 240, tag: [0, 0, 384, 112], flag: [0, 112, 192, 128] } as const;
+const ATLAS = { width: 384, height: 240, tag: [0, 0, 384, 112], flag: [0, 112, 192, 128], emblem: [224, 112, 128, 128] } as const;
 
-/** One texture with the name tag and the flag of a person. `draw` changes them. */
+/** One texture with the name tag, the flag and the emblem of a person. `draw` changes them. */
 function createPatchAtlas() {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS.width;
@@ -115,6 +119,7 @@ function createPatchAtlas() {
   let shownCountry = '';
   const draw = (name: string, country: string, captain: boolean) => {
     shownCountry = country;
+    c.clearRect(0, 0, ATLAS.width, ATLAS.height);
     c.fillStyle = captain ? '#d99a12' : '#27466f';
     c.fillRect(0, 0, 384, 112);
     c.fillStyle = '#ffffff';
@@ -122,11 +127,18 @@ function createPatchAtlas() {
     c.fillStyle = '#16233a';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    const text = `${captain ? '★ ' : ''}${name.toUpperCase()}`;
+    const text = name.toUpperCase();
     let size = 70;
     do c.font = `800 ${size}px system-ui, sans-serif`;
     while (c.measureText(text).width > 350 && (size -= 4) > 22);
     c.fillText(text, 192, 60);
+    const [x, y, side] = ATLAS.emblem;
+    c.save();
+    c.translate(x, y);
+    c.scale(side / 100, side / 100);
+    c.fillStyle = captain ? EMBLEM_GOLD : EMBLEM_BLACK;
+    c.fill(new Path2D(EMBLEM_PATH), 'evenodd');
+    c.restore();
     c.fillStyle = '#8e98a6';
     c.fillRect(...ATLAS.flag);
     c.fillStyle = '#c8ced7';
@@ -142,7 +154,7 @@ function createPatchAtlas() {
 }
 
 /** A flat patch that shows one region of the atlas. */
-function patch(region: 'tag' | 'flag', width: number, height: number, at: [number, number, number], turn: number): BufferGeometry {
+function patch(region: 'tag' | 'flag' | 'emblem', width: number, height: number, at: [number, number, number], turn: number): BufferGeometry {
   const [x, y, w, h] = ATLAS[region];
   const plane = new PlaneGeometry(width, height);
   const uv = plane.getAttribute('uv');
@@ -156,8 +168,12 @@ export interface Person {
   dims: Dims;
   member: CrewMember;
   setHelmet(on: boolean): void;
-  /** Changes the name tag and the flag. */
+  /** Writes the position of the middle of the head to `out`, in the frame of `group`. */
+  headPoint(out: Vector3): Vector3;
+  /** Changes the name tag, the flag and the color of the emblem. */
   setLabel(name: string, country: string, captain: boolean): void;
+  /** Changes the hair and the skin. The pose stays. */
+  setAppearance(appearance: Appearance): void;
   applyPose(pose: Pose): void;
   dispose(): void;
 }
@@ -167,8 +183,7 @@ export function createPerson(member: CrewMember, captain = false): Person {
   const bones = skeletonFor(dims);
   const group = new Group();
   bones.hips.updateMatrixWorld(true);
-  const geometry = suitGeometry(dims, bones, member);
-  const body = new SkinnedMesh(geometry, bodyMaterial);
+  const body = new SkinnedMesh(suitGeometry(dims, member), bodyMaterial);
   body.add(bones.hips);
   body.updateMatrixWorld(true);
   body.bind(new Skeleton(BONE_NAMES.map((name) => bones[name])));
@@ -177,7 +192,7 @@ export function createPerson(member: CrewMember, captain = false): Person {
   body.receiveShadow = true;
   group.add(body);
 
-  const owned: { dispose(): void }[] = [geometry, body.skeleton];
+  const owned: { dispose(): void }[] = [body.skeleton];
   const { map, draw } = createPatchAtlas();
   draw(member.name || '?', member.country, captain);
   const material: Material = decalMaterial(map);
@@ -200,7 +215,10 @@ export function createPerson(member: CrewMember, captain = false): Person {
     patch('tag', w * 1.25, w * 0.365, [0, c * 0.34, back], 0),
     patch('flag', w * 0.8, w * 0.53, [0, c * 0.7, back], 0),
   ]);
-  patches('shoulderL', [patch('flag', dims.limb * 1.7, dims.limb * 1.13, [-dims.limb * 1.2, -dims.upperArm * 0.57, 0], -Math.PI / 2)]);
+  patches('shoulderL', [
+    patch('flag', dims.limb * 1.5, dims.limb, [-dims.limb * 1.2, -dims.upperArm * 0.36, 0], -Math.PI / 2),
+    patch('emblem', dims.limb * 1.5, dims.limb * 1.5, [-dims.limb * 1.2, -dims.upperArm * 0.76, 0], -Math.PI / 2),
+  ]);
 
   const r = dims.head;
   const radius = r * (member.type === 'baby' ? 1.55 : 1.6);
@@ -235,9 +253,18 @@ export function createPerson(member: CrewMember, captain = false): Person {
     setHelmet(on) {
       helmet.visible = on;
     },
+    headPoint(out) {
+      bones.head.updateWorldMatrix(true, false);
+      return group.worldToLocal(bones.head.localToWorld(out.set(0, r * HEAD_CENTER, 0)));
+    },
     setLabel(name, country, isCaptain) {
       Object.assign(member, { name, country });
       draw(name || '?', country, isCaptain);
+    },
+    setAppearance(appearance) {
+      member.appearance = appearance;
+      body.geometry.dispose();
+      body.geometry = suitGeometry(dims, member);
     },
     applyPose(pose) {
       for (const name of BONE_NAMES) {
@@ -247,6 +274,7 @@ export function createPerson(member: CrewMember, captain = false): Person {
       bones.hips.position.set(rest.x, rest.y + pose.lift, rest.z + pose.shift);
     },
     dispose() {
+      body.geometry.dispose();
       for (const item of owned) item.dispose();
       group.removeFromParent();
     },

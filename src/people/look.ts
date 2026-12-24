@@ -1,7 +1,5 @@
-import type { PersonType } from '../core/types';
-
-/** The hair shapes of a person. */
-export type HairStyle = 'short' | 'swoop' | 'bob' | 'long' | 'ponytail' | 'bun' | 'curls' | 'tuft';
+import { canHaveFacialHair, EYE_HEX, HAIR_HEX, SKIN_HEX, type FacialHair, type HairStyle } from '../core/appearance';
+import type { CrewMember } from '../core/types';
 
 /** The appearance of one person. Colors are sRGB hex values. */
 export interface Look {
@@ -9,16 +7,12 @@ export interface Look {
   hair: number;
   iris: number;
   accent: number;
-  style: HairStyle;
+  /** `tuft` is the thin hair of a baby. */
+  style: HairStyle | 'tuft';
+  facialHair: FacialHair;
 }
 
-const SKINS = [0xf7d3bc, 0xf4c8ab, 0xf0bd9c, 0xe9b08c];
-const HAIRS = [0x17110d, 0x33211a, 0x583822, 0x8a5a30, 0xc99a55, 0xa4461f, 0x241a16];
-const IRISES = [0x5c3820, 0x40271a, 0x44789c, 0x568049, 0x7a5430];
 const ACCENTS = [0x2f7de1, 0xe2562b, 0x2fa56a, 0x9457d8, 0xe0a019, 0x18a6b8, 0xd8477f];
-const MALE: HairStyle[] = ['short', 'swoop', 'short', 'curls', 'swoop'];
-const FEMALE: HairStyle[] = ['long', 'bob', 'ponytail', 'bun', 'curls'];
-const BABY: HairStyle[] = ['tuft', 'tuft', 'curls', 'swoop'];
 
 export function hashString(text: string): number {
   let h = 2166136261;
@@ -37,14 +31,15 @@ export function seeded(seed: number): () => number {
   };
 }
 
-/** The same id and type always give the same look. */
-export function lookOf(id: string, type: PersonType): Look {
-  const random = seeded(hashString(`${id}/${type}`));
-  const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!;
-  const skin = pick(SKINS);
-  const hair = pick(HAIRS);
-  const iris = pick(IRISES);
-  const accent = pick(ACCENTS);
-  const style = pick(type === 'baby' ? BABY : type.endsWith('female') ? FEMALE : MALE);
-  return { skin, hair, iris, accent, style };
+/** The appearance gives the face and the hair. The id gives the suit color, so that it is always the same for one person. */
+export function lookOf({ id, type, appearance }: CrewMember): Look {
+  const random = seeded(hashString(id));
+  return {
+    skin: SKIN_HEX[appearance.skin],
+    hair: HAIR_HEX[appearance.hairColor],
+    iris: EYE_HEX[appearance.eyes],
+    accent: ACCENTS[Math.floor(random() * ACCENTS.length)]!,
+    style: type === 'baby' && appearance.hairStyle !== 'bald' ? 'tuft' : appearance.hairStyle,
+    facialHair: canHaveFacialHair(type) ? appearance.facialHair : 'none',
+  };
 }

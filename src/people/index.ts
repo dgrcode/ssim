@@ -14,7 +14,7 @@ import { terrainShade } from '../core/terrainShade';
 /** A terrain patch exists when the camera is nearer than this to its site, in m. */
 const LOAD_DISTANCE = 150_000;
 
-const DEFAULT_CAPTAIN: CrewMember = { id: 'captain', type: 'adult-female', name: 'Captain', country: 'us' };
+const DEFAULT_CAPTAIN: CrewMember = { id: 'captain', type: 'adult-female', name: 'Captain', country: 'us', appearance: { hairStyle: 'ponytail', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
 
 interface Ground {
   site: Site;
@@ -160,7 +160,7 @@ export function createPeopleModule(): GameModule {
         const site = SITES.earth!;
         const frame = siteFrame(site, ctx.bodies.earth, ctx.ephemeris, state.time);
         const anchor = new Vector3(0, 3000, 0).applyQuaternion(frame.orientation).add(frame.origin);
-        studio.update(ctx, cast.sync(state.crew), step, anchor, frame.orientation);
+        studio.update(ctx, cast.sync(state.crewStage.people, state.crewStage.captain, 1), step, anchor, frame.orientation);
         lighting.fill.value = 0;
       } else {
         if (studio.group.visible) studio.hide();

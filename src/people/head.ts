@@ -1,7 +1,9 @@
 import { BufferGeometry, Color, Vector3 } from 'three';
+import { SKIN_HEX } from '../core/appearance';
 import { ball, dome, ring, tube, type PartList } from './geometry';
-import { addHair } from './hair';
-import type { Look } from './look';
+import { addFacialHair, facialShade } from './facial-hair';
+import { addHair, lockAdder } from './hair';
+import { seeded, type Look } from './look';
 import { carve, ellipsoid, gradient, join, lerp, loft, polar, rod, smoothstep, strand, surfacePoint, type Sdf } from './sculpt';
 
 /** Height of the eyes above the head bone, as a fraction of the head radius. */
@@ -10,6 +12,9 @@ export const EYE_DEPTH = 0.612;
 
 /** The center of the head above the head bone, as a fraction of the head radius. */
 export const HEAD_CENTER = 0.98;
+
+/** The linear green value of the light skin tone. Darker tones have proportionally darker lips and shadows. */
+const LIGHT_SKIN_GREEN = new Color(SKIN_HEX.light).g;
 
 const EYE_X = 0.3;
 /** The width of an eye relative to its height. */
@@ -87,22 +92,26 @@ export function buildHead(parts: PartList, bone: number, lids: number, r: number
   const shape = headShape(face);
   const place = { at: [0, r * HEAD_CENTER, 0] as [number, number, number], scale: [r, r, r] as [number, number, number] };
   const base = new Color(look.skin);
-  const blush = base.clone().lerp(new Color(0xd4574c), 0.42);
-  const shadow = base.clone().lerp(new Color(0x8a4a3a), 0.35);
-  const lip = base.clone().lerp(new Color(face.female ? 0xb23b48 : 0xa84a48), face.female ? 0.62 : 0.42);
+  const depth = Math.min(1, (base.g / LIGHT_SKIN_GREEN) ** 0.65);
+  const toward = (hex: number, share: number) => base.clone().lerp(new Color(hex).multiplyScalar(depth), share);
+  const blush = toward(0xd4574c, 0.42);
+  const shadow = toward(0x8a4a3a, 0.35);
+  const lip = toward(face.female ? 0xb23b48 : 0xa84a48, face.female ? 0.62 : 0.42);
+  const whisker = new Color(look.hair).multiplyScalar(0.7);
   const tint = new Color();
   const near = (x: number, y: number, cx: number, cy: number, size: number) => 1 - smoothstep(0.2, 1, Math.hypot(x - cx, y - cy) / size);
 
   parts.add(bone, skin(shape), (world) => {
     const [x, y, z] = [Math.abs(world.x) / r, world.y / r - HEAD_CENTER, world.z / r];
     tint.copy(base);
-    if (z > -0.3) return tint;
+    const whiskers = facialShade(look.facialHair, x, y, z);
+    if (z > -0.3) return tint.lerp(whisker, whiskers);
     tint.lerp(blush, near(x, y, 0.4, -0.28, 0.32) * 0.6 + near(x, y, 0, -0.24, 0.15) * 0.45);
     tint.lerp(shadow, near(x, y * 1.2, EYE_X, EYE_Y * 1.2, 0.27) * 0.4);
     const across = 1 - (x / 0.225) ** 2;
     const smile = MOUTH_Y + SMILE * (x / 0.225) ** 2;
     const inside = across > 0 ? smoothstep(-0.012, 0.014, y > smile ? 0.06 * across - (y - smile) : 0.078 * across - (smile - y)) : 0;
-    return tint.lerp(lip, inside);
+    return tint.lerp(whisker, whiskers).lerp(lip, inside);
   }, { ...place, rough: 0.58 });
 
   const onFace = (x: number, y: number, lift: number) => {
@@ -167,5 +176,7 @@ export function buildHead(parts: PartList, bone: number, lids: number, r: number
   }
 
   parts.add(bone, tube(r * 0.42, r * 0.5, r * 0.8), look.skin, { at: [0, r * 0.05, r * 0.12], rough: 0.62 });
-  addHair(parts, bone, shape, r, r * HEAD_CENTER, look.style, look.hair, seed);
+  if (look.style !== 'bald') addHair(parts, bone, shape, r, r * HEAD_CENTER, look.style, look.hair, seeded(seed));
+  const random = seeded(seed + 1);
+  addFacialHair(lockAdder(parts, bone, shape, new Color(look.hair).multiplyScalar(0.85), { ...place, rough: 0.6 }, random), shape, look.facialHair, random);
 }

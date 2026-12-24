@@ -1,6 +1,5 @@
+import { canHaveFacialHair, EYE_COLORS, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SKIN_TONES, type Appearance } from '../core/appearance';
 import type { CrewMember, PersonType } from '../core/types';
-
-export const MAX_CREW = 20;
 
 export const PERSON_TYPES: readonly (readonly [type: PersonType, label: string, code: string])[] = [
   ['adult-female', 'Adult · female', 'ADULT F'],
@@ -26,9 +25,9 @@ export function canBeCaptain(type: PersonType): boolean {
   return type !== 'baby';
 }
 
-/** Returns a name for the type that no member of `crew` has. */
-export function defaultName(type: PersonType, crew: readonly CrewMember[]): string {
-  const used = new Set(crew.map((m) => m.name));
+/** Returns a name for the type that no person of `people` has. */
+export function defaultName(type: PersonType, people: readonly CrewMember[]): string {
+  const used = new Set(people.map((m) => m.name));
   const names = NAMES[type];
   for (let round = 1; ; round++) {
     for (const name of names) {
@@ -38,41 +37,26 @@ export function defaultName(type: PersonType, crew: readonly CrewMember[]): stri
   }
 }
 
-export function createMember(type: PersonType, country: string, crew: readonly CrewMember[]): CrewMember {
-  let n = crew.length + 1;
-  while (crew.some((m) => m.id === `crew-${n}`)) n++;
-  return { id: `crew-${n}`, type, name: defaultName(type, crew), country };
+/** A different combination of features for each number. */
+function defaultAppearance(n: number): Appearance {
+  const pick = <T>(list: readonly T[], step: number) => list[Math.floor(n * step) % list.length]!;
+  return { hairStyle: pick(HAIR_STYLES.filter((style) => style !== 'bald'), 1), hairColor: pick(HAIR_COLORS, 1.37), facialHair: 'none', skin: pick(SKIN_TONES, 0.73), eyes: pick(EYE_COLORS, 0.41) };
 }
 
-/** The crew at the start of a game is this captain alone. */
+/** Makes a person with an id and a name that no person of `people` has. */
+export function createMember(type: PersonType, country: string, people: readonly CrewMember[]): CrewMember {
+  let n = people.length + 1;
+  while (people.some((m) => m.id === `crew-${n}`)) n++;
+  return { id: `crew-${n}`, type, name: defaultName(type, people), country, appearance: defaultAppearance(n) };
+}
+
+/** A game without saved people starts with this captain alone. */
 export function defaultCaptain(): CrewMember {
-  return { id: 'crew-1', type: 'kid-male', name: 'Diego', country: 'es' };
+  return { id: 'crew-1', type: 'kid-male', name: 'Diego', country: 'es', appearance: { hairStyle: 'short', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
 }
 
-/** Returns a new crew with one more member, or the same array when the crew is full. */
-export function addMember(crew: CrewMember[], type: PersonType, country: string): CrewMember[] {
-  if (crew.length >= MAX_CREW || (crew.length === 0 && !canBeCaptain(type))) return crew;
-  return [...crew, createMember(type, country, crew)];
-}
-
-/** Returns a new crew with the changes to one member. A change that makes the captain a baby has no effect. */
-export function changeMember(crew: CrewMember[], id: string, change: Partial<Omit<CrewMember, 'id'>>): CrewMember[] {
-  return crew.map((member, i) => {
-    if (member.id !== id) return member;
-    if (change.type && i === 0 && !canBeCaptain(change.type)) return member;
-    const next = { ...member, ...change };
-    const others = crew.filter((m) => m.id !== id);
-    if (change.type && NAMES[member.type].includes(member.name.replace(/ \d+$/, ''))) next.name = change.name ?? defaultName(change.type, others);
-    return next;
-  });
-}
-
-/** Returns a new crew without the member. If the captain leaves, the next person who is not a baby becomes the captain. Without such a person, the crew does not change. */
-export function removeMember(crew: CrewMember[], id: string): CrewMember[] {
-  const rest = crew.filter((member) => member.id !== id);
-  const captain = rest.find((member) => canBeCaptain(member.type));
-  return captain ? [captain, ...rest.filter((member) => member !== captain)] : crew;
-}
+/** The facial hair that a person shows. */
+export const shownFacialHair = ({ type, appearance }: CrewMember) => (canHaveFacialHair(type) ? appearance.facialHair : FACIAL_HAIR[0]);
 
 export type AgeGroup = 'adult' | 'teen' | 'kid' | 'baby';
 export type Sex = 'female' | 'male';

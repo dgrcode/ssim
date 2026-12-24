@@ -1,4 +1,5 @@
 import { Color, CylinderGeometry, DirectionalLight, HemisphereLight, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, ACESFilmicToneMapping } from 'three';
+import { EYE_COLORS, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SKIN_TONES } from '../src/core/appearance';
 import { startEngine } from '../src/core/engine';
 import { BOOSTER_HEIGHT, SHIP_HEIGHT, siteFrame, SITES, VEHICLE_DIAMETER } from '../src/core/sites';
 import type { BodyId, CrewMember, GameContext, GameModule, PersonType } from '../src/core/types';
@@ -23,6 +24,7 @@ const crew: CrewMember[] = Array.from({ length: types?.length ?? count }, (_, i)
   type: types?.[i] ?? TYPES[i % TYPES.length]!,
   name: NAMES[i % NAMES.length]!,
   country: COUNTRIES[i % COUNTRIES.length]!,
+  appearance: { hairStyle: HAIR_STYLES[i % 4]!, hairColor: HAIR_COLORS[(i * 3) % 4]!, facialHair: FACIAL_HAIR[(i >> 1) % 4]!, skin: SKIN_TONES[(i * 5 + (i >> 2)) % 4]!, eyes: EYE_COLORS[i % 4]! },
 }));
 
 /** Returns a time at which the Sun is about 35 degrees above the site. */

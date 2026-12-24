@@ -1,6 +1,6 @@
 import { Color, Vector3 } from 'three';
-import type { PartList } from './geometry';
-import { seeded, type HairStyle } from './look';
+import type { PartList, Placement } from './geometry';
+import type { Look } from './look';
 import { curve, gradient, lerp, loft, polar, smoothstep, strand, surfacePoint, type Sdf } from './sculpt';
 
 const wrap = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
@@ -9,7 +9,7 @@ const wrap = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
 const HAIRLINE: [number, number][] = [[0, 0.86], [0.5, 0.9], [0.95, 1.08], [1.25, 1.52], [1.42, 1.6], [1.66, 1.38], [2.05, 1.95], [2.6, 2.2], [Math.PI, 2.24]];
 const hairline = (azimuth: number) => curve(HAIRLINE, wrap(azimuth));
 
-interface Lock {
+export interface Lock {
   root: Vector3;
   length: number;
   /** Distance from the head surface at the middle of the lock. */
@@ -17,13 +17,15 @@ interface Lock {
   width: number;
   /** The growth direction at a point. */
   flow: (p: Vector3) => Vector3;
+  /** The number of segments. */
+  steps?: number;
   curl?: { radius: number; turns: number; phase: number };
 }
 
 const STEPS = 7;
 
 function growLock(head: Sdf, lock: Lock): Vector3[] {
-  const steps = lock.curl ? STEPS * 2 : STEPS;
+  const steps = lock.steps ?? (lock.curl ? STEPS * 2 : STEPS);
   const p = lock.root.clone();
   const normal = gradient(head, p, new Vector3());
   const direction = lock.flow(p).addScaledVector(normal, 0.5).normalize();
@@ -46,12 +48,37 @@ function growLock(head: Sdf, lock: Lock): Vector3[] {
   return path;
 }
 
+export type AddLock = (lock: Lock, tone?: number) => void;
+
+/** Returns a function that adds one lock of hair to `parts`. `head` is the surface that the lock follows. */
+export function lockAdder(parts: PartList, bone: number, head: Sdf, base: Color, place: Placement, random: () => number): AddLock {
+  const shade = new Color();
+  return (lock, tone = 1) => {
+    const path = growLock(head, lock);
+    const vary = tone * (0.82 + random() * 0.34);
+    const geometry = strand(path, {
+      width: (t) => lock.width * Math.min(1, 0.55 + t * 2) * (1 - t ** 3) ** 0.7,
+      thickness: (t) => lock.width * 0.42 * Math.min(1, 0.6 + t * 2) * (1 - t ** 3),
+      out: (p) => new Vector3(p.x, p.y - 0.1, p.z - 0.05).normalize(),
+      soft: 0.6,
+    });
+    const count = geometry.getAttribute('position').count;
+    const sides = count / path.length;
+    const along = new Float32Array(count).map((_, i) => Math.floor(i / sides) / (path.length - 1));
+    const index = geometry.getIndex()!;
+    let vertex = 0;
+    parts.add(bone, geometry, () => {
+      const t = along[index.getX(vertex++)]!;
+      return shade.copy(base).multiplyScalar(vary * lerp(0.68, 1.12, smoothstep(0, 0.7, t)));
+    }, place);
+  };
+}
+
 /**
  * Adds the hair to `parts`: a cap that is close to the skin, and locks that grow from it.
  * `head` is the head surface in units of the head radius `r`. `center` is the height of its origin above the bone.
  */
-export function addHair(parts: PartList, bone: number, head: Sdf, r: number, center: number, style: HairStyle, tint: number, seed: number) {
-  const random = seeded(seed);
+export function addHair(parts: PartList, bone: number, head: Sdf, r: number, center: number, style: Look['style'], tint: number, random: () => number) {
   const origin = new Vector3();
   const jitter = (amount: number) => (random() - 0.5) * 2 * amount;
   const base = new Color(tint);
@@ -74,26 +101,7 @@ export function addHair(parts: PartList, bone: number, head: Sdf, r: number, cen
   const capTint = base.clone().multiplyScalar(baby ? 0.95 : 0.62);
   parts.add(bone, loft(rows), () => capTint, place);
 
-  const shade = new Color();
-  const addLock = (lock: Lock, tone = 1) => {
-    const path = growLock(head, lock);
-    const vary = tone * (0.82 + random() * 0.34);
-    const geometry = strand(path, {
-      width: (t) => lock.width * Math.min(1, 0.55 + t * 2) * (1 - t ** 3) ** 0.7,
-      thickness: (t) => lock.width * 0.42 * Math.min(1, 0.6 + t * 2) * (1 - t ** 3),
-      out: (p) => new Vector3(p.x, p.y - 0.1, p.z - 0.05).normalize(),
-      soft: 0.6,
-    });
-    const count = geometry.getAttribute('position').count;
-    const sides = count / path.length;
-    const along = new Float32Array(count).map((_, i) => Math.floor(i / sides) / (path.length - 1));
-    const index = geometry.getIndex()!;
-    let vertex = 0;
-    parts.add(bone, geometry, () => {
-      const t = along[index.getX(vertex++)]!;
-      return shade.copy(base).multiplyScalar(vary * lerp(0.68, 1.12, smoothstep(0, 0.7, t)));
-    }, place);
-  };
+  const addLock = lockAdder(parts, bone, head, base, place, random);
 
   /** Spreads roots evenly on the scalp. */
   const roots = (count: number, make: (p: Vector3, azimuth: number, edge: number) => Lock | null) => {
@@ -111,27 +119,26 @@ export function addHair(parts: PartList, bone: number, head: Sdf, r: number, cen
 
   const vector = (x: number, y: number, z: number) => new Vector3(x, y, z).normalize();
 
-  if (style === 'short' || style === 'swoop') {
-    const long = style === 'swoop';
+  if (style === 'short') {
     const side = random() < 0.5 ? -1 : 1;
-    roots(long ? 250 : 270, (p) => {
+    roots(270, (p) => {
       const top = smoothstep(0.3, 0.72, p.y);
       const front = smoothstep(-0.1, -0.6, p.z) * top;
       const wander = jitter(0.25);
       return {
         root: p,
-        length: lerp(0.24, long ? 0.62 : 0.4, top) * (0.85 + random() * 0.3),
-        lift: lerp(0.05, long ? 0.15 : 0.1, top) + front * 0.05,
+        length: lerp(0.24, 0.4, top) * (0.85 + random() * 0.3),
+        lift: lerp(0.05, 0.1, top) + front * 0.05,
         width: lerp(0.065, 0.09, top) * (0.8 + random() * 0.4),
         flow: (q) => {
           const t = smoothstep(0.35, 0.75, q.y);
-          return vector(lerp(q.x * 0.1, side * (long ? 1 : 0.6) + wander, t), lerp(-1, front * 0.45, t), lerp(q.z < -0.2 ? 0.55 : 0.1, long ? -0.35 : -0.75, t) + wander * 0.3);
+          return vector(lerp(q.x * 0.1, side * 0.6 + wander, t), lerp(-1, front * 0.45, t), lerp(q.z < -0.2 ? 0.55 : 0.1, -0.75, t) + wander * 0.3);
         },
       };
     });
-  } else if (style === 'bob' || style === 'long') {
+  } else if (style === 'long') {
     const part = 0.16 * (random() < 0.5 ? -1 : 1);
-    const end = style === 'long' ? -1.2 : -0.72;
+    const end = -1.2;
     roots(230, (p) => {
       const side = p.x > part * (p.y > 0.4 ? 1 : 0) ? 1 : -1;
       const back = smoothstep(-0.2, 0.5, p.z);
@@ -143,15 +150,13 @@ export function addHair(parts: PartList, bone: number, head: Sdf, r: number, cen
         width: 0.115 + random() * 0.05,
         flow: (q) => {
           const top = smoothstep(0.35, 0.8, q.y) * smoothstep(0.78, 0.45, Math.hypot(q.x, Math.max(0, q.z) * 0.9));
-          const tuck = style === 'bob' ? smoothstep(-0.35, -0.7, q.y) : 0;
           const frame = q.z < -0.15 ? 0.55 * smoothstep(0.7, 0.1, q.y) * smoothstep(-0.7, 0, q.y) : 0;
-          return vector(side * lerp(0.06, 0.95, top) - side * tuck * 0.55, lerp(-1, -0.25, top), lerp(frame, back * 0.6 + 0.08, top));
+          return vector(side * lerp(0.06, 0.95, top), lerp(-1, -0.25, top), lerp(frame, back * 0.6 + 0.08, top));
         },
       };
     });
-  } else if (style === 'ponytail' || style === 'bun') {
-    const bun = style === 'bun';
-    const tie = bun ? new Vector3(0, 0.82, 0.78) : new Vector3(0, 0.38, 1.1);
+  } else if (style === 'ponytail') {
+    const tie = new Vector3(0, 0.38, 1.1);
     roots(210, (p) => {
       const away = p.distanceTo(tie);
       return {
@@ -165,37 +170,18 @@ export function addHair(parts: PartList, bone: number, head: Sdf, r: number, cen
         },
       };
     });
-    if (bun) {
-      const middle = tie.clone().addScaledVector(vector(0, 0.7, 0.7), 0.16);
-      const axis = vector(0, 0.7, 0.7);
-      const [u, v] = [new Vector3(1, 0, 0), new Vector3().crossVectors(axis, new Vector3(1, 0, 0))];
-      const bunShape: Sdf = (x, y, z) => Math.hypot(x - middle.x, y - middle.y, z - middle.z) - 0.27;
-      for (let i = 0; i < 34; i++) {
-        const a = random() * Math.PI * 2;
-        const height = jitter(0.9);
-        const ring = Math.sqrt(1 - height * height);
-        const root = middle.clone().addScaledVector(axis, height * 0.27).addScaledVector(u, Math.cos(a) * ring * 0.27).addScaledVector(v, Math.sin(a) * ring * 0.27);
-        const tilt = jitter(0.35);
-        const path = growLock(bunShape, { root, length: 0.65, lift: 0.035, width: 0.08, flow: (q) => new Vector3().crossVectors(axis, q.clone().sub(middle)).normalize().addScaledVector(axis, tilt).normalize() });
-        const tone = 0.75 + random() * 0.4;
-        parts.add(bone, strand(path, { width: (t) => 0.085 * (1 - t ** 3) + 0.01, thickness: () => 0.045, out: (q) => q.clone().sub(middle).normalize(), soft: 0.4 }), () => shade.copy(base).multiplyScalar(tone), place);
-      }
-      const core = Array.from({ length: 9 }, (_, i) => Array.from({ length: 14 }, (_, j) => polar((j / 14) * Math.PI * 2, 0.01 + (i / 8) * 3.12).multiplyScalar(0.26).add(middle)));
-      parts.add(bone, loft(core), () => capTint, place);
-    } else {
-      for (let i = 0; i < 46; i++) {
-        const a = random() * Math.PI * 2;
-        const ring = Math.sqrt(random()) * 0.09;
-        const out = 0.45 + jitter(0.18);
-        const spread = Math.cos(a) * 0.16 + jitter(0.05);
-        addLock({
-          root: tie.clone().add(new Vector3(Math.cos(a) * ring, Math.sin(a) * ring, 0.02)),
-          length: 1.15 + random() * 0.3, lift: 0.06, width: 0.075 + random() * 0.03,
-          flow: (q) => vector(spread * smoothstep(-0.75, -0.2, q.y), -1, out * smoothstep(-0.1, 0.42, q.y) - 0.1),
-        });
-      }
+    for (let i = 0; i < 46; i++) {
+      const a = random() * Math.PI * 2;
+      const ring = Math.sqrt(random()) * 0.09;
+      const out = 0.45 + jitter(0.18);
+      const spread = Math.cos(a) * 0.16 + jitter(0.05);
+      addLock({
+        root: tie.clone().add(new Vector3(Math.cos(a) * ring, Math.sin(a) * ring, 0.02)),
+        length: 1.15 + random() * 0.3, lift: 0.06, width: 0.075 + random() * 0.03,
+        flow: (q) => vector(spread * smoothstep(-0.75, -0.2, q.y), -1, out * smoothstep(-0.1, 0.42, q.y) - 0.1),
+      });
     }
-  } else if (style === 'curls') {
+  } else if (style === 'curly') {
     roots(250, (p) => ({
       root: p,
       length: 0.34 + random() * 0.14,

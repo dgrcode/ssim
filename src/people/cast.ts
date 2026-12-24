@@ -61,6 +61,10 @@ export class Actor {
     this.person.setLabel(member.name, member.country, captain);
   }
 
+  setAppearance(member: CrewMember) {
+    if (JSON.stringify(member.appearance) !== JSON.stringify(this.person.member.appearance)) this.person.setAppearance({ ...member.appearance });
+  }
+
   get isBaby() {
     return this.person.member.type === 'baby';
   }
@@ -96,25 +100,28 @@ export class Actor {
   }
 }
 
-/** Keeps one actor for each crew member. A new type replaces the actor. A new name or country changes only its label. */
+/** Keeps one actor for each crew member. A new type replaces the actor. A new name, country or appearance changes the same actor. */
 export class Cast {
   private actors = new Map<string, Actor>();
 
-  sync(crew: CrewMember[]): Actor[] {
+  /** Returns the actors in the order of `crew`. `captain` is the id of the person with the captain's marks. It makes at most `limit` new actors in one call, and leaves out the people who have no actor yet. */
+  sync(crew: CrewMember[], captain = crew[0]?.id ?? null, limit = Infinity): Actor[] {
     const ids = new Set(crew.map((m) => m.id));
     for (const [id, actor] of this.actors) {
       if (ids.has(id)) continue;
       actor.person.dispose();
       this.actors.delete(id);
     }
-    return crew.map((member, index) => {
+    return crew.flatMap((member) => {
       let actor = this.actors.get(member.id);
       if (actor?.person.member.type !== member.type) {
+        if (limit-- <= 0) return actor ?? [];
         actor?.person.dispose();
-        actor = new Actor(member, index === 0);
+        actor = new Actor(member, member.id === captain);
         this.actors.set(member.id, actor);
       }
-      actor.setLabel(member, index === 0);
+      actor.setLabel(member, member.id === captain);
+      actor.setAppearance(member);
       return actor;
     });
   }

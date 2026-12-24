@@ -279,20 +279,23 @@ export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
   if (motion === 'crawl') {
     const s = Math.sin(cycle);
     const reach = dims.thigh + dims.limb * 0.9;
+    const arm = dims.upperArm + dims.foreArm * 1.05 + dims.limb * 0.7;
+    const rise = Math.asin(Math.min(0.9, Math.max(0.19, (arm - reach) / (dims.spine + dims.chest))));
+    const tilt = Math.PI / 2 - rise;
     out.lift = reach - dims.hipY;
-    a.hips[0] = -1.38;
+    a.hips[0] = -tilt;
     a.hips[2] = s * 0.07;
     a.hips[1] = s * 0.09;
     a.spine[0] = 0.04;
-    a.head[0] = 1.12 + breathe * 0.04;
+    a.head[0] = tilt - 0.26 + breathe * 0.04;
     a.head[1] = Math.sin(time * 0.7) * 0.25;
     for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
       const step = s * sign;
       const raise = Math.max(0, Math.cos(cycle) * sign);
-      a[`hip${side}`][0] = 1.38 + step * 0.32 + raise * 0.08;
+      a[`hip${side}`][0] = tilt + step * 0.32 + raise * 0.08;
       a[`knee${side}`][0] = -1.57 - raise * 0.25;
       a[`ankle${side}`][0] = -0.9;
-      a[`shoulder${side}`][0] = 1.36 - step * 0.34 + raise * 0.18;
+      a[`shoulder${side}`][0] = tilt - 0.02 - step * 0.34 + raise * 0.18;
       a[`shoulder${side}`][2] = -sign * 0.08;
       a[`elbow${side}`][0] = 0.06 + raise * 0.5;
     }

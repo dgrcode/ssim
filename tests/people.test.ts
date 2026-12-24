@@ -12,6 +12,8 @@ import { SITES } from '../src/core/sites';
 import type { PersonType } from '../src/core/types';
 import { dimsOf } from '../src/people/dims';
 import { stageLayout } from '../src/people/layout2d';
+import { EYE_HEX, HAIR_HEX, SKIN_HEX } from '../src/core/appearance';
+import { beardArea, moustacheArea } from '../src/people/facial-hair';
 import { lookOf } from '../src/people/look';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
 import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, footPath, gaitOf, type BoneName, type Motion } from '../src/people/pose';
@@ -294,8 +296,21 @@ describe('Moon rocks', () => {
 });
 
 describe('looks and stage', () => {
-  it('keeps the same look for the same id', () => {
-    expect(lookOf('a', 'adult-male')).toEqual(lookOf('a', 'adult-male'));
+  it('takes the look from the appearance, and shows a beard only on a teenager or an adult', () => {
+    const appearance = { hairStyle: 'curly', hairColor: 'red', facialHair: 'beard', skin: 'dark', eyes: 'green' } as const;
+    const man = { id: 'a', type: 'adult-male', name: 'A', country: 'es', appearance } as const;
+    expect(lookOf(man)).toEqual(lookOf({ ...man, name: 'B' }));
+    expect(lookOf(man)).toMatchObject({ style: 'curly', facialHair: 'beard', hair: HAIR_HEX.red, skin: SKIN_HEX.dark, iris: EYE_HEX.green });
+    expect(lookOf({ ...man, type: 'kid-male' }).facialHair).toBe('none');
+    expect(lookOf({ ...man, type: 'baby' }).style).toBe('tuft');
+  });
+
+  it('limits a beard to the lower part of the face', () => {
+    expect(beardArea(0, -0.8, -0.75)).toBeGreaterThan(0.9);
+    expect(beardArea(0, -0.03, -0.8)).toBe(0);
+    expect(beardArea(0, -0.6, 0.6)).toBe(0);
+    expect(moustacheArea(0, -0.41, -0.9)).toBe(1);
+    expect(moustacheArea(0, -0.53, -0.8)).toBe(0);
   });
 
   it('gives each of 20 people a free place with the captain at the front', () => {

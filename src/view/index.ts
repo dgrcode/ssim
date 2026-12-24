@@ -45,7 +45,10 @@ export function createViewModule(): GameModule {
     if (event.type === 'nav') {
       if (focus.key === null) focus.set(null);
       focus.move(event.direction);
-    } else if (event.type === 'confirm') focus.confirm();
+    } else if (event.type === 'confirm') {
+      if (inCrew(ctx) && focus.key === null) focus.move('down');
+      else focus.confirm();
+    }
     else if (event.type === 'back') {
       if (inCrew(ctx)) crew.back();
       else {
@@ -127,6 +130,7 @@ export function createViewModule(): GameModule {
         refresh();
       }
 
+      if (inCrew(ctx)) crew.turn({ x: look.x, y: look.y, zoom: look.zoom, stickX: input.stickLook.x, stickY: input.stickLook.y }, dt.real);
       if (cinematicOwner) rig.reset();
       else {
         rig.update(ctx, dt.real, { dragX: look.x, dragY: look.y, zoom: look.zoom, stickX: input.stickLook.x, stickY: input.stickLook.y });

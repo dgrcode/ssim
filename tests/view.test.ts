@@ -6,8 +6,8 @@ import { rimAt, rimLine } from '../src/view/visorShape';
 import { BODIES } from '../src/space/bodies';
 import { keepOutsideCylinder } from '../src/view/clearance';
 import { createState } from '../src/core/state';
-import type { CrewMember } from '../src/core/types';
-import { addMember, changeMember, createMember, MAX_CREW, removeMember } from '../src/view/crew';
+import type { PersonType } from '../src/core/types';
+import { addCrew, assign, captainOf, changeAstronaut, defaultRoster, deleteAstronaut, deleteCrew, makeCaptain, MAX_CREW, parseRoster, peopleOf, recruit, unassign, type Roster } from '../src/view/roster';
 import { formatClock, formatDistance, formatDuration, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
 import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES } from '../src/view/mapping';
 import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers } from '../src/view/markers';
@@ -206,31 +206,70 @@ describe('gas formulas', () => {
   });
 });
 
-describe('crew', () => {
-  const captain = [createMember('adult-female', 'es', [])];
+describe('roster', () => {
+  const start = defaultRoster();
+  const crewOf = (roster: Roster, id = 'crew-1') => peopleOf(roster, roster.crews.find((c) => c.id === id)!);
+  const add = (roster: Roster, type: PersonType) => {
+    const next = recruit(roster, 'es');
+    const { id } = next.astronauts.at(-1)!;
+    return assign(changeAstronaut(next, id, { type }), 'crew-1', id);
+  };
 
-  it('has no baby as captain and at most 20 people', () => {
-    expect(addMember([], 'baby', 'es')).toHaveLength(0);
-    expect(changeMember(captain, captain[0]!.id, { type: 'baby' })[0]!.type).toBe('adult-female');
-    let crew: CrewMember[] = captain;
-    for (let i = 0; i < 40; i++) crew = addMember(crew, 'baby', 'es');
-    expect(crew).toHaveLength(MAX_CREW);
-    expect(new Set(crew.map((m) => m.name)).size).toBe(MAX_CREW);
-    expect(new Set(crew.map((m) => m.id)).size).toBe(MAX_CREW);
+  it('has any number of astronauts with different ids, and at most 20 people in a crew', () => {
+    let roster = start;
+    for (let i = 0; i < 150; i++) roster = add(roster, 'adult-male');
+    expect(new Set(roster.astronauts.map((a) => a.id)).size).toBe(151);
+    expect(crewOf(roster)).toHaveLength(MAX_CREW);
+    expect(parseRoster(JSON.stringify(roster))!.astronauts).toHaveLength(151);
   });
 
-  it('removes any person, and gives the crew a new captain if necessary', () => {
-    const baby = addMember(captain, 'baby', 'es');
-    expect(removeMember(baby, captain[0]!.id)).toBe(baby);
-    const three = addMember(baby, 'kid-male', 'es');
-    expect(removeMember(three, captain[0]!.id).map((m) => m.type)).toEqual(['kid-male', 'baby']);
-    expect(removeMember(three, three[1]!.id).map((m) => m.type)).toEqual(['adult-female', 'kid-male']);
+  it('puts the captain first, and never a baby', () => {
+    const three = add(add(start, 'baby'), 'adult-male');
+    const [diego, baby, adult] = three.astronauts.map((a) => a.id) as [string, string, string];
+    const types = (roster: Roster) => crewOf(roster).map((m) => m.type);
+    expect(types(three)).toEqual(['kid-male', 'baby', 'adult-male']);
+    expect(types(unassign(three, 'crew-1', diego))).toEqual(['adult-male', 'baby']);
+    expect(types(makeCaptain(three, 'crew-1', adult))[0]).toBe('adult-male');
+    expect(makeCaptain(three, 'crew-1', baby)).toBe(three);
+    expect(captainOf(crewOf(unassign(unassign(three, 'crew-1', diego), 'crew-1', adult)))).toBeNull();
+    expect(captainOf(crewOf(addCrew(three), 'crew-2'))).toBeNull();
   });
 
-  it('keeps a typed name when the type changes, and keeps the captain', () => {
-    const named = changeMember(captain, captain[0]!.id, { name: 'Zed' });
-    expect(changeMember(named, captain[0]!.id, { type: 'kid-male' })[0]!.name).toBe('Zed');
-    expect(removeMember(captain, captain[0]!.id)).toHaveLength(1);
+  it('shares the astronauts between the crews, each with its own captain', () => {
+    const one = add(start, 'adult-male');
+    const id = one.astronauts[1]!.id;
+    const two = makeCaptain(addCrew(one, one.crews[0]!.members), 'crew-2', id);
+    const names = (roster: Roster, crew: string) => crewOf(roster, crew).map((m) => m.name);
+    const changed = changeAstronaut(two, id, { name: 'Zed' });
+    expect(names(changed, 'crew-1')).toEqual(['Diego', 'Zed']);
+    expect(names(changed, 'crew-2')).toEqual(['Zed', 'Diego']);
+    const removed = unassign(changed, 'crew-2', id);
+    expect(removed.astronauts).toHaveLength(2);
+    expect(names(removed, 'crew-1')).toEqual(['Diego', 'Zed']);
+    expect(deleteAstronaut(changed, id).crews.map((c) => c.members.length)).toEqual([1, 1]);
+  });
+
+  it('never uses a crew id twice', () => {
+    const roster = addCrew(deleteCrew(addCrew(addCrew(start)), 'crew-2'));
+    expect(new Set(roster.crews.map((c) => c.id)).size).toBe(3);
+    expect(deleteCrew(start, 'crew-1').crews).toEqual([]);
+  });
+
+  it('reads what it saved, and repairs or refuses other data', () => {
+    const roster = addCrew(add(start, 'teen-male'), start.crews[0]!.members);
+    expect(parseRoster(JSON.stringify(roster))).toEqual(roster);
+    expect(parseRoster(JSON.stringify({ version: 1, astronauts: [], crews: [] }))).toEqual({ version: 1, astronauts: [], crews: [] });
+    expect(parseRoster('')).toBeNull();
+    expect(parseRoster('{"version":1}')).toBeNull();
+    const damaged = { ...roster, astronauts: [{ id: 'a-1', type: 'robot', name: 5, country: '"><b>', appearance: { skin: 'green' } }, { id: '"><b>' }] };
+    expect(parseRoster(JSON.stringify(damaged))!.astronauts).toEqual([{ id: 'a-1', type: 'adult-female', name: '', country: 'es', appearance: { hairStyle: 'short', hairColor: 'black', facialHair: 'none', skin: 'light', eyes: 'brown' } }]);
+  });
+
+  it('reads the missions of older data as crews', () => {
+    const { astronauts } = add(start, 'teen-male');
+    const ids = astronauts.map((a) => a.id).reverse();
+    const old = { version: 1, astronauts, missions: [{ id: 'mission-1', name: 'Moon base', crew: ids }], current: 'mission-1' };
+    expect(parseRoster(JSON.stringify(old))!.crews).toEqual([{ id: 'mission-1', name: 'Moon base', members: ids }]);
   });
 });
 

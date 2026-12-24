@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance';
 import type { PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
@@ -132,6 +133,7 @@ export interface CrewMember {
   name: string;
   /** ISO 3166-1 alpha-2 code in lower case. */
   country: string;
+  appearance: Appearance;
 }
 
 /** The walking state of the captain, in the world frame. `velocity` includes the motion of the ground. Local +Y is up and local -Z is forward. The origin is between the feet. */
@@ -157,6 +159,21 @@ export interface LaunchState {
   waitingFor: LaunchEventId | null;
 }
 
+/** What the crew selection shows in 3D. */
+export interface CrewStage {
+  people: CrewMember[];
+  /** The id of the captain, or `null` when the people are not a crew. */
+  captain: string | null;
+  /** The id of the only visible person, or `null` for all people. */
+  focus: string | null;
+  /** True to show the face of the person in `focus`, and not the full body. */
+  closeUp: boolean;
+  /** The position of the camera around the people: angles in rad, and a factor for the distance. */
+  orbit: { yaw: number; pitch: number; zoom: number };
+  /** The part of the window without panels. The values are from 0 to 1, from the top left corner. */
+  free: { x: number; y: number; width: number; height: number };
+}
+
 export interface GameState {
   /** Seconds since J2000. */
   time: number;
@@ -174,6 +191,7 @@ export interface GameState {
   captain: CaptainState;
   /** The first member is the captain. */
   crew: CrewMember[];
+  crewStage: CrewStage;
   launch: LaunchState;
   environment: EnvironmentReading;
 }

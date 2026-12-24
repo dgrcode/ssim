@@ -1,3 +1,8 @@
+import { HAIR_HEX, SKIN_HEX, type HairStyle } from '../core/appearance';
+import { EMBLEM_PATH } from '../core/emblem';
+import type { CrewMember } from '../core/types';
+import { shownFacialHair } from './crew';
+
 /** Line icons on a 24 by 24 grid. */
 const PATHS = {
   view: '<path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -28,6 +33,8 @@ const PATHS = {
   critical: '<path d="M12 2l10 10-10 10L2 12z"/><path d="M12 7v7M12 17v.100"/>',
   failure: '<path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M8.500 8.500l7 7M15.500 8.500l-7 7"/>',
   close: '<path d="M5 5l14 14M19 5L5 19"/>',
+  trash: '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
+  copy: '<path d="M8 8h12v13H8z"/><path d="M16 8V3H4v13h4"/>',
   check: '<path d="M4 13l5 5L20 6"/>',
   plus: '<path d="M12 4v16M4 12h16"/>',
   back: '<path d="M20 12H5M11 5l-7 7 7 7"/>',
@@ -54,8 +61,27 @@ export function icon(name: IconName, className = 'ico'): string {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${PATHS[name]}</svg>`;
 }
 
-/** A neutral head and shoulders. The size shows the age group. */
-export function personIcon(type: string, className = 'ico'): string {
-  const scale = type.startsWith('adult') ? 1 : type.startsWith('teen') ? 0.86 : type === 'baby' ? 0.56 : 0.72;
-  return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${1.35 / scale}" stroke-linecap="square" aria-hidden="true"><g transform="translate(12 22) scale(${scale}) translate(-12 -22)"><circle cx="12" cy="8" r="4.500"/><path d="M4 22v-2c0-4 3.500-6 8-6s8 2 8 6v2"/></g></svg>`;
+/** The hair behind and in front of the head of a portrait. */
+const HAIR_SHAPES: Record<HairStyle, readonly [back: string, front: string]> = {
+  short: ['', 'M10 15c-1-8 3-11 10-11s11 3 10 11c-1-3-2-5-4-6-4 1-9 1-13 0-2 1-2 3-3 6z'],
+  curly: ['M9 17c-4-3-2-6-1-8-1-4 3-6 5-6 3-3 6-2 7-1 2-2 6-1 7 1 4 0 5 3 5 6 2 3 1 6-1 8z', 'M10 14c0-3 2-5 4-5 2 1 4 1 6 0 2 1 4 1 6 0 2 0 4 2 4 5 1-7-3-9-10-9s-11 2-10 9z'],
+  long: ['M9 30c-2-6-1-12 0-17C10 6 14 4 20 4s10 2 11 9c1 5 2 11 0 17z', 'M10 17c-1-9 3-12 10-12s11 3 10 12c-1-4-4-7-9-9-3 3-8 4-11 9z'],
+  bald: ['', ''],
+  ponytail: ['M26 6c6-1 9 3 8 9 0 4 1 7-1 10-3-3-4-7-4-11z', 'M10 14c0-7 4-10 10-10s10 3 10 10c-1-3-4-6-10-6s-9 3-10 6z'],
+};
+
+/** A flat portrait with the hair and the skin of a person. */
+export function portrait(member: CrewMember): string {
+  const { skin, hairColor, hairStyle } = member.appearance;
+  const hex = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
+  const [skinFill, hair] = [hex(SKIN_HEX[skin]), hex(HAIR_HEX[hairColor])];
+  const [back, front] = member.type === 'baby' && hairStyle !== 'bald' ? ['', 'M14 8c2-3 9-3 12 0-3-1-9-1-12 0z'] : HAIR_SHAPES[hairStyle];
+  const scale = member.type.startsWith('adult') ? 1 : member.type.startsWith('teen') ? 0.94 : member.type === 'baby' ? 0.76 : 0.86;
+  const face = shownFacialHair(member);
+  const beard = face === 'beard' || face === 'stubble' ? `<path d="M10 14.500c.500 4 1.500 6 3.500 6.300 2 .300 3-1 6.500-1s4.500 1.300 6.500 1c2-.300 3-2.300 3.500-6.300 0 9-4 12.500-10 12.500s-10-3.500-10-12.500z" fill="${hair}" opacity="${face === 'beard' ? 1 : 0.35}"/>` : '';
+  const moustache = face === 'moustache' ? `<path d="M14.500 21c2-2.500 4-2.500 5.500-1.500 1.500-1 3.500-1 5.500 1.500-2 0-4 .200-5.500-.500-1.500.700-3.500.500-5.500.500z" fill="${hair}"/>` : '';
+  return `<svg class="portrait" viewBox="0 0 40 40" aria-hidden="true"><g transform="translate(20 40) scale(${scale}) translate(-20 -40)"><path d="${back}" fill="${hair}"/><path d="M5 40c0-7 5-10 15-10s15 3 15 10z" fill="#cfd5dc"/><path d="M16 24h8v7c-2 2-6 2-8 0z" fill="${skinFill}"/><path d="M10 15c0-6 4-9 10-9s10 3 10 9c0 7-4 12-10 12S10 22 10 15z" fill="${skinFill}"/>${beard}${moustache}<path d="${front}" fill="${hair}"/></g></svg>`;
 }
+
+/** The emblem of the astronauts in the color of the text. */
+export const emblem = (): string => `<svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${EMBLEM_PATH}"/></svg>`;

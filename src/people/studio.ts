@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, Color, Group, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, CircleGeometry, Color, Group, Matrix4, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { color, float, mix, positionLocal, smoothstep, uv, vec2 } from 'three/tsl';
 import type { GameContext } from '../core/types';
@@ -22,8 +22,14 @@ export class Studio {
   private people = new Group();
   private risers: Mesh[] = [];
   private spots = new Map<Actor, StageSpot & { born: number }>();
+  /** The smooth values of the camera: the point that it turns around, the distance, and the angles. */
+  private center = new Vector3();
   private distance = 4;
-  private focus = 0.9;
+  private yaw = 0;
+  private pitch = 0;
+  /** The middle of the free part of the window, from -1 to 1. */
+  private free = { x: 0, y: 0 };
+  private focus: string | null = null;
   private time = 0;
   private anchor = new Vector3();
   private waveAt = new Map<Actor, number>();
@@ -49,7 +55,13 @@ export class Studio {
   update(ctx: GameContext, actors: Actor[], dt: number, anchor: Vector3, orientation: Quaternion) {
     this.time += dt;
     this.group.visible = true;
+    const { focus } = ctx.state.crewStage;
+    const moved = focus !== this.focus;
+    this.focus = focus;
     const spots = stageLayout(actors.map((a) => a.person.member.type));
+    actors.forEach((a, i) => {
+      if (a.person.member.id === focus) spots[i] = { x: 0, y: 0, z: 0 };
+    });
 
     for (const actor of [...this.spots.keys()]) if (!actors.includes(actor)) this.spots.delete(actor);
     actors.forEach((actor, i) => {
@@ -60,7 +72,9 @@ export class Studio {
         this.spots.set(actor, current);
         this.waveAt.set(actor, this.time + 0.2 + (this.spots.size > 1 && this.time < 0.1 ? i * 0.7 : 0));
       }
-      const k = 1 - Math.exp(-dt * 8);
+      const k = moved ? 1 : 1 - Math.exp(-dt * 8);
+      const alone = actor.person.member.id === focus;
+      actor.group.visible = focus === null || alone;
       current.x += (spot.x - current.x) * k;
       current.y += (spot.y - current.y) * k;
       current.z += (spot.z - current.z) * k;
@@ -75,13 +89,13 @@ export class Studio {
       if (this.time > waveStart + 1.8) waveStart = this.time + 6 + Math.random() * (6 + actors.length * 2);
       this.waveAt.set(actor, waveStart);
       const w = this.time - waveStart;
-      const wave = w > 0 && w < 1.8 ? Math.min(1, w * 3.5, (1.8 - w) * 3.5) : 0;
+      const wave = focus === null && w > 0 && w < 1.8 ? Math.min(1, w * 3.5, (1.8 - w) * 3.5) : 0;
 
       if (actor.isBaby) {
-        const sway = Math.sin(this.time * 0.5 + i);
+        const sway = alone ? 0 : Math.sin(this.time * 0.5 + i);
         actor.group.position.set(current.x + sway * 0.1, current.y, current.z);
-        actor.group.rotation.set(0, (i % 2 ? -1 : 1) * 0.75 + sway * 0.2, 0);
-        actor.phase += Math.abs(Math.cos(this.time * 0.5 + i)) * dt * 0.55;
+        actor.group.rotation.set(0, alone ? 0 : (i % 2 ? -1 : 1) * 0.75 + sway * 0.2, 0);
+        if (!alone) actor.phase += Math.abs(Math.cos(this.time * 0.5 + i)) * dt * 0.55;
         actor.animate({ motion: 'crawl', phase: actor.phase, time: this.time + i });
       } else {
         actor.group.position.set(current.x, current.y, current.z);
@@ -92,40 +106,67 @@ export class Studio {
 
     this.risers.forEach((riser, n) => {
       const xs = spots.filter((s) => Math.abs(s.y - (n + 1) * RISER) < 0.01).map((s) => Math.abs(s.x));
-      riser.visible = xs.length > 0;
+      riser.visible = focus === null && xs.length > 0;
       riser.scale.x = Math.max(0, ...xs) * 2 + 0.9;
     });
 
     this.anchor.copy(anchor);
     this.group.quaternion.copy(orientation);
-    this.frame(ctx, spots, actors, dt);
+    this.frame(ctx, spots, actors, dt, moved);
     this.group.eye = ctx.cameraPosition;
     this.group.world.copy(anchor);
   }
 
-  /** Moves the camera so that the crew fills the center and the sides stay free for the interface. */
-  private frame(ctx: GameContext, spots: StageSpot[], actors: Actor[], dt: number) {
-    const halfWidth = Math.max(0.55, ...spots.map((s) => Math.abs(s.x) + 0.42));
-    const top = Math.max(1.3, ...spots.map((s, i) => s.y + (actors[i]!.isBaby ? 0.55 : actors[i]!.person.dims.height + 0.08)));
-    const front = Math.min(0, ...spots.map((s) => s.z));
+  /** Moves the camera around the visible people, so that they fill the part of the window without panels. */
+  private frame(ctx: GameContext, spots: StageSpot[], actors: Actor[], dt: number, moved: boolean) {
+    const { orbit, free, closeUp } = ctx.state.crewStage;
+    const person = actors.find((a) => a.person.member.id === this.focus)?.person;
+    const center = new Vector3();
+    let half = { width: 0, height: 0 };
+    let near = 0;
+    let tilt = 0.17;
+    if (person) {
+      const { head, height } = person.dims;
+      const baby = person.member.type === 'baby';
+      person.headPoint(center);
+      if (closeUp) half = { width: head * 2.2, height: head * 2.4 };
+      else if (baby) half = { width: 0.45, height: 0.42 };
+      else half = { width: 0.5, height: height / 2 + 0.08 };
+      if (!closeUp) center.set(0, baby ? center.y * 0.6 : height / 2, center.z / 2);
+      tilt = closeUp ? 0.06 : 0.12;
+    } else {
+      const top = Math.max(1.3, ...spots.map((s, i) => s.y + (actors[i]!.isBaby ? 0.55 : actors[i]!.person.dims.height + 0.08)));
+      half = { width: Math.max(0.55, ...spots.map((s) => Math.abs(s.x) + 0.42)), height: top / 2 + 0.12 };
+      near = -Math.min(0, ...spots.map((s) => s.z));
+      center.set(0, top / 2, 0);
+    }
     const tan = Math.tan((ctx.camera.fov * Math.PI) / 360);
-    const aspect = ctx.camera.aspect;
-    const widthShare = aspect > 1.2 ? 0.46 : 0.92;
-    const distance = Math.max(2.7, halfWidth / (tan * aspect * widthShare), (top * 0.5 + 0.12) / (tan * 0.72)) - front * 0.7;
-    const k = 1 - Math.exp(-dt * 3);
-    this.distance += (distance - this.distance) * (this.time < 0.3 ? 1 : k);
-    this.focus += (top * 0.5 - this.focus) * (this.time < 0.3 ? 1 : k);
+    const { aspect } = ctx.camera;
+    const distance = (Math.max(half.width / (tan * aspect * free.width * 0.92), half.height / (tan * free.height * 0.92)) + near) * orbit.zoom;
 
-    const drift = Math.sin(this.time * 0.21) * 0.035;
-    const height = this.focus + this.distance * 0.17;
-    const local = new Vector3(Math.sin(drift) * this.distance, height, -Math.cos(drift) * this.distance);
-    const look = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI - drift);
-    look.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.atan2(height - this.focus, this.distance)));
+    const first = this.time < 0.3 || moved;
+    const ease = (rate: number) => (first ? 1 : 1 - Math.exp(-dt * rate));
+    this.center.lerp(center, ease(5));
+    this.distance += (distance - this.distance) * ease(5);
+    this.yaw += (orbit.yaw - this.yaw) * ease(14);
+    this.pitch += (orbit.pitch + tilt - this.pitch) * ease(14);
+    this.free.x += (free.x * 2 + free.width - 1 - this.free.x) * ease(5);
+    this.free.y += (1 - free.y * 2 - free.height - this.free.y) * ease(5);
+
+    const yaw = this.yaw + Math.sin(this.time * 0.21) * 0.035;
+    const out = new Vector3(Math.sin(yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(yaw) * Math.cos(this.pitch));
+    const look = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(out, new Vector3(), new Vector3(0, 1, 0)));
+    const reach = this.distance * tan;
+    const shift = new Vector3(-this.free.x * reach * aspect, -this.free.y * reach, 0).applyQuaternion(look);
+    const local = this.center.clone().addScaledVector(out, this.distance).add(shift);
+    local.y = Math.max(0.05, local.y);
     ctx.cameraPosition.copy(local).applyQuaternion(this.group.quaternion).add(this.anchor);
     ctx.camera.quaternion.copy(this.group.quaternion).multiply(look);
   }
 
   hide() {
+    for (const actor of this.spots.keys()) actor.group.visible = true;
+    this.focus = null;
     this.group.visible = false;
     this.spots.clear();
     this.waveAt.clear();

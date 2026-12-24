@@ -34,7 +34,11 @@ export const shellMaterial = litMaterial(vec3(0.815, 0.838, 0.871), float(0.45))
 shellMaterial.side = DoubleSide;
 
 export function decalMaterial(map: Texture) {
-  return litMaterial(vec3(texture(map)), float(0.7));
+  const material = litMaterial(vec3(texture(map)), float(0.7));
+  material.opacityNode = texture(map).a;
+  material.transparent = true;
+  material.alphaTest = 0.02;
+  return material;
 }
 
 const facing = normalView.normalize().dot(positionViewDirection).abs();

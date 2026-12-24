@@ -65,9 +65,17 @@ The ship is an original model with its own name. Its shape is similar to Starshi
 The player creates a captain and adds crew members, up to 20 people in total. Types: adult, teenager, and kid (male or female), and baby. Each person has a name and a country. The suit shows the name and the flag. Everyone always wears a suit. The helmet is off only on the selection screen. The player controls only the captain. After a landing, all the crew goes out.
 
 - **Proposed:** each person gets a default name, so a child can start without typing.
-A new game starts with one person, the captain: Diego, a boy from Spain. The player can select any person in the crew list and change the type, the name, and the country.
+A new game starts with one astronaut, Diego, a boy from Spain, and one crew with Diego as the captain. The player can select any person and change the type, the name, and the country.
 
-All people have light skin, with different hair colors and hairstyles.
+The player selects the appearance of each person. There are four options for each feature:
+
+- **Skin:** light, tan, brown, dark.
+- **Eyes:** brown, blue, green, gray.
+- **Hair color:** black, brown, blond, red.
+- **Hairstyle:** bald, short, curly, long, ponytail. A baby is bald or has thin hair.
+- **Facial hair:** none, stubble, moustache, beard. Only male adults and teenagers have it.
+
+While the player changes the appearance, the camera shows the face.
 
 - A baby cannot be the captain.
 - An adult or teenager carries each baby out of the ship. On the ground, the baby can crawl.
@@ -204,3 +212,15 @@ The view from inside the helmet shows what a person in a suit sees. The data is 
 - An arrow on the glass shows the direction to an object out of view. For an object behind the person, the arrow points to the bottom.
 - Marks on the glass show the Sun, the planets, the moons, and the ship. The cabin uses the same marks.
 - The glass is darker on a body with an atmosphere, so that the data is clear in front of a bright sky.
+
+## 27. Saved astronauts and crews
+
+The game saves each person that the player makes. These are the astronauts. There is no limit to their number. A crew is a named group of up to 20 astronauts.
+
+- The left side of the screen shows all astronauts. The player opens an astronaut to change the name, the type, the country, and the appearance. The player can turn the camera around the astronaut and move it closer.
+- The right side shows the crews. The player opens a crew, adds astronauts from the list, and selects the captain of that crew. A baby cannot be the captain.
+- An astronaut can be in many crews, and can be the captain in one and not in another. A change to an astronaut is visible in all crews.
+- A mission starts only from an open crew. The game shows the crew and asks before it starts.
+- To delete an astronaut or a crew, the player presses the delete button two times.
+- **Emblem:** a rocket with a curved trail, in one color. Each suit has it on the arm below the flag. It is black, and gold for the captain. In a crew list, the gold emblem shows the captain.
+- The game saves each change immediately, in the browser of the player. The data does not go to a server, and another browser or device does not have it.
