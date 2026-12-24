@@ -7,6 +7,7 @@ import type { InputController } from './input';
 import { FlightPanel } from './flightPanel';
 import { TIME_SCALES } from './mapping';
 import type { Rect } from './markers';
+import { OrbitMap } from './orbitMap';
 import { buildReadouts, outsideGases, type Readout, type ReadoutId } from './readouts';
 import { canFastTravel, canFlyManually, showsAutopilot } from './shots';
 import { textSvg } from './strokeFont';
@@ -54,6 +55,7 @@ export class Hud {
   private keys: HTMLElement;
   private touch: HTMLElement;
   private panel: FlightPanel;
+  private orbit: OrbitMap;
   /** The height in px that the instrument panel uses at the bottom of the screen. */
   band = 0;
   private actions = new Map<string, Action>();
@@ -65,6 +67,7 @@ export class Hud {
     this.root = el('div', 'hud', parent);
     this.left = el('div', 'readouts left', this.root);
     this.right = el('div', 'readouts right', this.root);
+    this.orbit = new OrbitMap(this.root);
     this.top = el('div', 'top', this.root);
     this.autopilot = el('div', 'autopilot', this.root, `${icon('cockpit')}<span>AUTOPILOT</span>`);
     this.crash = el('div', 'crash', this.root, `${icon('stop')}<span><b>SAFETY HOLD</b>Automatic stop · Crew safe</span>`);
@@ -234,7 +237,7 @@ export class Hud {
 
   /** The panel areas that marker labels must not cover. */
   blockedAreas(): Rect[] {
-    return [this.left, this.right, this.dock, this.keys, this.top, this.autopilot, this.panel.root]
+    return [this.left, this.right, this.orbit.root, this.dock, this.keys, this.top, this.autopilot, this.panel.root]
       .map((node) => node.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0);
   }
@@ -281,6 +284,9 @@ export class Hud {
     setHtml(this.left, list(leftIds));
     const driving = onFoot && state.captain.quad === 'driving';
     setHtml(this.right, list(driving ? ['speed', ...rightIds] : rightIds));
+
+    this.orbit.update(ctx);
+    this.orbit.root.style.top = `${Math.max(this.right.getBoundingClientRect().bottom, inCockpit ? 70 : 0)}px`;
 
     const chips = ALERTS.flatMap(([key, iconName, label]) => {
       const level = state.environment.alerts[key];

@@ -414,3 +414,29 @@ button.member-emblem:not(.on):hover { color: #b9bec6 !important; }
 .projected .keys kbd { border-color: var(--glow); border-radius: 0; }
 body.has-touch .keys { display: none; }
 @media (max-width: 720px), (max-height: 500px) { .keys { display: none; } }
+
+.mark-ring.crosshair:not(.edge), .projected .mark-ring.crosshair:not(.edge) { border: 0; border-radius: 0; -webkit-mask: none; mask: none; opacity: 1; background: linear-gradient(var(--go) 0 0) top / 2px 13px, linear-gradient(var(--go) 0 0) bottom / 2px 13px, linear-gradient(var(--go) 0 0) left / 13px 2px, linear-gradient(var(--go) 0 0) right / 13px 2px, linear-gradient(var(--go) 0 0) center / 2px 2px; background-repeat: no-repeat; }
+.mark-ring.crosshair.edge::after, .projected .mark-ring.crosshair.edge::after { background: var(--go); }
+.mark-label.crosshair { border-color: var(--go); }
+.mark-label.crosshair b, .projected .mark-label.crosshair { color: var(--go); }
+
+.orbit-map { --orbit: #c3c8cf; position: absolute; right: 16px; width: 168px; margin-top: 6px; text-align: center; text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.8); }
+.orbit-map[data-status='stable'] { --orbit: var(--go); }
+.orbit-map[data-status='impact'] { --orbit: var(--limit); }
+.orbit-map[data-status='air'] { --orbit: var(--caution); }
+.orbit-map svg { display: block; width: 100%; }
+.orbit-map .face { fill: rgba(4, 5, 7, 0.6); stroke: rgba(242, 243, 245, 0.28); stroke-width: 1.8; }
+.orbit-map .air { fill: rgba(120, 180, 255, 0.22); }
+.orbit-map .night { fill: rgba(0, 0, 0, 0.62); }
+.orbit-map .path, .orbit-map .end { fill: none; stroke: var(--orbit); stroke-width: 2.4; }
+.orbit-map[data-status='guided'] .path { stroke-dasharray: 5 4; }
+.orbit-map .ship { fill: #fff; stroke: #000; stroke-width: 1; }
+.orbit-text { display: flex; flex-direction: column; margin-top: 5px; font-size: 11px; color: #c3c8cf; }
+.orbit-text b { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orbit); }
+@property --lit { syntax: '<number>'; inherits: true; initial-value: 1; }
+@keyframes orbit-blink { 0%, 55% { --lit: 1; } 65%, 90% { --lit: 0.15; } 100% { --lit: 1; } }
+.orbit-map[data-status='impact'] { animation: orbit-blink 1s linear infinite; }
+.orbit-map .path, .orbit-map .end, .orbit-text b { opacity: var(--lit); }
+@media (prefers-reduced-motion: reduce) { .orbit-map[data-status='impact'] { animation: none; } }
+@media (max-width: 720px) { .orbit-map { right: 8px; width: 116px; } }
+@media (max-height: 560px) { .orbit-map { width: 104px; } .orbit-text span { display: none; } }

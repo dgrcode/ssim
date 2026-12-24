@@ -107,6 +107,7 @@ Launch to orbit is automatic. In space, the player has three options at any time
 - Select "land". The ship lands on the target.
 - Fly manually with WASD or the arrow keys, for example to leave an orbit. The Q and E keys roll the ship, and the Shift key starts the engines. A gamepad does the same.
 - To leave an orbit, the player points the ship along the flight direction, and holds Shift until the ship has the escape speed. This takes 160 s at 1x. The screen shows the keys, the flight direction, and the escape speed.
+- A round map on the right side shows the nearest body and the orbit of the ship. The map is visible up to 30 radii from the body. A green orbit is stable without engines. A red orbit that blinks ends on the surface, and the map shows the time until the impact. A yellow orbit goes through the atmosphere. A white orbit leaves the body, or the autopilot changes it.
 - Jets of cold gas start and stop a manual rotation.
 - Change the time speed with the `.` key (faster) and the `,` key (slower). The keys 1 to 7 select a speed directly.
 

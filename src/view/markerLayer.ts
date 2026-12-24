@@ -23,6 +23,8 @@ interface Item {
   distance?: number;
   /** The second line of the label. The default is the distance. */
   note?: string;
+  /** A green crosshair, for a direction and not an object. */
+  crosshair?: boolean;
 }
 
 /** The distance in m from which the ship gets a mark on foot. */
@@ -66,7 +68,7 @@ export class MarkerLayer {
     const relative = ship.velocity.clone().sub(ctx.ephemeris.velocity(ship.referenceBody, time, new Vector3()));
     const { value, unit } = formatSpeed(relative.length());
     if (relative.lengthSq() < 1) return null;
-    return { id: 'direction', name: 'Flight direction', radius: 0, relative: relative.setLength(1000), note: `${value} ${unit}` };
+    return { id: 'direction', name: 'Flight direction', radius: 0, relative: relative.setLength(1000), note: `${value} ${unit}`, crosshair: true };
   }
 
   /** The booster between the separation and its landing. */
@@ -135,10 +137,11 @@ export class MarkerLayer {
       this.show(mark, true);
       const angular = Math.asin(Math.min(1, body.radius / relative.length()));
       const apparent = (Math.tan(angular) * vp.height) / Math.tan((vp.fov * Math.PI) / 360);
-      const size = p.onScreen ? Math.max(isTarget ? 34 : 22, Math.min(apparent + 12, vp.height * 0.6)) : 26;
-      mark.ring.className = `mark-ring${p.onScreen ? '' : ' edge'}${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
+      const kind = body.crosshair ? ' crosshair' : '';
+      const size = p.onScreen && body.crosshair ? 38 : p.onScreen ? Math.max(isTarget ? 34 : 22, Math.min(apparent + 12, vp.height * 0.6)) : 26;
+      mark.ring.className = `mark-ring${kind}${p.onScreen ? '' : ' edge'}${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
       mark.ring.style.cssText = `width:${size}px;height:${size}px;transform:translate(${p.x - size / 2}px,${p.y - size / 2}px)${p.onScreen ? '' : ` rotate(${p.angle}rad)`}`;
-      mark.label.className = `mark-label${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
+      mark.label.className = `mark-label${kind}${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
       setHtml(mark.label, projected
         ? `${textSvg(body.name.toUpperCase(), 11, 1.5)}${textSvg(note, 9, 1.1)}${hider ? textSvg(`BEHIND ${hider.name.toUpperCase()}`, 7, 1) : ''}`
         : `<b>${body.name}</b><span>${note}</span>${hider ? `<em>OCCULTED · ${hider.name}</em>` : ''}`);

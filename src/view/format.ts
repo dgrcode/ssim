@@ -21,7 +21,7 @@ function trim(value: number): string {
 export function formatDistance(metres: number): Reading {
   if (Math.abs(metres) < 1000) return { value: String(Math.round(metres)), unit: 'm' };
   const km = metres / 1000;
-  if (Math.abs(km) < 100) return { value: km.toFixed(1), unit: 'km' };
+  if (Math.abs(km) < 99.95) return { value: km.toFixed(1), unit: 'km' };
   return { value: compact(km), unit: 'km' };
 }
 
