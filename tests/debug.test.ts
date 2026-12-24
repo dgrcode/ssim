@@ -18,6 +18,9 @@ test('each debug start gives the correct state', () => {
   expect(state('moon-surface')).toMatchObject({ phase: 'landed', ship: { landedOn: 'moon' } });
   expect(state('mars-orbit')).toMatchObject({ phase: 'space', ship: { referenceBody: 'mars', autopilot: 'orbit' } });
   expect(state('mars-surface')).toMatchObject({ phase: 'landed', ship: { landedOn: 'mars', crashIndicator: false } });
+  for (const planet of ['jupiter', 'saturn', 'uranus', 'neptune'] as const) {
+    expect(state(`${planet}-orbit`)).toMatchObject({ phase: 'space', ship: { referenceBody: planet, autopilot: 'orbit', crashIndicator: false } });
+  }
   const night = state('moon-night');
   expect(night).toMatchObject({ phase: 'landed', ship: { landedOn: 'moon' } });
   expect(night.environment.temperature).toBeGreaterThan(100);

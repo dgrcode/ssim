@@ -5,8 +5,11 @@ import type { BodyId, GameContext, GameModule, GameState } from './core/types';
 import { defaultCaptain } from './view/crew';
 
 /** The places where the debug page can start, in the order of a trip. */
-const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night', 'mars-orbit', 'mars-landing', 'mars-surface'] as const;
+const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night', 'mars-orbit', 'mars-landing', 'mars-surface', 'jupiter-orbit', 'saturn-orbit', 'uranus-orbit', 'neptune-orbit'] as const;
 type Start = (typeof STARTS)[number];
+
+/** The planets that have their own starts, after the Moon in the order of a trip. */
+const PLANET_STARTS: readonly BodyId[] = ['mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
 
 const STEP = 1 / 60;
 /** The night start waits until `sunHeight` is less than this value. */
@@ -59,8 +62,10 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (reached('earth-orbit')) return;
 
   const [planet, place] = start.split('-') as [BodyId, string];
-  if (planet === 'mars') {
+  if (PLANET_STARTS.includes(planet)) {
     bus.send('setTarget', { body: planet });
+    // A normal transfer to an outer planet needs too many steps.
+    if (!ctx.bodies[planet].hasSolidSurface) bus.send('toggleFastTravel');
     skip((s) => s.ship.referenceBody === planet && s.ship.autopilot === 'orbit');
     if (place === 'orbit') return;
     bus.send('land');
