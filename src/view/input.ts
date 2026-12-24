@@ -116,7 +116,9 @@ export class InputController {
     else if (e.code === 'KeyL' && !e.repeat) press({ type: 'land' });
     else if (e.code === 'KeyF' && !e.repeat) press({ type: 'fast' });
     else if (e.code === 'KeyR' && !e.repeat) press({ type: 'quad' });
-    else if (digit) press({ type: 'timeScale', index: Number(digit[1]) - 1 });
+    else if (e.key === ',' || e.key === '.') {
+      if (!e.repeat) press({ type: 'timeStep', step: e.key === '.' ? 1 : -1 });
+    } else if (digit) press({ type: 'timeScale', index: Number(digit[1]) - 1 });
     else {
       this.keys.add(e.code);
       handled = !!direction;
