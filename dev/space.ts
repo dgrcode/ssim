@@ -55,6 +55,9 @@ const PRESETS: Record<string, Preset> = {
   marsground: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 60, pitch: 4, fov: 75, model: true },
   marssunset: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 270, pitch: 4, fov: 75, model: true },
   marsclimb: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 15000, heading: 270, pitch: -10 },
+  mercury: { date: '2026-04-24T02:00:00Z', body: 'mercury', latitude: 10, longitude: 150, altitude: 5e6, heading: 0, pitch: -89.9, lookAt: 'mercury' },
+  mercuryground: { date: '2026-04-24T00:00:00Z', body: 'mercury', latitude: 19, longitude: 167, altitude: 12, heading: 250, pitch: 4, fov: 75, model: true },
+  mercurylow: { date: '2026-04-24T00:00:00Z', body: 'mercury', latitude: 19, longitude: 167, altitude: 40000, heading: 270, pitch: -20 },
   stars: { date: '2026-04-15T06:00:00Z', body: 'earth', latitude: 0, longitude: 0, altitude: 2e7, heading: 0, pitch: 0, fov: 80 },
 };
 

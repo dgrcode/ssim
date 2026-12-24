@@ -4,9 +4,14 @@ import { nextMorning } from './core/startTime';
 import type { BodyId, GameContext, GameModule, GameState } from './core/types';
 import { defaultCaptain } from './view/crew';
 
+/** The planets with an orbit start, a landing start, and a surface start. */
+const PLANETS = ['mercury', 'mars'] as const;
+
 /** The places where the debug page can start, in the order of a trip. */
-const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night', 'mars-orbit', 'mars-landing', 'mars-surface'] as const;
-type Start = (typeof STARTS)[number];
+const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night'] as const;
+type Start = (typeof STARTS)[number] | `${(typeof PLANETS)[number]}-${'orbit' | 'landing' | 'surface'}`;
+
+const ALL_STARTS: readonly Start[] = [...STARTS, ...PLANETS.flatMap((planet) => [`${planet}-orbit`, `${planet}-landing`, `${planet}-surface`] as const)];
 
 const STEP = 1 / 60;
 /** The night start waits until `sunHeight` is less than this value. */
@@ -41,7 +46,7 @@ function skipUntil(ctx: GameContext, flight: GameModule, scale: number, done: (s
 export function goToStart(ctx: GameContext, flight: GameModule, start: Start): void {
   const { state, bus } = ctx;
   const skip = (done: (state: GameState) => boolean, scale = 3000) => skipUntil(ctx, flight, scale, done);
-  const reached = (place: Start) => STARTS.indexOf(start) <= STARTS.indexOf(place);
+  const reached = (place: Start) => ALL_STARTS.indexOf(start) <= ALL_STARTS.indexOf(place);
 
   state.crew = [defaultCaptain()];
   state.phase = 'launchpad';
@@ -59,7 +64,7 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (reached('earth-orbit')) return;
 
   const [planet, place] = start.split('-') as [BodyId, string];
-  if (planet === 'mars') {
+  if ((PLANETS as readonly BodyId[]).includes(planet)) {
     bus.send('setTarget', { body: planet });
     skip((s) => s.ship.referenceBody === planet && s.ship.autopilot === 'orbit');
     if (place === 'orbit') return;
@@ -87,14 +92,14 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
 /** Goes to the start in the `at` query parameter (default: the countdown) and shows a list of the other starts. */
 export function startDebug(ctx: GameContext, flight: GameModule): void {
   const at = new URLSearchParams(location.search).get('at');
-  const start = STARTS.find((s) => s === at) ?? 'countdown';
+  const start = ALL_STARTS.find((s) => s === at) ?? 'countdown';
   goToStart(ctx, flight, start);
   ctx.state.timeScale = ctx.state.timeScaleTarget = 1;
 
   const list = document.createElement('select');
   list.setAttribute('aria-label', 'Debug start');
   list.style.cssText = 'position:fixed;left:14px;top:50%;z-index:10;padding:6px 8px;color:#d5d9df;background:#07080a;border:1px solid #3a3f47;font:500 11px system-ui';
-  for (const place of STARTS) list.add(new Option(`DEBUG: ${place.toUpperCase().replace('-', ' ')}`, place, false, place === start));
+  for (const place of ALL_STARTS) list.add(new Option(`DEBUG: ${place.toUpperCase().replace('-', ' ')}`, place, false, place === start));
   list.addEventListener('change', () => location.assign(`?at=${list.value}`));
   document.body.append(list);
 }

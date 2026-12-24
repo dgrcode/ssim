@@ -7,6 +7,7 @@ import { lighting } from './materials';
 import { Studio } from './studio';
 import { Surface } from './surface';
 import { buildMarsTerrain } from './mars-terrain';
+import { buildMercuryTerrain } from './mercury-terrain';
 import { MoonField, type MoonMaps } from './moon-field';
 import type { MoonBuild } from './moon-light.worker';
 import { buildMoonTerrain, buildTerrain, Regolith, type Ground as GroundPatch } from './terrain';
@@ -19,7 +20,7 @@ const MOON_NIGHT = 0.18;
 const LOAD_DISTANCE = 150_000;
 
 /** Builds the ground of each site. The ground of the Moon needs a worker, so it has its own code. */
-const BUILDERS: Partial<Record<BodyId, typeof buildTerrain>> = { earth: buildTerrain, mars: buildMarsTerrain };
+const BUILDERS: Partial<Record<BodyId, typeof buildTerrain>> = { earth: buildTerrain, mars: buildMarsTerrain, mercury: buildMercuryTerrain };
 
 const DEFAULT_CAPTAIN: CrewMember = { id: 'captain', type: 'adult-female', name: 'Captain', country: 'us', appearance: { hairStyle: 'ponytail', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
 

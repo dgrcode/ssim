@@ -25,7 +25,7 @@ export const TURN_RATE = 0.8;
 export const TURN_ACCELERATION = 0.8;
 
 /** Altitude in m of the orbit that the autopilot enters. For the Sun, see `SUN_ORBIT_RADII`. */
-export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: SITES.moon!.orbitAltitude, mars: SITES.mars!.orbitAltitude };
+export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: SITES.moon!.orbitAltitude, mars: SITES.mars!.orbitAltitude, mercury: SITES.mercury!.orbitAltitude };
 export const SUN_ORBIT_RADII = 25;
 export const EARTH_PARKING_ALTITUDE = SITES.earth!.orbitAltitude;
 
@@ -34,6 +34,7 @@ export const SHIP_LANDING_OFFSET: Partial<Record<BodyId, readonly [number, numbe
   earth: [-110, 0, 20],
   moon: [0, 0, 0],
   mars: [0, 0, 0],
+  mercury: [0, 0, 0],
 };
 /** This is equal to `EARTH_LANDING_SPOT` in `src/vehicle/layout.ts`. */
 export const BOOSTER_LANDING_OFFSET: readonly [number, number, number] = [110, 0, 20];
