@@ -59,6 +59,17 @@ export const MOTIONS: Record<BodyId, Motion> = {
     },
   },
   moon: { kind: 'lunar', parent: 'earth' },
+  mercury: {
+    kind: 'kepler',
+    elements: {
+      semiMajorAxis: [0.38709927, 0.00000037],
+      eccentricity: [0.20563593, 0.00001906],
+      inclination: [7.00497902, -0.00594749],
+      meanLongitude: [252.2503235, 149472.67411175],
+      perihelionLongitude: [77.45779628, 0.16047689],
+      ascendingNode: [48.33076593, -0.12534081],
+    },
+  },
   mars: {
     kind: 'kepler',
     elements: {
@@ -94,6 +105,16 @@ export const ROTATIONS: Record<BodyId, Rotation> = {
       { argument: [119.743, 0.0036096], meridian: 0.004 },
       { argument: [239.961, 0.1643573], meridian: 0.0019 },
       { argument: [25.053, 12.9590088], rightAscension: 0.0043, declination: -0.0009, meridian: -0.0044 },
+    ],
+  },
+  mercury: {
+    poleRightAscension: [281.0103, -0.0328], poleDeclination: [61.4155, -0.0049], meridian: 329.5988, meridianPerDay: 6.1385108,
+    terms: [
+      { argument: [174.7910857, 4.092335], meridian: 0.01067257 },
+      { argument: [349.5821714, 8.18467], meridian: -0.00112309 },
+      { argument: [164.3732571, 12.277005], meridian: -0.0001104 },
+      { argument: [339.1643429, 16.36934], meridian: -0.00002539 },
+      { argument: [153.9554286, 20.461675], meridian: -0.00000571 },
     ],
   },
   mars: { poleRightAscension: [317.68143, -0.1061], poleDeclination: [52.8865, -0.0609], meridian: 176.63, meridianPerDay: 350.89198226 },

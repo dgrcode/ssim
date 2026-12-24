@@ -83,6 +83,25 @@ describe('ephemeris', () => {
     expect(latitude(toBody('mars', solstice, fromTo('mars', 'sun', solstice)))).toBeCloseTo(25.2, 0);
   });
 
+  it('puts Mercury on the face of the Sun at the transit of 2019', () => {
+    const transit = time('2019-11-11T15:20:00Z');
+    expect(fromTo('earth', 'mercury', transit).angleTo(fromTo('earth', 'sun', transit)) / DEG).toBeLessThan(0.1);
+  });
+
+  it('turns Mercury three times in two orbits', () => {
+    let perihelion = time('2026-01-01T00:00:00Z');
+    let least = Infinity;
+    for (let day = 0; day < 90; day += 0.25) {
+      const t = time('2026-01-01T00:00:00Z') + day * 86400;
+      const distance = fromTo('mercury', 'sun', t).length();
+      if (distance < least) [least, perihelion] = [distance, t];
+    }
+    expect(least / 1.496e11).toBeCloseTo(0.3075, 3);
+    const sun = toBody('mercury', perihelion, fromTo('mercury', 'sun', perihelion));
+    // The Sun is above the longitude 0° or 180° at each perihelion.
+    expect(Math.abs(Math.sin(Math.atan2(-sun.z, sun.x)))).toBeLessThan(0.03);
+  });
+
   it('gives a smooth velocity that agrees with the position', () => {
     const t = time('2026-12-23T12:00:00Z');
     for (const id of ['earth', 'moon'] as const) {
