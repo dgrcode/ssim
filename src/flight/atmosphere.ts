@@ -1,4 +1,4 @@
-import type { AlertLevel, AtmosphereData, BodyData, EnvironmentReading } from '../core/types';
+import type { AlertLevel, AtmosphereData, BodyData, BodyId, EnvironmentReading } from '../core/types';
 
 const STEFAN_BOLTZMANN = 5.670374e-8;
 
@@ -47,9 +47,22 @@ export function heatingTemperature(density: number, speed: number): number {
   return (flux / (0.85 * STEFAN_BOLTZMANN)) ** 0.25;
 }
 
-/** The temperature in K of dry dust without air at sunset and at sunrise. The values are for the equator of the Moon. */
-const SUNSET_TEMPERATURE = 125;
-const SUNRISE_TEMPERATURE = 95;
+/** The ground temperatures of a body without air, at its equator. */
+export interface AirlessGround {
+  /** The temperature at noon, relative to the value of `sunlightTemperature`. */
+  noon: number;
+  /** The temperatures in K at sunset and at sunrise. */
+  sunset: number;
+  sunrise: number;
+}
+
+const MOON_GROUND: AirlessGround = { noon: 1.4, sunset: 125, sunrise: 95 };
+
+/** A body without an entry uses the values of the Moon. */
+export const AIRLESS_GROUND: Partial<Record<BodyId, AirlessGround>> = {
+  mercury: { noon: 1.57, sunset: 130, sunrise: 95 },
+};
+
 /** The heat in the shadow of a hill, relative to the heat in the sunlight. */
 const SHADE_HEAT = 0.04;
 
@@ -58,10 +71,10 @@ const SHADE_HEAT = 0.04;
  * `sunny` is the part of the sunlight that arrives, from 0 to 1. In a shadow, the bright ground around it still gives some heat.
  * `up` and `east` are the parts of the unit direction to the Sun along the vertical and the east.
  */
-export function airlessGroundTemperature(sunlight: number, up: number, east: number, sunny = 1): number {
+export function airlessGroundTemperature(sunlight: number, up: number, east: number, sunny = 1, ground = MOON_GROUND): number {
   const night = Math.min(1, Math.max(0, 0.5 + Math.atan2(east, -up) / Math.PI));
-  const cooled = SUNRISE_TEMPERATURE + (SUNSET_TEMPERATURE - SUNRISE_TEMPERATURE) * (1 - night) ** 2;
-  const noon = sunlight * 1.4;
+  const cooled = ground.sunrise + (ground.sunset - ground.sunrise) * (1 - night) ** 2;
+  const noon = sunlight * ground.noon;
   return (noon ** 4 * Math.max(up, 0) * (SHADE_HEAT + (1 - SHADE_HEAT) * sunny) + cooled ** 4) ** 0.25;
 }
 

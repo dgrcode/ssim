@@ -5,6 +5,7 @@ import type { BodyId, GameContext } from '../core/types';
 import { createAirTables, type AirModel, type AirTables } from './air';
 import { createBodyFrame, createGlobe, type BodyFrame } from './globe';
 import { MARS } from './mars';
+import { MERCURY } from './mercury';
 import { marchAtmosphere, sphereDistance, SUN_IRRADIANCE as E } from './shading';
 
 /** What the material of a planet can use. */
@@ -35,7 +36,7 @@ export interface PlanetDefinition {
 }
 
 /** Add an entry here to draw a planet. */
-export const PLANETS: readonly PlanetDefinition[] = [MARS];
+export const PLANETS: readonly PlanetDefinition[] = [MERCURY, MARS];
 
 /** The apparent radius in rad at which each texture loads. The large texture goes away below `release`. */
 const LOAD = { small: 1e-4, large: 0.02, release: 0.005 };

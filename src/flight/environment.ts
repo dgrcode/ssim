@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { BodyId, GameContext } from '../core/types';
 import { discVisibility } from '../core/discVisibility';
-import { airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, spaceTemperature, sunlightTemperature } from './atmosphere';
+import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, spaceTemperature, sunlightTemperature } from './atmosphere';
 import { SPEED_OF_LIGHT } from './config';
 import { clamp } from './math';
 import { bodyIds, bodyPosition, bodyVelocity, referenceBodyAt, relativeGravity, spinVector } from './world';
@@ -62,7 +62,7 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, 
     const east = spinVector(ctx, reference).cross(up).normalize();
     const toSun = bodyPosition(ctx, 'sun').sub(subject.position).normalize();
     const space = spaceTemperature(sunlight, warmth.sunny, body.atmosphere ? NIGHT_GLOW.air : NIGHT_GLOW.noAir, relative.length(), body.radius);
-    temperature = space + (airlessGroundTemperature(sunlight, toSun.dot(up), toSun.dot(east), warmth.sunny) - space) * near;
+    temperature = space + (airlessGroundTemperature(sunlight, toSun.dot(up), toSun.dot(east), warmth.sunny, AIRLESS_GROUND[reference]) - space) * near;
   }
 
   const env = state.environment;

@@ -18,6 +18,7 @@ import { lookOf } from '../src/people/look';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
 import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, footPath, gaitOf, type BoneName, type Motion } from '../src/people/pose';
 import { marsRelief } from '../src/people/mars-terrain';
+import { mercuryRelief } from '../src/people/mercury-terrain';
 import { createTerrain } from '../src/people/terrain-height';
 import { TerrainGrid } from '../src/people/terrain-grid';
 
@@ -206,6 +207,17 @@ describe('terrain', () => {
       }
     }
     expect(max).toBeGreaterThan(100);
+  });
+
+  it('has craters and a cliff on Mercury, is flat at the pad, and is never below the planet sphere', () => {
+    const { flatRadius } = SITES.mercury!;
+    for (let x = -30; x <= 30; x += 10) expect(mercuryRelief(x, 20, flatRadius)).toBe(0);
+    let lowest = Infinity;
+    for (let x = -8000; x <= 8000; x += 133) {
+      for (let z = -8000; z <= 8000; z += 409) lowest = Math.min(lowest, mercuryRelief(x, z, flatRadius));
+    }
+    expect(lowest).toBeGreaterThanOrEqual(0);
+    expect(mercuryRelief(-1700, 0, flatRadius) - mercuryRelief(-600, 0, flatRadius)).toBeGreaterThan(80);
   });
 
   it('follows the curve of the body', () => {

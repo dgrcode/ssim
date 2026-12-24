@@ -19,6 +19,7 @@ export interface Site {
 export const SITES: Partial<Record<BodyId, Site>> = {
   earth: { body: 'earth', name: 'Earth launch site', latitude: 25.997, longitude: -97.157, flatRadius: 1500, usesBooster: true, mountHeight: 20, orbitAltitude: 200e3 },
   moon: { body: 'moon', name: 'Moon launch site', latitude: 0.9, longitude: 23, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 100e3 },
+  mercury: { body: 'mercury', name: 'Mercury launch site', latitude: 19, longitude: 167, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 150e3 },
   mars: { body: 'mars', name: 'Mars launch site', latitude: 18.4, longitude: 77.5, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 250e3 },
 };
 

@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOOSTER_HEIGHT, SITES, siteFrame } from '../src/core/sites';
-import { airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere } from '../src/flight/atmosphere';
+import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature } from '../src/flight/atmosphere';
 import { sunVisible } from '../src/flight/environment';
 import { FAST_TRAVEL_FRACTION, SPEED_OF_LIGHT, TIME_SCALES } from '../src/flight/config';
 import { BODIES } from '../src/space/bodies';
@@ -560,6 +560,15 @@ describe('atmosphere', () => {
     const day = Array.from({ length: 180 }, (_, i) => at(i * 1.5));
     for (let i = 1; i < day.length; i++) expect(day[i]!).toBeLessThan(day[i - 1]!);
     expect(at(269)).toBeCloseTo(-178, 0);
+  });
+
+  it('makes the ground of Mercury hotter than the Moon, with a warning and no damage', () => {
+    const sunlight = sunlightTemperature(0.387 * 1.496e11);
+    const ground = AIRLESS_GROUND.mercury!;
+    expect(airlessGroundTemperature(sunlight, 1, 0, 1, ground) - 273.15).toBeCloseTo(430, -1);
+    expect(airlessGroundTemperature(sunlight, -1, 0, 1, ground) - 273.15).toBeCloseTo(-170, -1);
+    const hottest = airlessGroundTemperature(sunlightTemperature(0.3075 * 1.496e11), 1, 0, 1, ground);
+    expect(alertsFor(null, 0, 0, hottest, 0).temperature).toBe('warning');
   });
 
   const venus = {
