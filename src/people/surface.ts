@@ -25,11 +25,11 @@ const QUAD_REACH = 2.7;
 /** The time in s after which the captain gets on from the place that they reached. */
 const APPROACH_SECONDS = 4;
 /** How far the captain can go from the site center, in m. */
-const RANGE: Partial<Record<BodyId, number>> = { earth: 1900, moon: 4000, mars: 1900 };
+const RANGE: Partial<Record<BodyId, number>> = { earth: 1900, moon: 4000, mars: 1900, venus: 1900 };
 /** The distance in m from the door to the lift. It keeps the walk camera out of the hull. */
 const BOOM = 6.2;
 /** The structures of the launch sites that block the way. See the site files of the vehicle module. */
-/** The habitats and tanks of the base on the Moon and on Mars. */
+/** The habitats and tanks of the base from `moonSite.ts`. */
 const BASE: Circle[] = [
   { x: 62, z: -18, r: 9 }, { x: 64, z: 8, r: 8 }, { x: 78, z: -4, r: 10 }, { x: 58, z: 34, r: 9 }, { x: 80, z: 24, r: 7 },
   { x: -55, z: -20, r: 4 }, { x: -58, z: -8, r: 4 }, { x: -55, z: 4, r: 4 },
@@ -41,6 +41,7 @@ const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
   ],
   moon: BASE,
   mars: BASE,
+  venus: BASE,
 };
 
 interface Member {

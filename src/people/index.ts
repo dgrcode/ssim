@@ -7,6 +7,7 @@ import { lighting } from './materials';
 import { Studio } from './studio';
 import { Surface } from './surface';
 import { buildMarsTerrain } from './mars-terrain';
+import { buildVenusTerrain } from './venus-terrain';
 import { MoonField, type MoonMaps } from './moon-field';
 import type { MoonBuild } from './moon-light.worker';
 import { buildMoonTerrain, buildTerrain, Regolith, type Ground as GroundPatch } from './terrain';
@@ -19,7 +20,7 @@ const MOON_NIGHT = 0.18;
 const LOAD_DISTANCE = 150_000;
 
 /** Builds the ground of each site. The ground of the Moon needs a worker, so it has its own code. */
-const BUILDERS: Partial<Record<BodyId, typeof buildTerrain>> = { earth: buildTerrain, mars: buildMarsTerrain };
+const BUILDERS: Partial<Record<BodyId, typeof buildTerrain>> = { earth: buildTerrain, mars: buildMarsTerrain, venus: buildVenusTerrain };
 
 const DEFAULT_CAPTAIN: CrewMember = { id: 'captain', type: 'adult-female', name: 'Captain', country: 'us', appearance: { hairStyle: 'ponytail', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
 
@@ -97,6 +98,8 @@ export function createPeopleModule(): GameModule {
       ground.terrain.group.quaternion.copy(frame.orientation);
       ground.terrain.group.eye = ctx.cameraPosition;
       ground.terrain.group.world.copy(frame.origin);
+      const zenith = new Vector3(0, 1, 0).applyQuaternion(frame.orientation);
+      ground.terrain.setSunHeight?.(ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize().dot(zenith));
       if (ground.terrain === moonPatch) {
         const toSun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize();
         terrainShade.sun.value.copy(toSun);

@@ -2,9 +2,10 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { BOOSTER_HEIGHT, directionFromLatLon, SITES, type Site } from '../core/sites';
 import type { BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } from '../core/types';
 import { ascentOrientation, ascentPosition, planAscent, type AscentPlan } from './ascent';
+import { sampleAtmosphere } from './atmosphere';
 import { createBooster, RETURN_FUEL } from './booster';
 import {
-  BOOSTER_LANDING_OFFSET, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
+  BOOSTER_LANDING_OFFSET, DENSE_LANDING, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
   SHIP_LANDING_OFFSET, SPEED_OF_LIGHT, SUN_ORBIT_RADII, THRUST_BUILD_UP, TIME_SCALES, TRANSFER_ACCELERATION, TURN_ACCELERATION, TURN_RATE,
 } from './config';
 import { descentPosition, planDescent, type Descent } from './descent';
@@ -240,9 +241,13 @@ export function createFlight(ctx: GameContext) {
     const toFixed = bodyOrientation(ctx, body).invert();
     const surface = velocity.clone().sub(new Vector3().crossVectors(spinVector(ctx, body), position));
     const landing = sitePoint(siteOf(body)!, data, SHIP_LANDING_OFFSET[body] ?? [0, 0, 0]);
+    const dense = DENSE_LANDING[body];
+    const speedAt = dense && ((height: number) =>
+      Math.min(dense.speed, Math.sqrt((2 * dense.dynamicPressure) / (sampleAtmosphere(data, height)?.density ?? 0))));
     const descent = planDescent(
       position.clone().applyQuaternion(toFixed), surface.applyQuaternion(toFixed), landing,
-      (angle, rate) => (2 * angle) / rate, atmosphere ? 1200 : 600, atmosphere ? 80 : 40,
+      (angle, rate) => (2 * angle) / rate, dense?.height ?? (atmosphere ? 1200 : 600),
+      speedAt ? speedAt(dense.height) : atmosphere ? 80 : 40, speedAt,
     );
     mode = { kind: 'descent', body, descent, t: 0 };
   }

@@ -17,5 +17,6 @@ const EARTH: GroundLook = { ground: 0x7b7265, highGround: 0x274a73, horizon: 0xe
 export const GROUND_LOOKS: Partial<Record<BodyId, GroundLook>> & { earth: GroundLook } = {
   earth: EARTH,
   moon: { ...EARTH, ground: 0x55534f, highGround: 0x55534f, dust: [0x55524e, 0xa8a29a] },
+  venus: { ground: 0x6b4022, highGround: 0xc9ad78, horizon: 0xd8903f, zenith: 0xf0b45a, dust: [0x4a3526, 0x8a6a4a] },
   mars: { ground: 0x8f6245, highGround: 0x9a6040, horizon: 0xdcc0a0, zenith: 0xa58468, dust: [0x7a5138, 0xc79a74] },
 };

@@ -18,6 +18,7 @@ import { lookOf } from '../src/people/look';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
 import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, footPath, gaitOf, type BoneName, type Motion } from '../src/people/pose';
 import { marsRelief } from '../src/people/mars-terrain';
+import { venusRelief } from '../src/people/venus-terrain';
 import { createTerrain } from '../src/people/terrain-height';
 import { TerrainGrid } from '../src/people/terrain-grid';
 
@@ -206,6 +207,14 @@ describe('terrain', () => {
       }
     }
     expect(max).toBeGreaterThan(100);
+  });
+
+  it('is flat around the pad of Venus, and never below the planet sphere', () => {
+    const { flatRadius } = SITES.venus!;
+    for (let x = -40; x <= 40; x += 10) expect(venusRelief(x, 20, flatRadius)).toBe(0);
+    for (let x = -8000; x <= 8000; x += 133) {
+      for (let z = -8000; z <= 8000; z += 409) expect(venusRelief(x, z, flatRadius)).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('follows the curve of the body', () => {
