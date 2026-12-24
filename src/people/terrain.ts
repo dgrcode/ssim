@@ -241,6 +241,8 @@ export interface Ground {
   soft(x: number, z: number): boolean;
   /** The rocks that a person cannot walk through. */
   rocks?: RockField;
+  /** Gives the sine of the angle of the Sun above the horizon of the site, for a haze of the ground. */
+  setSunHeight?(sine: number): void;
 }
 
 export function fader(details: Group, presence: { value: number }, start: number, end: number) {

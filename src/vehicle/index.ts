@@ -10,6 +10,7 @@ import { createClouds, type CloudLight } from './clouds';
 import { createLaunchEffects } from './launchEffects';
 import { GROUND_LOOKS } from './grounds';
 import { createMoonSite } from './moonSite';
+import { CRANE_END, createVenusSite } from './venusSite';
 import { createParticles, type ParticleSpawn } from './particles';
 import { createExhaust, createGlow } from './plumes';
 import { createReentry } from './reentry';
@@ -20,6 +21,10 @@ import { glowTexture, puffTexture } from './textures';
 
 /** The distance in m from the camera beyond which a site is hidden. */
 const SITE_VIEW_DISTANCE = 60_000;
+/** The real seconds that the crane needs to put the ship on the booster. */
+const CRANE_SECONDS = 10;
+/** The places of the boosters that wait near the pad of the Venus site. */
+const WAITING_BOOSTERS: readonly (readonly [number, number])[] = [[40, -105], [62, -105]];
 /** The distance in m from the camera beyond which the vehicle is hidden. */
 const VEHICLE_VIEW_DISTANCE = 400_000;
 
@@ -35,7 +40,7 @@ export function createVehicleModule(): GameModule {
   const environment = createEnvironment();
   let parts: ReturnType<typeof build> | null = null;
 
-  const animation = { time: 0, legs: 0, door: 1, bridge: 1, arms: 0, disconnect: 0, separation: 0, wasAttached: true, emit: 0, phase: '' };
+  const animation = { time: 0, legs: 0, door: 1, bridge: 1, arms: 0, disconnect: 0, separation: 0, wasAttached: true, emit: 0, phase: '', crane: null as number | null };
 
   function build(ctx: GameContext) {
     const materials = createMaterials(environment);
@@ -53,20 +58,26 @@ export function createVehicleModule(): GameModule {
     vehicle.booster.group.add(vehicle.boosterExhaust.group);
 
     const earth = createEarthSite(environment, materials);
-    for (const place of earth.spares) {
+    const spareBooster = (parent: Group, position: Vector3) => {
       const spare = vehicle.booster.group.clone();
       spare.remove(spare.children[spare.children.length - 1]!);
       vehicle.booster.removeFrost(spare);
-      spare.position.copy(place);
-      earth.group.add(spare);
-    }
+      spare.position.copy(position);
+      parent.add(spare);
+      return spare;
+    };
+    for (const place of earth.spares) spareBooster(earth.group, place);
+    const venus = createVenusSite(environment, materials);
+    for (const [x, z] of WAITING_BOOSTERS) spareBooster(venus.group, new Vector3(x, 0, z));
+    /** The booster on the mount while the real booster is not at this site. */
+    const waiting = spareBooster(venus.group, new Vector3(0, SITES.venus!.mountHeight, 0));
     const boosterJets = createThrusters(halo, { top: BOOSTER_HEIGHT - 10, base: 3, topRadius: HULL_RADIUS + 0.1, baseRadius: HULL_RADIUS + 0.9 });
     const shipJets = createThrusters(halo, { top: 35, base: 15, topRadius: HULL_RADIUS + 0.1, baseRadius: HULL_RADIUS + 0.1 });
     vehicle.booster.group.add(boosterJets.group);
     vehicle.ship.group.add(shipJets.group);
     /** The sites with the base from `moonSite.ts`, with the dust that the engines blow away. */
-    const bases = (Object.keys(SITES) as BodyId[]).filter((id) => id !== 'earth' && !SITES[id]!.usesBooster).map((id) => {
-      const { group } = createMoonSite(environment, materials);
+    const bases = (Object.keys(SITES) as BodyId[]).filter((id) => id !== 'earth').map((id) => {
+      const { group } = SITES[id]!.usesBooster ? venus : createMoonSite(environment, materials);
       const { mu, radius } = ctx.bodies[id];
       const [dark, bright] = GROUND_LOOKS[id]?.dust ?? GROUND_LOOKS.moon!.dust!;
       const dust = createParticles(puff, ctx.quality === 'low' ? 200 : 500, dark, bright);
@@ -98,7 +109,7 @@ export function createVehicleModule(): GameModule {
     separation.add(burst.sprite, flash.sprite);
 
     ctx.scene.add(vehicle.ship.group, vehicle.booster.group, earth.group, ...bases.map(({ group }) => group), separation, engineLight);
-    return { ...vehicle, boosterJets, shipJets, earth, bases, engineLight, fire, blaze, padLight, vapor, clouds, launch, burst, flash, separation };
+    return { ...vehicle, boosterJets, shipJets, earth, venus, waiting, bases, engineLight, fire, blaze, padLight, vapor, clouds, launch, burst, flash, separation };
   }
 
   const world = new Vector3();
@@ -282,6 +293,9 @@ export function createVehicleModule(): GameModule {
         animation.wasAttached = attached;
         animation.separation = 0;
       }
+      if (phase === 'launchpad' && animation.phase === 'landed' && ship.referenceBody === 'venus') animation.crane = 0;
+      else if (phase !== 'launchpad' && phase !== 'ascent') animation.crane = null;
+      else if (animation.crane !== null) animation.crane = Math.min(CRANE_END, animation.crane + step / CRANE_SECONDS);
       animation.phase = phase;
 
       const daylight = updateEnvironment(ctx);
@@ -302,7 +316,7 @@ export function createVehicleModule(): GameModule {
       const air = airFactor(state.environment.density);
       const boosterThrottle = attached ? Math.max(booster.throttle, ship.throttle) : booster.landed ? 0 : booster.throttle;
       const shipThrottle = attached ? 0 : ship.throttle;
-      const padDistance = state.ship.referenceBody === 'earth' && state.environment.altitude < 400 ? Math.max(state.environment.altitude - (attached ? BOOSTER_HEIGHT : 0), 2) : Infinity;
+      const padDistance = SITES[state.ship.referenceBody]?.usesBooster && state.environment.altitude < 400 ? Math.max(state.environment.altitude - (attached ? BOOSTER_HEIGHT : 0), 2) : Infinity;
       p.boosterExhaust.set(boosterThrottle, attached ? air : airFactor(booster.density) * 0.85, time, attached ? padDistance : Infinity);
       p.boosterJets.set(booster.thrusters, time);
       p.shipJets.set(ship.thrusters, time);
@@ -315,7 +329,7 @@ export function createVehicleModule(): GameModule {
       p.engineLight.position.set(0, -12, 0).applyQuaternion(source.quaternion).add(source.position);
       p.engineLight.intensity = lit * (boosterThrottle >= shipThrottle ? 60_000 : 12_000) * (0.25 + 0.75 * air) * (1 + 0.08 * Math.sin(time * 37));
 
-      p.booster.setFrost(phase === 'crew' || phase === 'boarding' || phase === 'launchpad' ? 1 : phase === 'ascent' ? 1 - smooth(10, 110, state.launch.clock) : 0);
+      p.booster.setFrost(ship.referenceBody !== 'earth' ? 0 : phase === 'crew' || phase === 'boarding' || phase === 'launchpad' ? 1 : phase === 'ascent' ? 1 - smooth(10, 110, state.launch.clock) : 0);
       p.ship.setFlaps(clamp01(air * 2) * (attached ? 0.25 : 1), time);
       animation.legs = approach(animation.legs, legsWanted(phase, attached, ship.landedOn !== null, state.environment.altitude) ? 1 : 0, step / 3);
       p.ship.setLegs(animation.legs);
@@ -359,7 +373,18 @@ export function createVehicleModule(): GameModule {
       for (const base of p.bases) {
         const frame = place(ctx, base.id, base.group);
         if (!base.group.visible) continue;
-        baseDust(base, inSite(frame, ship.position, local), shipThrottle, step);
+        if (base.id === 'venus') {
+          const below = inSite(frame, boosterWorld, local);
+          const here = below.length() < SITE_VIEW_DISTANCE;
+          p.waiting.visible = !here;
+          const position = p.venus.set(animation.crane);
+          if (animation.crane !== null && animation.crane < 1) {
+            const offset = new Vector3(position.x, position.y - SITES.venus!.mountHeight - BOOSTER_HEIGHT, position.z).applyQuaternion(frame.orientation);
+            p.ship.group.position.add(offset);
+          }
+          if (attached) baseDust(base, inSite(frame, boosterWorld, local), boosterThrottle, step);
+          else baseDust(base, inSite(frame, ship.position, local), shipThrottle, step);
+        } else baseDust(base, inSite(frame, ship.position, local), shipThrottle, step);
         base.dust.update(step, daylight);
       }
     },

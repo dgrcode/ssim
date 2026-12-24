@@ -5,7 +5,7 @@ import type { BodyId, GameContext, GameModule, GameState } from './core/types';
 import { defaultCaptain } from './view/crew';
 
 /** The planets with an orbit start, a landing start, and a surface start. */
-const PLANETS = ['mercury', 'mars'] as const;
+const PLANETS = ['mercury', 'venus', 'mars'] as const;
 
 /** The places where the debug page can start, in the order of a trip. */
 const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night'] as const;

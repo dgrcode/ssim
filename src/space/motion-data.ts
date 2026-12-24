@@ -70,6 +70,17 @@ export const MOTIONS: Record<BodyId, Motion> = {
       ascendingNode: [48.33076593, -0.12534081],
     },
   },
+  venus: {
+    kind: 'kepler',
+    elements: {
+      semiMajorAxis: [0.72333566, 0.0000039],
+      eccentricity: [0.00677672, -0.00004107],
+      inclination: [3.39467605, -0.0007889],
+      meanLongitude: [181.9790995, 58517.81538729],
+      perihelionLongitude: [131.60246718, 0.00268329],
+      ascendingNode: [76.67984255, -0.27769418],
+    },
+  },
   mars: {
     kind: 'kepler',
     elements: {
@@ -117,5 +128,6 @@ export const ROTATIONS: Record<BodyId, Rotation> = {
       { argument: [153.9554286, 20.461675], meridian: -0.00000571 },
     ],
   },
+  venus: { poleRightAscension: [272.76, 0], poleDeclination: [67.16, 0], meridian: 160.2, meridianPerDay: -1.4813688 },
   mars: { poleRightAscension: [317.68143, -0.1061], poleDeclination: [52.8865, -0.0609], meridian: 176.63, meridianPerDay: 350.89198226 },
 };

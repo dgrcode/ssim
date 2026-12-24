@@ -25,7 +25,7 @@ export const TURN_RATE = 0.8;
 export const TURN_ACCELERATION = 0.8;
 
 /** Altitude in m of the orbit that the autopilot enters. For the Sun, see `SUN_ORBIT_RADII`. */
-export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: SITES.moon!.orbitAltitude, mars: SITES.mars!.orbitAltitude, mercury: SITES.mercury!.orbitAltitude };
+export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: SITES.moon!.orbitAltitude, mars: SITES.mars!.orbitAltitude, mercury: SITES.mercury!.orbitAltitude, venus: SITES.venus!.orbitAltitude };
 export const SUN_ORBIT_RADII = 25;
 export const EARTH_PARKING_ALTITUDE = SITES.earth!.orbitAltitude;
 
@@ -35,9 +35,24 @@ export const SHIP_LANDING_OFFSET: Partial<Record<BodyId, readonly [number, numbe
   moon: [0, 0, 0],
   mars: [0, 0, 0],
   mercury: [0, 0, 0],
+  venus: [-90, 0, 0],
+};
+
+/**
+ * The end of a landing through dense air. The ship stops its horizontal motion above `height` m, and then falls upright.
+ * `speed` is the highest speed of the fall in m/s, and `dynamicPressure` in Pa limits the speed in the denser air below.
+ */
+export const DENSE_LANDING: Partial<Record<BodyId, { height: number; speed: number; dynamicPressure: number }>> = {
+  venus: { height: 90e3, speed: 300, dynamicPressure: 20e3 },
 };
 /** This is equal to `EARTH_LANDING_SPOT` in `src/vehicle/layout.ts`. */
 export const BOOSTER_LANDING_OFFSET: readonly [number, number, number] = [110, 0, 20];
+
+/** The times in s after ignition of the stage separation and of the orbit, for each body with a booster. */
+export const LAUNCH_TIMES: Partial<Record<BodyId, { separation: number; orbit: number }>> = {
+  earth: { separation: 150, orbit: 500 },
+  venus: { separation: 835, orbit: 1345 },
+};
 
 /** The seconds between the slowdown to 1x and a key moment. */
 export const MOMENT_LEAD = 6;

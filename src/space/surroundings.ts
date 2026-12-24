@@ -31,6 +31,10 @@ export const SURROUNDINGS: Record<Exclude<BodyId, 'sun'>, Surroundings> = {
   },
   moon: { ...NO_SKY, albedo: [0.11, 0.105, 0.1], bounce: 0.6, night: 0.12, groundNight: 0.025 },
   mercury: { ...NO_SKY, albedo: [0.11, 0.095, 0.08], bounce: 0.6, night: 0.12, groundNight: 0.04 },
+  venus: {
+    albedo: [0.72, 0.62, 0.4], bounce: 0.8, night: 0.1, groundNight: 0.22,
+    sky: [1.15, 0.66, 0.24], haze: [0.5, 0.26, 0.08], ground: [0.3, 0.16, 0.07], nightSky: [0.07, 0.035, 0.018], fade: [62000, 80000],
+  },
   mars: {
     albedo: [0.24, 0.13, 0.07], bounce: 0.7, night: 0.1, groundNight: 0.1,
     sky: [0.62, 0.44, 0.3], haze: [0.36, 0.27, 0.19], ground: [0.27, 0.14, 0.08], nightSky: [0.075, 0.065, 0.06], fade: [8000, 80000],

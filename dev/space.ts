@@ -58,6 +58,10 @@ const PRESETS: Record<string, Preset> = {
   mercury: { date: '2026-04-24T02:00:00Z', body: 'mercury', latitude: 10, longitude: 150, altitude: 5e6, heading: 0, pitch: -89.9, lookAt: 'mercury' },
   mercuryground: { date: '2026-04-24T00:00:00Z', body: 'mercury', latitude: 19, longitude: 167, altitude: 12, heading: 250, pitch: 4, fov: 75, model: true },
   mercurylow: { date: '2026-04-24T00:00:00Z', body: 'mercury', latitude: 19, longitude: 167, altitude: 40000, heading: 270, pitch: -20 },
+  venus: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: 0, longitude: -57, altitude: 9e6, heading: 0, pitch: -89.9 },
+  venuslimb: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: 10, longitude: -57, altitude: 250000, heading: 80, pitch: -16 },
+  venusclouds: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: -7.5, longitude: -57, altitude: 56000, heading: 270, pitch: 0 },
+  venusground: { date: '2026-11-21T23:40:00Z', body: 'venus', latitude: -7.5, longitude: -57, altitude: 12, heading: 60, pitch: 4, fov: 75, model: true },
   stars: { date: '2026-04-15T06:00:00Z', body: 'earth', latitude: 0, longitude: 0, altitude: 2e7, heading: 0, pitch: 0, fov: 80 },
 };
 

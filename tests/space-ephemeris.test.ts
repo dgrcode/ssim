@@ -102,6 +102,17 @@ describe('ephemeris', () => {
     expect(Math.abs(Math.sin(Math.atan2(-sun.z, sun.x)))).toBeLessThan(0.03);
   });
 
+  it('has the transit of Venus of 2012-06-06', () => {
+    const t = time('2012-06-06T01:30:00Z');
+    expect(fromTo('earth', 'venus', t).angleTo(fromTo('earth', 'sun', t)) / DEG).toBeLessThan(0.3);
+  });
+
+  it('turns Venus backwards, with a solar day of 117 Earth days', () => {
+    const start = time('2026-01-01T00:00:00Z');
+    const sunLongitude = (days: number) => longitude(toBody('venus', start + days * DAY, fromTo('venus', 'sun', start + days * DAY)));
+    expect((sunLongitude(1) - sunLongitude(0) + 360) % 360).toBeCloseTo(360 / 116.75, 1);
+  });
+
   it('gives a smooth velocity that agrees with the position', () => {
     const t = time('2026-12-23T12:00:00Z');
     for (const id of ['earth', 'moon'] as const) {

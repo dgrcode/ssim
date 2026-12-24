@@ -2,9 +2,10 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { BOOSTER_HEIGHT, directionFromLatLon, SITES, type Site } from '../core/sites';
 import type { BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } from '../core/types';
 import { ascentOrientation, ascentPosition, planAscent, type AscentPlan } from './ascent';
+import { sampleAtmosphere } from './atmosphere';
 import { createBooster, RETURN_FUEL } from './booster';
 import {
-  BOOSTER_LANDING_OFFSET, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
+  BOOSTER_LANDING_OFFSET, DENSE_LANDING, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, LAUNCH_TIMES, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
   SHIP_LANDING_OFFSET, SPEED_OF_LIGHT, SUN_ORBIT_RADII, THRUST_BUILD_UP, TIME_SCALES, TRANSFER_ACCELERATION, TURN_ACCELERATION, TURN_RATE,
 } from './config';
 import { descentPosition, planDescent, type Descent } from './descent';
@@ -49,8 +50,9 @@ type Mode =
   | ({ kind: 'prep'; turn: Quaternion; t: number; duration: number } & Orbit)
   | { kind: 'descent'; body: BodyId; descent: Descent; t: number };
 
-const EVENTS: readonly (readonly [LaunchEventId, number, boolean])[] = [
-  ['countdown', -10, true], ['ignition', 0, true], ['separation', 150, true], ['booster-landing', 440, false], ['orbit', 500, false],
+/** The launch timeline. The return plan of the booster replaces the time of its landing at the separation. */
+const launchEvents = ({ separation, orbit }: { separation: number; orbit: number }): readonly (readonly [LaunchEventId, number, boolean])[] => [
+  ['countdown', -10, true], ['ignition', 0, true], ['separation', separation, true], ['booster-landing', separation + 290, false], ['orbit', orbit, false],
 ];
 
 export function createFlight(ctx: GameContext) {
@@ -88,8 +90,8 @@ export function createFlight(ctx: GameContext) {
     return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(east, up, south));
   }
 
-  function resetLaunch() {
-    state.launch.events = EVENTS.map(([id, time, needsPlayer]) => ({ id, time, needsPlayer, done: false }));
+  function resetLaunch(body: BodyId = 'earth') {
+    state.launch.events = launchEvents(LAUNCH_TIMES[body] ?? LAUNCH_TIMES.earth!).map(([id, time, needsPlayer]) => ({ id, time, needsPlayer, done: false }));
     state.launch.clock = -10;
     state.launch.waitingFor = 'countdown';
   }
@@ -101,12 +103,13 @@ export function createFlight(ctx: GameContext) {
     if (state.launch.waitingFor === id) state.launch.waitingFor = null;
   }
 
-  function goToPad() {
-    const site = SITES.earth!;
+  /** Puts the ship on a booster on the launch mount of a site. */
+  function goToPad(body: BodyId = 'earth') {
+    const site = SITES[body]!;
     const height = site.mountHeight + BOOSTER_HEIGHT;
-    mode = { kind: 'ground', body: 'earth', local: sitePoint(site, bodies.earth, [0, height, 0]), upright: uprightAt(site) };
-    booster.attach();
-    resetLaunch();
+    mode = { kind: 'ground', body, local: sitePoint(site, bodies[body], [0, height, 0]), upright: uprightAt(site) };
+    booster.attach(body);
+    resetLaunch(body);
   }
 
   function goToOrbit(body: BodyId, u: Vector3, normal: Vector3, radius: number, angle = 0) {
@@ -240,9 +243,13 @@ export function createFlight(ctx: GameContext) {
     const toFixed = bodyOrientation(ctx, body).invert();
     const surface = velocity.clone().sub(new Vector3().crossVectors(spinVector(ctx, body), position));
     const landing = sitePoint(siteOf(body)!, data, SHIP_LANDING_OFFSET[body] ?? [0, 0, 0]);
+    const dense = DENSE_LANDING[body];
+    const speedAt = dense && ((height: number) =>
+      Math.min(dense.speed, Math.sqrt((2 * dense.dynamicPressure) / (sampleAtmosphere(data, height)?.density ?? 0))));
     const descent = planDescent(
       position.clone().applyQuaternion(toFixed), surface.applyQuaternion(toFixed), landing,
-      (angle, rate) => (2 * angle) / rate, atmosphere ? 1200 : 600, atmosphere ? 80 : 40,
+      (angle, rate) => (2 * angle) / rate, dense?.height ?? (atmosphere ? 1200 : 600),
+      speedAt ? speedAt(dense.height) : atmosphere ? 80 : 40, speedAt,
     );
     mode = { kind: 'descent', body, descent, t: 0 };
   }
@@ -262,7 +269,7 @@ export function createFlight(ctx: GameContext) {
     landAfterArrival = false;
     state.target = null;
     if (site.usesBooster) {
-      goToPad();
+      goToPad(mode.body);
       state.phase = 'launchpad';
     } else {
       place();
@@ -370,7 +377,7 @@ export function createFlight(ctx: GameContext) {
         const at = (offset: number) => {
           const base = ascentPosition(ctx, plan, Math.max(0, t + offset));
           const attitude = ascentOrientation(plan, base, Math.max(0, t + offset));
-          if (plan.body === 'earth') base.addScaledVector(new Vector3(0, 1, 0).applyQuaternion(attitude), BOOSTER_HEIGHT);
+          if (SITES[plan.body]?.usesBooster) base.addScaledVector(new Vector3(0, 1, 0).applyQuaternion(attitude), BOOSTER_HEIGHT);
           return { position: base.add(bodyPosition(ctx, plan.body, time + offset)), attitude };
         };
         const now = at(0);
@@ -379,9 +386,10 @@ export function createFlight(ctx: GameContext) {
         ship.orientation.copy(now.attitude);
         const inOrbit = t >= plan.duration;
         const dense = plan.body === 'earth' && t > 45 && t < 75;
-        ship.throttle = inOrbit || state.booster.attached && plan.body === 'earth' ? 0 : 1;
-        if (plan.body === 'earth' && state.booster.attached) {
-          state.booster.throttle = inOrbit ? 0 : t > 150 ? 0.2 : dense ? 0.7 : 1;
+        const stacked = state.booster.attached && SITES[plan.body]?.usesBooster;
+        ship.throttle = inOrbit || stacked ? 0 : 1;
+        if (stacked) {
+          state.booster.throttle = inOrbit ? 0 : t > LAUNCH_TIMES[plan.body]!.separation ? 0.2 : dense ? 0.7 : 1;
         }
         ship.autopilot = inOrbit ? 'orbit' : 'ascent';
         break;
@@ -555,10 +563,12 @@ export function createFlight(ctx: GameContext) {
   }
 
   function liftOff() {
+    if (mode.kind !== 'ground') return;
+    const { body } = mode;
     place();
     booster.follow();
-    const origin = state.booster.position.clone().sub(bodyPosition(ctx, 'earth'));
-    mode = { kind: 'ascent', plan: planAscent(ctx, 'earth', origin, state.booster.orientation, EARTH_PARKING_ALTITUDE), t: 0 };
+    const origin = state.booster.position.clone().sub(bodyPosition(ctx, body));
+    mode = { kind: 'ascent', plan: planAscent(ctx, body, origin, state.booster.orientation, SITES[body]!.orbitAltitude), t: 0 };
   }
 
   function advance(dt: FrameTime) {
@@ -571,7 +581,7 @@ export function createFlight(ctx: GameContext) {
       case 'ascent': {
         mode.t += dt.game;
         const { plan, t } = mode;
-        if (t < plan.duration || (plan.body === 'earth' && state.booster.attached)) return;
+        if (t < plan.duration || (SITES[plan.body]?.usesBooster && state.booster.attached)) return;
         place();
         const { position, velocity } = rel(plan.body);
         const normal = new Vector3().crossVectors(position, velocity).normalize();
@@ -816,7 +826,7 @@ export function createFlight(ctx: GameContext) {
     ship.fastTravel = mode.kind === 'fast' ? mode.speed / (FAST_TRAVEL_FRACTION * SPEED_OF_LIGHT) : 0;
     if (state.booster.attached) {
       booster.follow();
-      const burnt = mode.kind === 'ascent' && mode.plan.body === 'earth' ? Math.min(1, mode.t / 150) : mode.kind === 'ground' ? 0 : null;
+      const burnt = mode.kind === 'ascent' ? Math.min(1, mode.t / (LAUNCH_TIMES[mode.plan.body]?.separation ?? 1)) : mode.kind === 'ground' ? 0 : null;
       if (burnt !== null) state.booster.fuel = 1 - (1 - RETURN_FUEL) * burnt;
     }
     if (state.phase !== 'surface') updateEnvironment(ctx, arrivalTime(), warmth);

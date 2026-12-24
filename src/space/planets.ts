@@ -6,6 +6,7 @@ import { createAirTables, type AirModel, type AirTables } from './air';
 import { createBodyFrame, createGlobe, type BodyFrame } from './globe';
 import { MARS } from './mars';
 import { MERCURY } from './mercury';
+import { VENUS } from './venus';
 import { marchAtmosphere, sphereDistance, SUN_IRRADIANCE as E } from './shading';
 
 /** What the material of a planet can use. */
@@ -33,10 +34,16 @@ export interface PlanetDefinition {
   tint: readonly [number, number, number];
   air: AirModel | null;
   createMaterial(parts: PlanetParts): NodeMaterial;
+  /** An opaque cloud deck that the camera sees from above. */
+  clouds?: { altitude: number; createMaterial(parts: PlanetParts): NodeMaterial };
+  /** Replaces the sky that `air` gives. The material draws radiance and the fraction that the background keeps. */
+  createSky?(parts: PlanetParts, toBody: ReturnType<typeof uniform<'mat4', Matrix4>>): NodeMaterial;
+  /** The altitude in m below which clouds hide the Sun and the stars. */
+  overcast?: number;
 }
 
 /** Add an entry here to draw a planet. */
-export const PLANETS: readonly PlanetDefinition[] = [MERCURY, MARS];
+export const PLANETS: readonly PlanetDefinition[] = [MERCURY, VENUS, MARS];
 
 /** The apparent radius in rad at which each texture loads. The large texture goes away below `release`. */
 const LOAD = { small: 1e-4, large: 0.02, release: 0.005 };
@@ -92,8 +99,7 @@ function createMap({ map, tint }: PlanetDefinition, high: boolean, anisotropy: n
 }
 
 /** The atmosphere for the rays that do not hit the ground. The result is radiance and the fraction that the background keeps. */
-function createDome(id: BodyId, tables: AirTables, frame: BodyFrame, steps: number) {
-  const toBody = uniform(new Matrix4().identity());
+function createAirSky(tables: AirTables, frame: BodyFrame, toBody: ReturnType<typeof uniform<'mat4', Matrix4>>, steps: number) {
   const material = new NodeMaterial();
   material.fragmentNode = Fn(() => {
     const direction = normalize(toBody.mul(vec4(positionLocal, 0)).xyz).toVar();
@@ -106,6 +112,11 @@ function createDome(id: BodyId, tables: AirTables, frame: BodyFrame, steps: numb
     });
     return vec4(air.light.mul(E), dot(air.through, vec3(1 / 3)));
   })();
+  return material;
+}
+
+/** A sphere around the camera that draws the sky of a planet. */
+function createDome(id: BodyId, material: NodeMaterial, toBody: ReturnType<typeof uniform<'mat4', Matrix4>>, tables: AirTables, frame: BodyFrame) {
   material.side = BackSide;
   material.transparent = true;
   material.depthWrite = false;
@@ -145,19 +156,31 @@ export function createPlanets(ctx: GameContext, noise: Data3DTexture, craters: D
     const map = createMap(definition, quality === 'high', anisotropy);
     const pixelAngle = uniform(0.001);
     const sunRadius = uniform(0.00465);
-    const globe = createGlobe(id, quality, frame, definition.createMaterial({ map: map.node, tables, noise, craters, frame, pixelAngle, sunRadius, steps }), radius);
-    const dome = tables && createDome(id, tables, frame, steps);
+    const parts = { map: map.node, tables, noise, craters, frame, pixelAngle, sunRadius, steps };
+    const globe = createGlobe(id, quality, frame, definition.createMaterial(parts), radius);
+    const toBody = uniform(new Matrix4().identity());
+    const sky = definition.createSky?.(parts, toBody) ?? (tables && createAirSky(tables, frame, toBody, steps));
+    const dome = tables && sky && createDome(id, sky, toBody, tables, frame);
+    const { clouds } = definition;
+    const cloudFrame = createBodyFrame();
+    const deck = clouds && createGlobe(id, quality, cloudFrame, clouds.createMaterial({ ...parts, frame: cloudFrame }), radius + clouds.altitude);
+    if (deck) deck.mesh.name = `${id} clouds`;
     return {
       id,
       frame,
       tables,
       radius,
-      meshes: dome ? [globe.mesh, dome.mesh] : [globe.mesh],
+      overcast: definition.overcast,
+      meshes: [globe.mesh, ...(deck ? [deck.mesh] : []), ...(dome ? [dome.mesh] : [])],
       update(pixel: number, sun: number) {
         globe.update(ctx);
         const apparent = radius / frame.fromCenter.length();
         globe.mesh.visible = apparent > pixel * 0.1;
         map.update(apparent);
+        if (deck) {
+          deck.update(ctx);
+          deck.mesh.visible = globe.mesh.visible && cloudFrame.altitude > 0;
+        }
         dome?.update();
         pixelAngle.value = pixel;
         sunRadius.value = sun;
