@@ -87,9 +87,15 @@ A short cinematic shows the crew on the bridge to the ship. The camera then show
 
 ## 11. Launch
 
-A semicircular timeline, similar to the SpaceX streams, shows the key events. The present time is at the top. The player presses a button for the countdown, the ignition, and the stage separation. All other events are automatic, and precise timing is not necessary.
+A timeline on a flat arc, similar to the SpaceX streams, shows the key events. The present time is at the top of the arc. The player presses a button for the countdown, the ignition, and the stage separation. All other events are automatic, and precise timing is not necessary.
 
 - **Proposed:** the timeline waits at an event until the player presses the button.
+- On the left of the timeline, one instrument shows the engines of the active stage. A bright dot is an engine that runs. The arc around the engines shows the propellant. The ship has unlimited fuel, so its arc is full and has an infinity sign.
+- Next to it, a ball shows the vehicle in three dimensions, with the horizon and the direction north.
+- On the right, two dials show the speed and the altitude. A full dial is the value in orbit. These values are not in the panels at the top.
+- The arc goes from one edge of the screen to the other. It is the top edge of the instrument panel.
+- The instruments stay after the launch, in space, during a landing, and on the ground. Then the buttons are in the middle, in place of the timeline. In the cabin, the screens of the cockpit show the data after the launch.
+- The instruments are the reference for the style of the full flight interface: thin lines, round shapes, and no boxes.
 - The smoke has an anime style: solid billows with clear light and shadow. The trail is one continuous column.
 
 ## 12. Flight and gravity

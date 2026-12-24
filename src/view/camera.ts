@@ -2,9 +2,9 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { BOOSTER_HEIGHT, SHIP_HEIGHT, siteFrame, SITES, VEHICLE_DIAMETER } from '../core/sites';
 import type { BodyId, GameContext, PersonType } from '../core/types';
 import { keepOutsideCylinder } from './clearance';
-import { shakeAngles, shakeStrength } from './shake';
+import { cabinShake, outsideShake, shakeAngles } from './shake';
 import { selectShot, type Shot } from './shots';
-import { launchUiHeight } from './timeline';
+import { panelLayout } from './timeline';
 
 /**
  * The pilot eye in ship local axes. It is above the nose, so that the hull and the flaps
@@ -374,7 +374,7 @@ export class CameraRig {
     if (shot === 'pad') {
       // Screen positions from the top of the screen, from 0 to 1.
       const top = 0.06;
-      const base = clamp(1 - (launchUiHeight(innerWidth, innerHeight) + 70) / innerHeight, 0.45, 0.72);
+      const base = clamp(1 - (panelLayout(innerWidth, innerHeight, true).height + 70) / innerHeight, 0.45, 0.72);
       fov = (angle(LAUNCH_TOP) - angle(mount)) / (base - top);
       elevation = angle(LAUNCH_TOP) - (0.5 - top) * fov;
     } else {
@@ -426,14 +426,14 @@ export class CameraRig {
     this.aimFrom(ctx, pose, position, 225, 58, 0.12);
   }
 
-  /** Turns the camera a little while the engines are near. */
+  /** Turns the camera a little when the engines or the wind shake it. */
   private shake(ctx: GameContext, fov: number): void {
     const { ship, booster, environment } = ctx.state;
     const throttle = booster.attached ? Math.max(booster.throttle, ship.throttle) : ship.throttle;
-    if (throttle <= 0 || environment.pressure <= 0 || reducedMotion()) return;
+    if (reducedMotion()) return;
     const engines = booster.attached ? booster.position : ship.position;
-    // The cabin is near the engines but the structure damps the motion.
-    const strength = this.userView === 'first-person' ? throttle * 0.45 : shakeStrength(throttle, ctx.cameraPosition.distanceTo(engines));
+    const strength = this.userView === 'first-person' ? cabinShake(throttle, environment.density, environment.speed) : outsideShake(throttle, ctx.cameraPosition.distanceTo(engines), environment.density);
+    if (strength <= 0) return;
     const { pitch, yaw } = shakeAngles(this.elapsed, strength, fov);
     ctx.camera.quaternion.multiply(new Quaternion().setFromAxisAngle(X, pitch)).multiply(new Quaternion().setFromAxisAngle(Y, yaw));
   }

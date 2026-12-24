@@ -1,4 +1,5 @@
 /** The model of the ship. */
+import { SHIP_NOZZLES } from '../core/nozzles';
 import {
   CylinderGeometry, DoubleSide, BackSide, ExtrudeGeometry, Group, Shape, CircleGeometry, TorusGeometry, Vector3, Mesh, type BufferGeometry,
 } from 'three';
@@ -9,23 +10,7 @@ import { add, box, cylinder, hullPatch, lathe, mesh, stretch } from './geometry'
 import { paint, textured, type Environment, type Materials } from './materials';
 import { STEEL_PATCH, TILE_PATCH, hullTextures, steelPatchTextures, tilePatchTextures } from './textures';
 
-/** The place of an engine nozzle exit in local axes. */
-export interface Nozzle {
-  x: number;
-  z: number;
-  radius: number;
-}
-
 export const ENGINE_EXIT_Y = 0.35;
-
-export const SHIP_NOZZLES: readonly Nozzle[] = [0, 1, 2].flatMap((i) => {
-  const inner = (i * 2 * Math.PI) / 3;
-  const outer = inner + Math.PI / 3;
-  return [
-    { x: Math.sin(inner) * 1.05, z: Math.cos(inner) * 1.05, radius: 0.65 },
-    { x: Math.sin(outer) * 2.95, z: Math.cos(outer) * 2.95, radius: 1.15 },
-  ];
-});
 
 /** The shape of an engine bell. The nozzle exit is at y = 0. */
 export function bellGeometry(radius: number, length: number): BufferGeometry {

@@ -5,15 +5,9 @@ import { BOOSTER_HEIGHT } from '../core/sites';
 import { HULL_RADIUS as R } from './logic';
 import { add, box, Beams, lathe, mergeByMaterial, mesh } from './geometry';
 import { paint, textured, type Environment, type Materials } from './materials';
-import { bellGeometry, ENGINE_EXIT_Y, type Nozzle } from './ship';
+import { BOOSTER_NOZZLES } from '../core/nozzles';
+import { bellGeometry, ENGINE_EXIT_Y } from './ship';
 import { hullTextures, steelPatchTextures, STEEL_PATCH } from './textures';
-
-export const BOOSTER_NOZZLES: readonly Nozzle[] = ([[3, 0.82, 0], [10, 2.3, 0.3], [20, 3.85, 0]] as const).flatMap(([count, ring, phase]) =>
-  Array.from({ length: count }, (_, i) => {
-    const a = phase + (i * 2 * Math.PI) / count;
-    return { x: Math.sin(a) * ring, z: Math.cos(a) * ring, radius: 0.56 };
-  }),
-);
 
 const RING_BASE = BOOSTER_HEIGHT - 2.8;
 

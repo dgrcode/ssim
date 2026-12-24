@@ -12,11 +12,13 @@ export interface Site {
   usesBooster: boolean;
   /** Height in m of the engine end of the lowest stage above the ground. */
   mountHeight: number;
+  /** Altitude in m of the orbit after a launch. */
+  orbitAltitude: number;
 }
 
 export const SITES: Partial<Record<BodyId, Site>> = {
-  earth: { body: 'earth', name: 'Earth launch site', latitude: 25.997, longitude: -97.157, flatRadius: 1500, usesBooster: true, mountHeight: 20 },
-  moon: { body: 'moon', name: 'Moon launch site', latitude: 0.9, longitude: 23, flatRadius: 600, usesBooster: false, mountHeight: 0 },
+  earth: { body: 'earth', name: 'Earth launch site', latitude: 25.997, longitude: -97.157, flatRadius: 1500, usesBooster: true, mountHeight: 20, orbitAltitude: 200e3 },
+  moon: { body: 'moon', name: 'Moon launch site', latitude: 0.9, longitude: 23, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 100e3 },
 };
 
 export const SHIP_HEIGHT = 52;

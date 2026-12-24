@@ -1,7 +1,8 @@
 import { Color, DirectionalLight, Group, PointLight, Quaternion, Vector3 } from 'three';
 import { BOOSTER_HEIGHT, SITES, siteFrame, type SiteFrame } from '../core/sites';
 import type { BodyId, FrameTime, GameContext, GameModule } from '../core/types';
-import { BOOSTER_NOZZLES, createBooster } from './booster';
+import { BOOSTER_NOZZLES, SHIP_NOZZLES } from '../core/nozzles';
+import { createBooster } from './booster';
 import { createEarthSite, QUICK_DISCONNECT_VENTS } from './earthSite';
 import { airFactor, approach, clamp01, doorWanted, legsWanted, reentryIntensity, smooth } from './logic';
 import { createEnvironment, createMaterials, paint } from './materials';
@@ -12,7 +13,7 @@ import { createParticles, type ParticleSpawn } from './particles';
 import { createExhaust, createGlow } from './plumes';
 import { createReentry } from './reentry';
 import { createDustSheet } from './dustSheet';
-import { createShip, ENGINE_EXIT_Y, SHIP_NOZZLES } from './ship';
+import { createShip, ENGINE_EXIT_Y } from './ship';
 import { glowTexture, puffTexture } from './textures';
 
 /** The distance in m from the camera beyond which a site is hidden. */

@@ -13,10 +13,10 @@ import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES } from
 import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers } from '../src/view/markers';
 import { gasFormula } from '../src/view/readouts';
 import { nextFocus } from '../src/view/nav';
-import { shakeAngles, shakeStrength } from '../src/view/shake';
+import { cabinShake, outsideShake, shakeAngles } from '../src/view/shake';
 import { canFastTravel, selectShot, showsAutopilot } from '../src/view/shots';
-import { launchUiHeight } from '../src/view/timeline';
-import { arcPoint, eventAngle, spreadAngles, spreadLabels, timelineSpan } from '../src/view/timeline';
+import { outline, projectLocal, runningEngines } from '../src/view/gauges';
+import { arcPoint, eventAngle, flatArc, panelLayout, placeLabels, spreadAngles, timelineSpan } from '../src/view/timeline';
 
 describe('format', () => {
   it('uses units that people know', () => {
@@ -126,11 +126,44 @@ describe('timeline', () => {
 });
 
 describe('timeline labels', () => {
-  it('moves labels that share a line', () => {
-    const points = [{ x: 0, y: 100 }, { x: 10, y: 105 }, { x: 20, y: 100 }];
-    const placed = spreadLabels(points, [0, 0, 0]);
-    for (let i = 0; i < placed.length; i++) {
-      for (let j = i + 1; j < placed.length; j++) expect(Math.abs(placed[i]!.y - placed[j]!.y)).toBeGreaterThanOrEqual(15);
+  it('keeps labels apart and out of the clock', () => {
+    const marks = [260, 300, 340, 380, 420, 640].map((x) => ({ x, y: 40 }));
+    const placed = placeLabels(marks, 90, 350, 60);
+    placed.forEach((a, i) => {
+      for (const b of placed.slice(i + 1)) expect(Math.abs(a.x - b.x) >= 90 || Math.abs(a.y - b.y) >= 12).toBe(true);
+      if (Math.abs(a.x - 350) <= 60) expect(a.y).toBeLessThan(40);
+    });
+  });
+
+  it('puts the ends of the flat arc at the given rise', () => {
+    const { cx, cy, radius, reach } = flatArc(600, 40, 30);
+    expect(arcPoint(cx, cy, radius, 0)).toEqual({ x: 300, y: 30 });
+    const end = arcPoint(cx, cy, radius, reach);
+    expect(end.x).toBeCloseTo(600);
+    expect(end.y).toBeCloseTo(70);
+  });
+});
+
+describe('launch gauges', () => {
+  it('starts the inner engines first', () => {
+    expect([0, 0.2, 0.5, 1].map((throttle) => runningEngines(33, throttle))).toEqual([0, 13, 33, 33]);
+  });
+
+  it('shows up at the top, east on the right, and north behind the horizon line', () => {
+    expect(projectLocal(0, 1, 0).y).toBeGreaterThan(0.9);
+    expect(projectLocal(1, 0, 0).x).toBeGreaterThan(0.85);
+    expect(projectLocal(0, 0, 1).near).toBeLessThan(0);
+  });
+
+  it('finds the outline of points', () => {
+    expect(outline([[0, 0], [2, 0], [1, 1], [2, 2], [0, 2], [1, 0]])).toHaveLength(4);
+  });
+
+  it('leaves space for the events and the buttons between the instruments', () => {
+    for (const [width, height] of [[1920, 1080], [1280, 720], [900, 700], [844, 390], [700, 380]] as const) {
+      const { span, gauge } = panelLayout(width, height, true);
+      expect(span + 2 * gauge + 42).toBeLessThan(width / 2);
+      expect(span).toBeGreaterThan(150);
     }
   });
 });
@@ -301,15 +334,24 @@ describe('flight signs', () => {
   });
 
   it('shakes less with distance and not without thrust', () => {
-    expect(shakeStrength(0, 10)).toBe(0);
-    expect(shakeStrength(1, 0)).toBe(1);
-    expect(shakeStrength(1, 300)).toBeCloseTo(0.5);
+    expect(outsideShake(0, 10, 1.225)).toBe(0);
+    expect(outsideShake(1, 0, 1.225)).toBe(1);
+    expect(outsideShake(1, 300, 1.225)).toBeCloseTo(0.5);
     expect(Math.abs(shakeAngles(1.234, 1, 55).pitch)).toBeLessThanOrEqual(0.006);
+  });
+
+  it('shakes less in thin air', () => {
+    expect(outsideShake(1, 0, 0)).toBe(0);
+    expect(outsideShake(1, 0, 0.1)).toBeLessThan(0.3);
+    expect(cabinShake(1, 0, 7000)).toBeLessThan(0.1);
+    expect(cabinShake(1, 0, 7000)).toBeGreaterThan(0);
+    expect(cabinShake(1, 0.6, 400)).toBeGreaterThan(cabinShake(1, 1.2, 0));
+    expect(cabinShake(0, 0, 7000)).toBe(0);
   });
 
   it('keeps the launch interface low', () => {
     for (const [width, height] of [[1280, 720], [390, 760], [760, 360]] as const) {
-      expect(launchUiHeight(width, height)).toBeLessThanOrEqual(height * 0.41);
+      expect(panelLayout(width, height, true).height).toBeLessThanOrEqual(height * 0.41);
     }
   });
 });

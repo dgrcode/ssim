@@ -1,4 +1,5 @@
-/** The camera shake of the engines. */
+/** The camera shake of the engines and of the wind. */
+import { airFactor, windForce } from '../core/air';
 
 /** The distance in m at which the shake has half of its strength. */
 const HALF_DISTANCE = 300;
@@ -6,9 +7,14 @@ const HALF_DISTANCE = 300;
 const MAX_ANGLE = 0.006;
 const REFERENCE_FOV = 55;
 
-/** Returns the shake strength from 0 to 1 for an engine output and a distance in m from the engines. */
-export function shakeStrength(throttle: number, distance: number): number {
-  return Math.max(0, Math.min(1, throttle)) / (1 + (distance / HALF_DISTANCE) ** 2);
+/** Returns the shake strength from 0 to 1 outside the ship. The air carries it, so there is none in a vacuum. `distance` is in m from the engines. */
+export function outsideShake(throttle: number, distance: number, density: number): number {
+  return (Math.max(0, Math.min(1, throttle)) * airFactor(density)) / (1 + (distance / HALF_DISTANCE) ** 2);
+}
+
+/** Returns the shake strength from 0 to 1 in the cabin. The structure carries a small part of the engine vibration, also in a vacuum. The rest comes from the air. */
+export function cabinShake(throttle: number, density: number, speed: number): number {
+  return Math.max(0, Math.min(1, throttle)) * (0.08 + 0.3 * airFactor(density)) + 0.2 * windForce(density, speed);
 }
 
 /** Returns the turn of the camera in rad for a time in s. A narrow lens gets a smaller turn. */

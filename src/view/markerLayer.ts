@@ -58,14 +58,14 @@ export class MarkerLayer {
    * `covered` is true for a screen point behind a part of the cockpit.
    * `projected` draws the marks as light on a glass. `edges` is the space between the edge arrows and the window.
    */
-  update(ctx: GameContext, visible: boolean, blocked: readonly Rect[], covered: (x: number, y: number) => boolean, projected = false, edges: Insets | null = null): void {
+  update(ctx: GameContext, visible: boolean, blocked: readonly Rect[], covered: (x: number, y: number) => boolean, projected = false, edges: Insets | null = null, band = 0): void {
     this.root.hidden = !visible;
     this.root.classList.toggle('projected', projected);
     if (!visible) return;
     const { state, camera, cameraPosition, ephemeris, bodies } = ctx;
     const vp = { width: innerWidth, height: innerHeight, fov: camera.fov };
     const small = innerWidth < 720;
-    const insets = edges ?? { left: 28, right: 28, top: small ? 150 : 90, bottom: small ? 230 : 130 };
+    const insets = edges ?? { left: 28, right: 28, top: small ? 150 : 90, bottom: Math.max(small ? 230 : 130, band + (small ? 100 : 24)) };
     const all: Item[] = Object.values(bodies).map(({ id, name, radius }) => ({ id, name, radius, relative: ephemeris.position(id, state.time, new Vector3()).sub(cameraPosition) }));
     if (state.phase === 'surface') {
       const middle = new Vector3(0, SHIP_HEIGHT / 2, 0).applyQuaternion(state.ship.orientation).add(state.ship.position);

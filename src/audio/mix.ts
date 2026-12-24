@@ -1,3 +1,4 @@
+import { airFactor, windForce } from '../core/air';
 import type { AlertLevel, GamePhase, ViewMode } from '../core/types';
 
 export interface MixInput {
@@ -42,11 +43,6 @@ export interface Mix {
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
-/** How well the air carries sound: 0 in a vacuum and 1 at sea level on Earth. */
-export function airFactor(density: number): number {
-  return clamp(Math.sqrt(Math.max(0, density) / 1.225));
-}
-
 export function distanceFactor(distance: number): number {
   return 1 / (1 + Math.max(0, distance - 80) / 350);
 }
@@ -65,7 +61,7 @@ export function computeMix(input: MixInput): Mix {
   const air = airFactor(density);
   const power = Math.sqrt(clamp(throttle));
   const near = distanceFactor(distance);
-  const aero = clamp((0.5 * density * speed * speed) / 25000) ** 0.5;
+  const aero = windForce(density, speed);
   const breeze = phase === 'surface' || phase === 'landed' || phase === 'launchpad' || phase === 'boarding' ? 0.14 * air : 0;
 
   if (ear === 'cabin') {

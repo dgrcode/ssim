@@ -154,7 +154,7 @@ export function createViewModule(): GameModule {
       }
       const areas = [...hud.blockedAreas(), ...(helmet ? visorAreas(innerWidth, innerHeight) : [])];
       const edges = helmet ? arrowInsets(innerWidth, innerHeight, state.captain.quad === 'driving') : null;
-      markers.update(ctx, !cinematicOwner && state.view !== 'cinematic', areas, (x, y) => cockpit.blocks(ctx.camera, x, y), helmet || seated, edges);
+      markers.update(ctx, !cinematicOwner && state.view !== 'cinematic', areas, (x, y) => cockpit.blocks(ctx.camera, x, y), helmet || seated, edges, hud.band);
     },
   };
 }

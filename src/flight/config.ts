@@ -1,3 +1,4 @@
+import { SITES } from '../core/sites';
 import type { BodyId } from '../core/types';
 
 /** The speed of fast travel as a fraction of the speed of light. See topic 13 in `docs/concept.md`. */
@@ -21,9 +22,9 @@ export const MANUAL_ACCELERATION = 20;
 export const TURN_RATE = 0.8;
 
 /** Altitude in m of the orbit that the autopilot enters. For the Sun, see `SUN_ORBIT_RADII`. */
-export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: 100e3 };
+export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: SITES.moon!.orbitAltitude };
 export const SUN_ORBIT_RADII = 25;
-export const EARTH_PARKING_ALTITUDE = 200e3;
+export const EARTH_PARKING_ALTITUDE = SITES.earth!.orbitAltitude;
 
 /** Landing positions in the site frame of `sites.ts`, in m: +X east, -Z north. The Earth value is equal to `SHIP_LANDING_SPOT` in `src/vehicle/layout.ts`. */
 export const SHIP_LANDING_OFFSET: Partial<Record<BodyId, readonly [number, number, number]>> = {

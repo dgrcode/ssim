@@ -1,4 +1,4 @@
-/** Geometry of the semicircular launch timeline. */
+/** Geometry of the launch interface. */
 
 /**
  * The angle of an event on the arc, in rad. 0 is the top of the arc and means "now".
@@ -23,21 +23,6 @@ export function arcPoint(cx: number, cy: number, radius: number, angle: number):
 }
 
 /**
- * Moves label points up so that two labels on the same side are not on the same line.
- * `sides` is -1 for the left side, 0 for the top, and 1 for the right side. The points are in time order.
- */
-export function spreadLabels(points: readonly { x: number; y: number }[], sides: readonly number[], lineHeight = 15, width = 74): { x: number; y: number }[] {
-  const placed: { x: number; y: number }[] = [];
-  points.forEach((point, i) => {
-    const next = { ...point };
-    const reach = sides[i] === 0 ? width : width * 1.4;
-    while (placed.some((p) => Math.abs(p.x - next.x) < reach && Math.abs(p.y - next.y) < lineHeight)) next.y -= lineHeight;
-    placed.push(next);
-  });
-  return placed;
-}
-
-/**
  * Keeps a minimum angle between the marks, so that they do not cover each other. `angles` are in time order.
  * The results stay from `-limit` to `limit`.
  */
@@ -48,12 +33,52 @@ export function spreadAngles(angles: readonly number[], gap: number, limit: numb
   return out;
 }
 
-/** The radius in px of the launch timeline for a screen size in px. */
-export function timelineRadius(width: number, height: number): number {
-  return Math.min(150, width / 2 - 56, Math.max(104, height * 0.19));
+/** The sizes in px of the instrument panel at the bottom of the screen. */
+export interface PanelLayout {
+  /** The diameter of a round instrument. */
+  gauge: number;
+  /** True when the instruments are in one line below the timeline, and not beside it. */
+  stacked: boolean;
+  /** The highest point of the arc, and the height from its ends to this point. */
+  top: number;
+  rise: number;
+  /** The largest distance of an event from the middle of the screen. */
+  span: number;
+  /** The full height. */
+  height: number;
 }
 
-/** The height in px that the launch interface uses at the bottom of the screen. */
-export function launchUiHeight(width: number, height: number): number {
-  return timelineRadius(width, height) + 36;
+export function panelLayout(width: number, height: number, timeline: boolean): PanelLayout {
+  const low = height < 500;
+  const stacked = width < 900 && !low;
+  const gauge = stacked ? Math.min(92, (width - 34) / 4) : low ? 64 : Math.min(108, (width - 540) / 4);
+  const top = !timeline ? 6 : low ? 24 : 34;
+  const rise = low ? 14 : stacked ? 20 : 28;
+  const events = stacked && timeline ? 88 : 0;
+  return {
+    gauge, stacked, top, rise,
+    span: stacked ? width / 2 - 26 : Math.min(420, width / 2 - 2 * gauge - 60),
+    height: top + rise + events + gauge + (low ? 14 : 20),
+  };
+}
+
+/** A flat arc: the center and the radius of its circle, and the angle from the top to each end. */
+export function flatArc(width: number, rise: number, top: number): { cx: number; cy: number; radius: number; reach: number } {
+  const half = width / 2;
+  const radius = (half * half + rise * rise) / (2 * rise);
+  return { cx: half, cy: top + radius, radius, reach: Math.asin(half / radius) };
+}
+
+/**
+ * Places a label above or below each mark, so that the labels do not cover each other. `marks` are in time order.
+ * A label below a mark stays out of the clock, which has the half width `clock` around `cx`.
+ */
+export function placeLabels(marks: readonly { x: number; y: number }[], width: number, cx: number, clock: number): { x: number; y: number }[] {
+  const placed: { x: number; y: number }[] = [];
+  for (const { x, y } of marks) {
+    const free = (p: { x: number; y: number }) => placed.every((q) => Math.abs(q.x - p.x) >= width || Math.abs(q.y - p.y) >= 12);
+    const options = [y - 12, ...(Math.abs(x - cx) > clock ? [y + 19] : []), y - 24, y - 36].map((height) => ({ x, y: height }));
+    placed.push(options.find(free) ?? options[0]!);
+  }
+  return placed;
 }

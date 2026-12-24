@@ -4,12 +4,12 @@ import { el, setHtml } from './dom';
 import { formatFarDistance } from './format';
 import { icon, type IconName } from './icons';
 import type { InputController } from './input';
+import { FlightPanel } from './flightPanel';
 import { TIME_SCALES } from './mapping';
 import type { Rect } from './markers';
 import { buildReadouts, outsideGases, type Readout, type ReadoutId } from './readouts';
 import { canFastTravel, showsAutopilot } from './shots';
 import { textSvg } from './strokeFont';
-import { TimelineView } from './timelineView';
 
 export type Menu = 'target' | 'time' | null;
 
@@ -48,9 +48,10 @@ export class Hud {
   private autopilot: HTMLElement;
   private crash: HTMLElement;
   private dock: HTMLElement;
-  private fuel: HTMLElement;
   private touch: HTMLElement;
-  private timeline: TimelineView;
+  private panel: FlightPanel;
+  /** The height in px that the instrument panel uses at the bottom of the screen. */
+  band = 0;
   private actions = new Map<string, Action>();
   /** True when the game uses less than the time speed that the player chose. */
   private limited = false;
@@ -58,13 +59,12 @@ export class Hud {
 
   constructor(private ctx: GameContext, parent: HTMLElement, private input: InputController, private onView: () => void) {
     this.root = el('div', 'hud', parent);
-    this.left = el('div', 'panel readouts left', this.root);
-    this.right = el('div', 'panel readouts right', this.root);
+    this.left = el('div', 'readouts left', this.root);
+    this.right = el('div', 'readouts right', this.root);
     this.top = el('div', 'top', this.root);
     this.autopilot = el('div', 'autopilot', this.root, `${icon('cockpit')}<span>AUTOPILOT</span>`);
     this.crash = el('div', 'crash', this.root, `${icon('stop')}<span><b>SAFETY HOLD</b>Automatic stop · Crew safe</span>`);
-    this.fuel = el('div', 'fuel panel', this.root);
-    this.timeline = new TimelineView(this.root, () => ctx.bus.send('action'));
+    this.panel = new FlightPanel(this.root, () => ctx.bus.send('action'));
     this.dock = el('div', 'dock', this.root);
     this.popup = el('div', 'popup panel', this.root);
     this.popup.hidden = true;
@@ -229,7 +229,7 @@ export class Hud {
 
   /** The panel areas that marker labels must not cover. */
   blockedAreas(): Rect[] {
-    return [this.left, this.right, this.dock, this.top, this.autopilot, this.fuel, ...this.root.querySelectorAll('.timeline')]
+    return [this.left, this.right, this.dock, this.top, this.autopilot, this.panel.root]
       .map((node) => node.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0);
   }
@@ -240,12 +240,12 @@ export class Hud {
     const hidden = state.phase === 'crew' || state.phase === 'boarding';
     this.root.hidden = hidden;
     if (hidden) {
+      this.band = 0;
       this.openMenu(null);
       return;
     }
     const onFoot = state.phase === 'surface';
     const helmet = onFoot && state.view === 'first-person';
-    const launching = state.phase === 'launchpad' || state.phase === 'ascent';
     this.root.dataset.phase = state.phase;
     this.root.classList.toggle('in-cockpit', inCockpit);
     this.root.classList.toggle('in-helmet', helmet);
@@ -253,11 +253,21 @@ export class Hud {
     this.projected = helmet || inCockpit;
     this.root.classList.toggle('projected', this.projected);
 
+    const panel = this.panel.update(ctx, inCockpit);
+    this.band = panel?.height ?? 0;
+    const launching = !!panel?.timeline;
+    const dockAbove = !!panel && (panel.stacked || launching);
+    this.root.classList.toggle('with-panel', !!panel);
+    this.root.classList.toggle('with-timeline', launching);
+    this.root.classList.toggle('dock-above', dockAbove);
+    this.root.parentElement!.style.setProperty('--band', `${this.band}px`);
+
     const readouts = buildReadouts(state, bodies);
     const gases = outsideGases(state);
     const gasHtml = gases.length ? `<div class="gases">${gases.map((g) => `<u>${g.name} ${g.percent}</u>`).join('')}</div>` : '';
     const [leftIds, rightIds] = onFoot ? SUIT_PANELS : SHIP_PANELS;
     const list = (ids: ReadoutId[]) => ids
+      .filter((id) => !panel || (id !== 'speed' && id !== 'altitude'))
       .filter((id) => state.target !== null || (id !== 'distance' && id !== 'arrival'))
       .map((id) => this.readout(readouts[id], id === 'air' ? gasHtml : '')).join('');
     setHtml(this.left, list(leftIds));
@@ -281,16 +291,6 @@ export class Hud {
     this.autopilot.classList.toggle('show', showsAutopilot(state));
     this.crash.hidden = !state.ship.crashIndicator || onFoot;
 
-    const showFuel = launching && state.booster.attached;
-
-    this.fuel.hidden = !showFuel;
-    if (showFuel) {
-      const percent = Math.round(state.booster.fuel * 100);
-      setHtml(this.fuel, `${icon('booster')}<div class="tank"><i style="height:${percent}%"></i></div><b>${percent}%</b><small>Booster prop</small>`);
-    }
-
-    const timeline = this.timeline.update(ctx);
-    this.root.classList.toggle('with-timeline', timeline);
     setHtml(this.dock, this.dockActions().map((a) => this.button(a)).join(''));
 
     const canTouch = state.phase === 'space' || state.phase === 'landing' || onFoot;
