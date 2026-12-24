@@ -281,7 +281,10 @@ export interface FrameTime {
 }
 
 export interface GameModule {
-  init(ctx: GameContext): void | Promise<void>;
+  /** The step of the loading screen for `init`. `share` is the part of the full loading time, from 0 to 1. */
+  loading?: { label: string; share: number };
+  /** `report` tells the loading screen which part of `init` is complete, from 0 to 1. */
+  init(ctx: GameContext, report?: (part: number) => void): void | Promise<void>;
   update(ctx: GameContext, dt: FrameTime): void;
   /** Runs after `update` of all modules. Here the camera and all positions belong to the same moment. */
   lateUpdate?(ctx: GameContext): void;

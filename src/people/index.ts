@@ -160,7 +160,7 @@ export function createPeopleModule(): GameModule {
         const site = SITES.earth!;
         const frame = siteFrame(site, ctx.bodies.earth, ctx.ephemeris, state.time);
         const anchor = new Vector3(0, 3000, 0).applyQuaternion(frame.orientation).add(frame.origin);
-        studio.update(ctx, cast.sync(state.crewStage.people, state.crewStage.captain, 1), step, anchor, frame.orientation);
+        studio.update(ctx, cast.prepare(state.crewStage.people, state.crewStage.captain), step, anchor, frame.orientation);
         lighting.fill.value = 0;
       } else {
         if (studio.group.visible) studio.hide();

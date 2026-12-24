@@ -220,6 +220,7 @@ The view from inside the helmet shows what a person in a suit sees. The data is 
 The game saves each person that the player makes. These are the astronauts. There is no limit to their number. A crew is a named group of up to 20 astronauts.
 
 - The left side of the screen shows all astronauts. The player opens an astronaut to change the name, the type, the country, and the appearance. The player can turn the camera around the astronaut and move it closer.
+- While no crew is open, only one astronaut stands on the stage: the first one, or the one that the player opened last. The list marks this astronaut. With an open crew, the people of that crew are on the stage.
 - The right side shows the crews. The player opens a crew, adds astronauts from the list, and selects the captain of that crew. A baby cannot be the captain.
 - An astronaut can be in many crews, and can be the captain in one and not in another. A change to an astronaut is visible in all crews.
 - A mission starts only from an open crew. The game shows the crew and asks before it starts.

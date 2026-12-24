@@ -54,6 +54,8 @@ export class CrewScreen {
   private saved = true;
   /** The id of the astronaut in the left panel, or `null` for the list. */
   private editing: string | null = null;
+  /** The astronaut on the stage while no crew is open. */
+  private shown: string | null = null;
   /** The id of the crew in the right panel, or `null` for the list. */
   private crewId: string | null = null;
   private tab: 'profile' | 'appearance' = 'profile';
@@ -118,10 +120,14 @@ export class CrewScreen {
     return this.roster.astronauts.find((a) => a.id === this.editing);
   }
 
+  private get shownPerson(): CrewMember | undefined {
+    return this.roster.astronauts.find((a) => a.id === this.shown) ?? this.roster.astronauts[0];
+  }
+
   private updateStage(): void {
     const stage = this.ctx.state.crewStage;
     const { crew, person } = this;
-    const people = crew ? peopleOf(this.roster, crew) : this.roster.astronauts.slice(0, MAX_CREW);
+    const people = crew ? peopleOf(this.roster, crew) : [this.shownPerson ?? []].flat();
     stage.people = person && !people.includes(person) ? [person, ...people.slice(1)] : people;
     stage.captain = crew ? (captainOf(people)?.id ?? null) : null;
     stage.focus = person?.id ?? null;
@@ -143,6 +149,7 @@ export class CrewScreen {
 
   private edit(id: string | null): void {
     this.editing = id;
+    if (id) this.shown = id;
     this.root.dataset.side = 'people';
     if (!id) this.tab = 'profile';
     this.resetCamera();
@@ -305,7 +312,7 @@ export class CrewScreen {
       ${crew ? `<p class="side-note">Press + to add an astronaut to <b>${escapeHtml(crew.name)}</b>.</p>` : this.saved ? '' : '<p class="side-note">Not saved. The browser does not permit storage.</p>'}
       <div class="side-body">${astronauts.map((a) => {
         const on = !!crew?.members.includes(a.id);
-        return `<div class="member${on ? ' in' : ''}">
+        return `<div class="member${on ? ' in' : ''}${!crew && a === this.shownPerson ? ' shown' : ''}">
           <button class="member-main nav" data-do="edit" data-value="${a.id}" data-key="edit-${a.id}">${portrait(a)}<span class="who">${escapeHtml(a.name)}</span><span class="group">${code(a.type)}</span>${flag(a.country)}</button>
           ${crew ? `<button class="member-act nav${on ? ' on' : ''}" data-do="assign" data-value="${a.id}" data-key="assign-${a.id}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${escapeHtml(a.name)}"${full && !on ? ' disabled' : ''}>${icon(on ? 'check' : 'plus')}</button>` : ''}</div>`;
       }).join('') || '<p class="side-note">There are no astronauts.</p>'}</div>

@@ -13,11 +13,13 @@ export interface Textures {
   sun: Texture;
 }
 
-export async function loadTextures(quality: Quality, anisotropy: number): Promise<Textures> {
+export async function loadTextures(quality: Quality, anisotropy: number, report?: (part: number) => void): Promise<Textures> {
   const size = quality === 'high' ? '8k' : '2k';
   const loader = new TextureLoader().setPath(`${import.meta.env.BASE_URL}textures/`);
+  let loaded = 0;
   const load = async (file: string, color: boolean) => {
     const texture = await loader.loadAsync(file);
+    report?.(++loaded / 9);
     texture.colorSpace = color ? SRGBColorSpace : NoColorSpace;
     texture.wrapS = RepeatWrapping;
     texture.anisotropy = anisotropy;

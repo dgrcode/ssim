@@ -13,7 +13,20 @@ export interface EngineOptions {
   prepare?: (ctx: GameContext) => void;
   /** Runs after the modules start and before the first frame. */
   ready?: (ctx: GameContext) => void;
+  /** Shows the current step and the completed part, from 0 to 1. */
+  progress?: (label: string, part: number) => void;
+  /** Runs one time, when the first complete picture is on the canvas. */
+  started?: () => void;
 }
+
+/** The number of frames until all modules show their start state. */
+const START_FRAMES = 3;
+
+/** Waits until the browser can draw the page. A page in the background does not draw, so there is also a time limit. */
+const painted = () => new Promise<void>((resolve) => {
+  setTimeout(resolve, 100);
+  requestAnimationFrame(() => setTimeout(resolve));
+});
 
 /** Creates the renderer and the context, starts the modules, and runs the frame loop. */
 export async function startEngine(options: EngineOptions): Promise<GameContext> {
@@ -43,10 +56,19 @@ export async function startEngine(options: EngineOptions): Promise<GameContext> 
     toRender: (world, out) => out.copy(world).sub(cameraPosition),
   };
   options.prepare?.(ctx);
-  for (const module of options.modules) await module.init(ctx);
+  let complete = 0;
+  for (const module of options.modules) {
+    const { label, share } = module.loading ?? { label: '', share: 0 };
+    if (label) {
+      options.progress?.(label, complete);
+      await painted();
+    }
+    await module.init(ctx, (part) => options.progress?.(label, complete + part * share));
+    complete += share;
+  }
   options.ready?.(ctx);
-
-  document.getElementById('loading')?.remove();
+  options.progress?.('Crew quarters', complete);
+  await painted();
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -55,6 +77,7 @@ export async function startEngine(options: EngineOptions): Promise<GameContext> 
   });
 
   let last = performance.now();
+  let frames = 0;
   renderer.setAnimationLoop(() => {
     const now = performance.now();
     const real = Math.min((now - last) / 1000, 0.1);
@@ -65,6 +88,7 @@ export async function startEngine(options: EngineOptions): Promise<GameContext> 
     for (const module of options.modules) module.update(ctx, { real, game });
     for (const module of options.modules) module.lateUpdate?.(ctx);
     renderer.render(ctx.scene, camera);
+    if (++frames === START_FRAMES) options.started?.();
   });
   Object.assign(window, { game: ctx });
   return ctx;

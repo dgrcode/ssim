@@ -245,6 +245,7 @@ export function createVehicleModule(): GameModule {
   }
 
   return {
+    loading: { label: 'Launch vehicle', share: 0.3 },
     init(ctx) {
       parts = build(ctx);
     },

@@ -1,6 +1,8 @@
-import { CanvasTexture, Mesh, PlaneGeometry } from 'three';
+import { CanvasTexture, Mesh, PlaneGeometry, type BufferGeometry } from 'three';
 import type { CrewMember } from '../core/types';
 import { SHADOW_LAYER } from '../core/layers';
+import { bodyGeometry } from './body';
+import { bodyKey, BodyMaker } from './body-maker';
 import { shadowMaterial } from './materials';
 import { createPerson, type Person } from './model';
 import { BONE_NAMES, computePose, createPose, type PoseInput } from './pose';
@@ -40,8 +42,8 @@ export class Actor {
 
   private label: string;
 
-  constructor(member: CrewMember, captain: boolean) {
-    this.person = createPerson({ ...member }, captain);
+  constructor(member: CrewMember, captain: boolean, body?: BufferGeometry) {
+    this.person = createPerson({ ...member }, captain, body);
     this.label = labelOf(member, captain);
     const { geometry, material } = shadowParts();
     this.shadow = new Mesh(geometry, material);
@@ -61,8 +63,8 @@ export class Actor {
     this.person.setLabel(member.name, member.country, captain);
   }
 
-  setAppearance(member: CrewMember) {
-    if (JSON.stringify(member.appearance) !== JSON.stringify(this.person.member.appearance)) this.person.setAppearance({ ...member.appearance });
+  setAppearance(member: CrewMember, geometry?: BufferGeometry) {
+    this.person.setAppearance({ ...member.appearance }, geometry);
   }
 
   get isBaby() {
@@ -100,30 +102,53 @@ export class Actor {
   }
 }
 
+/** The largest number of actors that `Cast.prepare` keeps. */
+const KEPT_ACTORS = 24;
+
 /** Keeps one actor for each crew member. A new type replaces the actor. A new name, country or appearance changes the same actor. */
 export class Cast {
+  /** The actors that were necessary last are at the end. */
   private actors = new Map<string, Actor>();
+  private maker = new BodyMaker();
 
-  /** Returns the actors in the order of `crew`. `captain` is the id of the person with the captain's marks. It makes at most `limit` new actors in one call, and leaves out the people who have no actor yet. */
-  sync(crew: CrewMember[], captain = crew[0]?.id ?? null, limit = Infinity): Actor[] {
+  /** Returns the actors in the order of `crew`, and removes all others. `captain` is the id of the person with the captain's marks. */
+  sync(crew: CrewMember[], captain = crew[0]?.id ?? null): Actor[] {
     const ids = new Set(crew.map((m) => m.id));
-    for (const [id, actor] of this.actors) {
-      if (ids.has(id)) continue;
-      actor.person.dispose();
-      this.actors.delete(id);
+    for (const id of [...this.actors.keys()]) if (!ids.has(id)) this.remove(id);
+    return crew.map((member) => this.fit(member, member.id === captain, () => bodyGeometry(member))!);
+  }
+
+  /**
+   * Returns the actors that are ready, in the order of `crew`. Call it each frame: the other people come later, and an actor shows its old type or appearance until the new body is ready.
+   * When there are no actors at all, the first person is ready at once.
+   */
+  prepare(crew: CrewMember[], captain: string | null): Actor[] {
+    const ready = crew.flatMap((member) => this.fit(member, member.id === captain, () => (this.actors.size ? this.maker.take(member) : bodyGeometry(member))) ?? []);
+    const ids = new Set(crew.map((m) => m.id));
+    for (const id of [...this.actors.keys()]) if (this.actors.size > KEPT_ACTORS && !ids.has(id)) this.remove(id);
+    return ready;
+  }
+
+  private remove(id: string) {
+    this.actors.get(id)?.person.dispose();
+    this.actors.delete(id);
+  }
+
+  /** Makes the actor equal to `member` if `body` returns a geometry. */
+  private fit(member: CrewMember, captain: boolean, body: () => BufferGeometry | null): Actor | undefined {
+    const { id } = member;
+    let actor = this.actors.get(id);
+    const geometry = actor && bodyKey(actor.person.member) === bodyKey(member) ? null : body();
+    if (geometry && actor?.person.member.type === member.type) actor.setAppearance(member, geometry);
+    else if (geometry) {
+      this.remove(id);
+      actor = new Actor(member, captain, geometry);
     }
-    return crew.flatMap((member) => {
-      let actor = this.actors.get(member.id);
-      if (actor?.person.member.type !== member.type) {
-        if (limit-- <= 0) return actor ?? [];
-        actor?.person.dispose();
-        actor = new Actor(member, member.id === captain);
-        this.actors.set(member.id, actor);
-      }
-      actor.setLabel(member, member.id === captain);
-      actor.setAppearance(member);
-      return actor;
-    });
+    if (!actor) return undefined;
+    this.actors.delete(id);
+    this.actors.set(id, actor);
+    actor.setLabel(member, captain);
+    return actor;
   }
 }
 

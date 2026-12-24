@@ -12,13 +12,13 @@ import { createSun } from './sun';
 
 const BASE_EXPOSURE = 0.65;
 
-async function createScene(ctx: GameContext) {
+async function createScene(ctx: GameContext, report?: (part: number) => void) {
   const { renderer, scene, bodies, quality } = ctx;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
-  const textures = await loadTextures(quality, Math.min(4, renderer.getMaxAnisotropy()));
+  const textures = await loadTextures(quality, Math.min(4, renderer.getMaxAnisotropy()), report && ((part) => report(part * 0.6)));
   const tables = createAirTables();
   const noise = createNoiseTexture();
   const craters = createCraterTexture();
@@ -125,8 +125,9 @@ async function createScene(ctx: GameContext) {
 export function createSpaceModule(): GameModule {
   let update: ((real: number) => void) | undefined;
   return {
-    async init(ctx) {
-      update = await createScene(ctx);
+    loading: { label: 'Earth, Moon and stars', share: 0.5 },
+    async init(ctx, report) {
+      update = await createScene(ctx, report);
     },
     update(_ctx, dt) {
       update?.(dt.real);

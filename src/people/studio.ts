@@ -1,8 +1,9 @@
 import { BoxGeometry, CircleGeometry, Color, Group, Matrix4, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { color, float, mix, positionLocal, smoothstep, uv, vec2 } from 'three/tsl';
-import type { GameContext } from '../core/types';
+import type { CrewMember, GameContext } from '../core/types';
 import { Actor } from './cast';
+import { dimsOf } from './dims';
 import { backdropMaterial, lighting } from './materials';
 import { Anchored } from './anchored';
 import { RISER, stageLayout, type StageSpot } from './layout2d';
@@ -16,10 +17,13 @@ function floorMaterial(inner: number, outer: number) {
   return material;
 }
 
+/** The height of a raised hand, as a part of the body height. */
+const WAVE_REACH = 1.2;
+
 /** The well-lit stage of the crew selection. It surrounds the camera, so nothing else is visible. */
 export class Studio {
   readonly group = new Anchored();
-  private people = new Group();
+  private crowd = new Group();
   private risers: Mesh[] = [];
   private spots = new Map<Actor, StageSpot & { born: number }>();
   /** The smooth values of the camera: the point that it turns around, the distance, and the angles. */
@@ -30,6 +34,9 @@ export class Studio {
   /** The middle of the free part of the window, from -1 to 1. */
   private free = { x: 0, y: 0 };
   private focus: string | null = null;
+  /** The people on the stage. Some of them can have no actor yet. */
+  private people: CrewMember[] = [];
+  private actors: Actor[] = [];
   private time = 0;
   private anchor = new Vector3();
   private waveAt = new Map<Actor, number>();
@@ -49,22 +56,35 @@ export class Studio {
       this.risers.push(step);
     }
     for (const mesh of [sky, floor, ...this.risers]) mesh.frustumCulled = false;
-    this.group.add(sky, floor, ...this.risers, this.people);
+    this.group.add(sky, floor, ...this.risers, this.crowd);
   }
 
-  update(ctx: GameContext, actors: Actor[], dt: number, anchor: Vector3, orientation: Quaternion) {
+  /** Shows the crew stage. `ready` has the actors that exist now. The people from before stay until the first new person is ready. */
+  update(ctx: GameContext, ready: Actor[], dt: number, anchor: Vector3, orientation: Quaternion) {
     this.time += dt;
     this.group.visible = true;
-    const { focus } = ctx.state.crewStage;
-    const moved = focus !== this.focus;
-    this.focus = focus;
-    const spots = stageLayout(actors.map((a) => a.person.member.type));
-    actors.forEach((a, i) => {
-      if (a.person.member.id === focus) spots[i] = { x: 0, y: 0, z: 0 };
+    const stage = ctx.state.crewStage;
+    let moved = false;
+    if (!stage.people.length || (stage.focus ? ready.some((a) => a.person.member.id === stage.focus) : ready.length)) {
+      moved = stage.focus !== this.focus;
+      this.focus = stage.focus;
+      this.people = stage.people;
+      this.actors = ready;
+    }
+    const { focus, people, actors } = this;
+    const spots = stageLayout(people.map((m) => m.type));
+    people.forEach((m, i) => {
+      if (m.id === focus) spots[i] = { x: 0, y: 0, z: 0 };
     });
 
-    for (const actor of [...this.spots.keys()]) if (!actors.includes(actor)) this.spots.delete(actor);
-    actors.forEach((actor, i) => {
+    for (const actor of [...this.spots.keys()]) {
+      if (actors.includes(actor)) continue;
+      actor.group.visible = true;
+      actor.group.removeFromParent();
+      this.spots.delete(actor);
+    }
+    actors.forEach((actor) => {
+      const i = people.findIndex((m) => m.id === actor.person.member.id);
       const spot = spots[i]!;
       let current = this.spots.get(actor);
       if (!current) {
@@ -78,7 +98,7 @@ export class Studio {
       current.x += (spot.x - current.x) * k;
       current.y += (spot.y - current.y) * k;
       current.z += (spot.z - current.z) * k;
-      if (actor.group.parent !== this.people) this.people.add(actor.group);
+      if (actor.group.parent !== this.crowd) this.crowd.add(actor.group);
       const age = Math.min(1, (this.time - current.born) / 0.45);
       actor.group.scale.setScalar(Math.max(0.01, 1 + 2.2 * (age - 1) ** 3 + 1.2 * (age - 1) ** 2));
       actor.person.setHelmet(false);
@@ -112,15 +132,15 @@ export class Studio {
 
     this.anchor.copy(anchor);
     this.group.quaternion.copy(orientation);
-    this.frame(ctx, spots, actors, dt, moved);
+    this.frame(ctx, spots, dt, moved);
     this.group.eye = ctx.cameraPosition;
     this.group.world.copy(anchor);
   }
 
   /** Moves the camera around the visible people, so that they fill the part of the window without panels. */
-  private frame(ctx: GameContext, spots: StageSpot[], actors: Actor[], dt: number, moved: boolean) {
+  private frame(ctx: GameContext, spots: StageSpot[], dt: number, moved: boolean) {
     const { orbit, free, closeUp } = ctx.state.crewStage;
-    const person = actors.find((a) => a.person.member.id === this.focus)?.person;
+    const person = this.actors.find((a) => a.person.member.id === this.focus)?.person;
     const center = new Vector3();
     let half = { width: 0, height: 0 };
     let near = 0;
@@ -135,7 +155,7 @@ export class Studio {
       if (!closeUp) center.set(0, baby ? center.y * 0.6 : height / 2, center.z / 2);
       tilt = closeUp ? 0.06 : 0.12;
     } else {
-      const top = Math.max(1.3, ...spots.map((s, i) => s.y + (actors[i]!.isBaby ? 0.55 : actors[i]!.person.dims.height + 0.08)));
+      const top = Math.max(1.3, ...spots.map((s, i) => s.y + (this.people[i]!.type === 'baby' ? 0.55 : dimsOf(this.people[i]!.type).height * (spots.length > 1 ? 1.05 : WAVE_REACH))));
       half = { width: Math.max(0.55, ...spots.map((s) => Math.abs(s.x) + 0.42)), height: top / 2 + 0.12 };
       near = -Math.min(0, ...spots.map((s) => s.z));
       center.set(0, top / 2, 0);
@@ -167,6 +187,8 @@ export class Studio {
   hide() {
     for (const actor of this.spots.keys()) actor.group.visible = true;
     this.focus = null;
+    this.people = [];
+    this.actors = [];
     this.group.visible = false;
     this.spots.clear();
     this.waveAt.clear();
