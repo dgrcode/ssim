@@ -1,4 +1,4 @@
-import { Bone, CanvasTexture, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3, LatheGeometry, Vector2 } from 'three';
+import { Bone, CanvasTexture, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3 } from 'three';
 import type { BufferGeometry, Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CrewMember } from '../core/types';
@@ -6,16 +6,12 @@ import { dimsOf, type Dims } from './dims';
 import { ball, box, capsule, dome, PartList, ring, tube } from './geometry';
 import { buildHead, EYE_DEPTH, EYE_HEIGHT, HEAD_CENTER } from './head';
 import { hashString, lookOf } from './look';
+import { BONE_INDEX, buildSuit, SUIT, SUIT_SHADE } from './suit';
 import { bodyMaterial, decalMaterial, shellMaterial, visorMaterial } from './materials';
 import { BONE_NAMES, type BoneName, type Pose } from './pose';
 
-const SUIT = 0xeceef1;
-const SUIT_SHADE = 0xc3c8d0;
 const METAL = 0x9aa3ad;
 const DARK = 0x3b414b;
-const SOLE = 0x2a2d33;
-
-const INDEX = Object.fromEntries(BONE_NAMES.map((name, i) => [name, i])) as Record<BoneName, number>;
 
 /** Makes the bones in their rest positions. */
 function skeletonFor(d: Dims): Record<BoneName, Bone> {
@@ -49,27 +45,21 @@ function suitGeometry(d: Dims, bones: Record<BoneName, Bone>, member: CrewMember
     return {
       add(geometry: BufferGeometry, tint: number, placement: Parameters<PartList['add']>[3] = {}) {
         const at = placement.at ?? [0, 0, 0];
-        parts.add(INDEX[name], geometry, tint, { ...placement, at: [at[0] + o.x, at[1] + o.y, at[2] + o.z] });
+        parts.add(BONE_INDEX[name], geometry, tint, { ...placement, at: [at[0] + o.x, at[1] + o.y, at[2] + o.z] });
       },
     };
   };
   const w = d.torsoWidth;
   const depth = d.torsoDepth / w;
   const r = d.limb;
-  const lathe = (profile: [number, number][]) => new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 28);
-
   const hips = on('hips');
-  hips.add(lathe([[0, -r * 1.1], [w * 0.55, -r], [w * 0.86, -r * 0.2], [w * 0.88, d.spine * 0.25], [w * 0.8, d.spine * 0.55]]), SUIT, { scale: [1, 1, depth] });
-  hips.add(ring(w * 0.87, r * 0.17), METAL, { at: [0, d.spine * 0.22, 0], turn: [Math.PI / 2, 0, 0], scale: [1, depth, 1], rough: 0.35 });
-  hips.add(box(w * 0.3, r * 0.6, r * 0.3, r * 0.1), look.accent, { at: [0, d.spine * 0.22, -d.torsoDepth * 0.9] });
+  hips.add(ring(w * 0.95, r * 0.2), METAL, { at: [0, d.spine * 0.22, 0], turn: [Math.PI / 2, 0, 0], scale: [1, depth, 1], rough: 0.35 });
+  hips.add(box(w * 0.3, r * 0.6, r * 0.3, r * 0.1), look.accent, { at: [0, d.spine * 0.22, -d.torsoDepth * 0.98] });
 
-  const spine = on('spine');
-  spine.add(tube(w * 0.86, w * 0.82, d.spine * 0.85), SUIT, { at: [0, d.spine * 0.3, 0], scale: [1, 1, depth] });
-  spine.add(ring(w * 0.83, r * 0.13), SUIT_SHADE, { at: [0, d.spine * 0.35, 0], turn: [Math.PI / 2, 0, 0], scale: [1, depth, 1] });
+  buildSuit(parts, d, origin, look.accent, member.type.endsWith('female'));
 
   const chest = on('chest');
   const c = d.chest;
-  chest.add(lathe([[w * 0.84, -r * 0.2], [w * 0.95, c * 0.3], [w * 1.04, c * 0.62], [w * 0.98, c * 0.84], [w * 0.7, c * 0.98], [w * 0.32, c * 1.06], [0, c * 1.07]]), SUIT, { scale: [1, 1, depth] });
   chest.add(ring(d.head * 0.82, r * 0.26), METAL, { at: [0, c + d.neck * 0.7, 0], turn: [Math.PI / 2, 0, 0], rough: 0.3 });
   chest.add(ring(d.head * 0.98, r * 0.14), look.accent, { at: [0, c + d.neck * 0.3, 0], turn: [Math.PI / 2, 0, 0], scale: [1, 0.85, 1] });
   chest.add(box(w * 0.85, c * 0.3, r * 0.55, r * 0.2), SUIT_SHADE, { at: [0, c * 0.2, -d.torsoDepth * 0.93] });
@@ -88,41 +78,10 @@ function suitGeometry(d: Dims, bones: Record<BoneName, Bone>, member: CrewMember
     chest.add(tube(w * 0.07, w * 0.09, r * 0.5), DARK, { at: [s * w * 0.45, c * 1.04, packZ] });
   }
 
-  parts.offset(INDEX.head, origin('head'));
-  parts.offset(INDEX.lids, origin('lids'));
-  buildHead(parts, INDEX.head, INDEX.lids, d.head, look, member.type === 'baby' || member.type.startsWith('kid'), hashString(member.id));
+  parts.offset(BONE_INDEX.head, origin('head'));
+  parts.offset(BONE_INDEX.lids, origin('lids'));
+  buildHead(parts, BONE_INDEX.head, BONE_INDEX.lids, d.head, look, { youth: member.type === 'baby' ? 1 : member.type.startsWith('kid') ? 0.8 : member.type.startsWith('teen') ? 0.4 : 0, female: member.type.endsWith('female') }, hashString(member.id));
 
-  for (const side of ['L', 'R'] as const) {
-    const upper = on(`shoulder${side}`);
-    upper.add(ball(r * 1.18, 16), SUIT);
-    upper.add(tube(r * 1.14, r, d.upperArm), SUIT, { at: [0, -d.upperArm / 2, 0] });
-    upper.add(tube(r * 1.14, r * 1.11, d.upperArm * 0.18), look.accent, { at: [0, -d.upperArm * 0.34, 0] });
-    const fore = on(`elbow${side}`);
-    fore.add(ball(r * 0.95, 14), SUIT_SHADE);
-    fore.add(ring(r * 1.01, r * 0.13), SUIT_SHADE, { turn: [Math.PI / 2, 0, 0] });
-    fore.add(tube(r * 0.98, r * 0.82, d.foreArm * 0.78), SUIT, { at: [0, -d.foreArm * 0.39, 0] });
-    fore.add(ring(r * 0.82, r * 0.2), METAL, { at: [0, -d.foreArm * 0.76, 0], turn: [Math.PI / 2, 0, 0], rough: 0.3 });
-    const s = side === 'L' ? -1 : 1;
-    const hand = -d.foreArm - r * 0.1;
-    fore.add(ball(r * 0.82, 14), DARK, { at: [0, hand, 0], scale: [0.8, 1.2, 1] });
-    fore.add(capsule(r * 0.26, r * 0.55), DARK, { at: [-s * r * 0.45, hand + r * 0.1, -r * 0.55], turn: [0.6, 0, -s * 0.4] });
-    fore.add(ball(r * 0.6, 12), look.accent, { at: [0, hand - r * 0.55, 0], scale: [0.82, 0.8, 1] });
-
-    const thigh = on(`hip${side}`);
-    thigh.add(ball(r * 1.33, 14), SUIT);
-    thigh.add(tube(r * 1.36, r * 1.1, d.thigh), SUIT, { at: [0, -d.thigh / 2, 0] });
-    thigh.add(box(r * 1.5, d.thigh * 0.3, r * 0.5, r * 0.2), SUIT_SHADE, { at: [0, -d.thigh * 0.55, -r * 1.02] });
-    const shin = on(`knee${side}`);
-    shin.add(ball(r * 1.05, 14), SUIT_SHADE);
-    shin.add(ring(r * 1.12, r * 0.14), SUIT_SHADE, { turn: [Math.PI / 2, 0, 0] });
-    shin.add(tube(r * 1.08, r * 0.96, d.shin), SUIT, { at: [0, -d.shin / 2, 0] });
-    shin.add(ring(r * 0.99, r * 0.19), look.accent, { at: [0, -d.shin * 0.72, 0], turn: [Math.PI / 2, 0, 0] });
-    const foot = on(`ankle${side}`);
-    const boot = d.ankle;
-    foot.add(ball(r * 1.05, 12), SUIT_SHADE);
-    foot.add(box(r * 2.1, boot * 1.05, r * 3.3, boot * 0.42), SUIT_SHADE, { at: [0, -boot * 0.4, -r * 0.62] });
-    foot.add(box(r * 2.25, boot * 0.36, r * 3.45, boot * 0.12), SOLE, { at: [0, -boot * 0.82, -r * 0.62], rough: 0.95 });
-  }
   return parts.build();
 }
 

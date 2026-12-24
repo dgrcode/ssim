@@ -4,16 +4,17 @@ import type { GameContext } from '../core/types';
 import type { SiteFrame } from '../core/sites';
 import { Anchored } from './anchored';
 import { assignCarriers, holdBaby, type Actor } from './cast';
-import { cycleLength } from './pose';
+import { cycleLength, footContact } from './pose';
 
 export const BOARDING_SECONDS = 12;
-const SPEED = 1.5;
+const SPEED = 1.2;
 const INSIDE = BRIDGE_END.z + 1.6;
 
 /** The cinematic of the crew on the bridge to the ship. */
 export class Boarding {
   readonly group = new Anchored();
   private time = 0;
+  private steps: { actor: Actor; position: Vector3 }[] = [];
   private walkers: { actor: Actor; x: number; z: number; babies: Actor[] }[] = [];
 
   start(actors: Actor[]) {
@@ -58,9 +59,11 @@ export class Boarding {
       actor.group.position.set(x, BRIDGE_DECK_HEIGHT, walker.z);
       actor.group.rotation.set(0, Math.PI, 0);
       actor.setShadow(0);
+      const previous = actor.phase;
       actor.phase += (SPEED * dt) / cycleLength('walk', actor.person.dims, SPEED);
+      if (!inside && footContact(previous, actor.phase)) this.steps.push({ actor, position: actor.group.position });
       const wave = actor.isBaby ? 0 : Math.max(0, 1 - Math.abs(t - 6 - (walker.z % 3) * 0.4) * 1.3);
-      actor.animate({ motion: 'walk', phase: actor.phase, time: t + x, carrying: babies.length > 0, wave: babies.length ? 0 : wave });
+      actor.animate({ motion: 'walk', phase: actor.phase, speed: SPEED, time: t + x, carrying: babies.length > 0, wave: babies.length ? 0 : wave });
       babies.forEach((baby) => baby.animate({ motion: 'held', phase: 0, time: t }));
     }
 
@@ -86,6 +89,13 @@ export class Boarding {
     const up = new Vector3(0, 1, 0).applyQuaternion(frame.orientation);
     ctx.cameraPosition.copy(eye);
     ctx.camera.quaternion.setFromRotationMatrix(new Matrix4().lookAt(eye, target, up));
+    for (const { actor, position } of this.steps) {
+      const offset = position.clone().applyQuaternion(frame.orientation).add(frame.origin).sub(eye);
+      const distance = offset.length();
+      const pan = offset.applyQuaternion(ctx.camera.quaternion.clone().invert()).x / Math.max(1, distance);
+      ctx.bus.send('footstep', { surface: 'metal', distance, height: actor.person.dims.height, pan });
+    }
+    this.steps.length = 0;
     this.group.eye = ctx.cameraPosition;
     this.group.world.copy(frame.origin);
     return t >= BOARDING_SECONDS;

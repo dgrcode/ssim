@@ -27,6 +27,19 @@ export class PartList {
     this.offsets.set(bone, offset);
   }
 
+  /** Adds a part in the rest pose that follows two bones. `weights` gives the bones and the share of the second bone. */
+  addSkinned(geometry: BufferGeometry, tint: (p: Vector3) => Color, weights: (p: Vector3) => [number, number, number], rough = 0.82) {
+    this.add(0, geometry, tint, { rough });
+    const part = this.parts[this.parts.length - 1]!;
+    const position = part.getAttribute('position');
+    const point = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      const [a, b, share] = weights(point.fromBufferAttribute(position, i));
+      part.getAttribute('skinIndex').setXY(i, a, b);
+      part.getAttribute('skinWeight').setXY(i, 1 - share, share);
+    }
+  }
+
   add(bone: number, geometry: BufferGeometry, tint: number | ((p: Vector3) => Color), placement: Placement = {}) {
     place(geometry, placement);
     const shift = this.offsets.get(bone);

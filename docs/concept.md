@@ -42,6 +42,7 @@ Nobody dies and nothing breaks.
 **Gas and ice giants.** The ship can descend past the depth where it would be crushed, up to about 20% more. Then it stops.
 
 - **Proposed:** the crew stays inside the ship at these planets. The Sun uses the same limit rule.
+- **Later:** map tiles for Earth with 500 m per pixel. It is too early for this optimization.
 
 ## 6. Scale
 
@@ -70,6 +71,7 @@ All people have light skin, with different hair colors and hairstyles.
 
 - A baby cannot be the captain.
 - An adult or teenager carries each baby out of the ship. On the ground, the baby can crawl.
+- The people have sculpted faces, hair from separate locks, and a suit with continuous limbs. They are not photorealistic.
 
 ## 10. Before launch
 
@@ -167,7 +169,7 @@ Code: MIT. Original models: Creative Commons with attribution (CC BY 4.0). Third
 - TypeScript, Three.js, and Vite. The game is a static website.
 - WebGPU for graphics, with WebGL 2 for older browsers.
 - 64-bit positions for real scale. The game draws everything relative to the camera, so that objects do not shake at large distances.
-- Models come from scripts in the repository and use the glTF format. Engine sounds are generated.
+- Models come from scripts in the repository and use the glTF format. Engine sounds are generated. Footsteps are recordings.
 - Git tracks the project. The branch is `main`.
 
 ## 24. Build plan for the Earth and Moon test

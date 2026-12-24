@@ -30,6 +30,8 @@ export interface PoseInput {
   phase: number;
   /** Real seconds, for breathing and blinking. */
   time: number;
+  /** Speed over the ground in m/s, for `walk`. */
+  speed?: number;
   /** Vertical speed in m/s, for `air`. */
   climb?: number;
   /** True when the arms hold a baby. */
@@ -54,6 +56,11 @@ export function cycleLength(motion: Motion, dims: Dims, speed: number): number {
   return leg * (1.3 + Math.min(speed, 2) * 0.35);
 }
 
+/** True when a foot touches the ground between two gait phases. The left foot does this at 0.25, and the right foot at 0.75. */
+export function footContact(before: number, after: number): boolean {
+  return Math.floor(before * 2 - 0.5) !== Math.floor(after * 2 - 0.5);
+}
+
 /** Returns the eyelid closure from 0 to 1. */
 export function blink(time: number): number {
   const t = (time % 3.7) / 0.16;
@@ -65,15 +72,48 @@ function footDrop(dims: Dims, hip: number, knee: number): number {
   return dims.thigh * (1 - Math.cos(hip)) + dims.shin * (1 - Math.cos(hip + knee));
 }
 
+/** The part of a walk cycle in which one foot is on the ground. */
+const STANCE = 0.6;
+/** The part of the stance path that is in front of the hips. */
+const STRIKE = 0.42;
+const HEEL_STRIKE_PITCH = 0.3;
+const TOE_OFF_PITCH = -0.6;
+
+/** The position of the ankle relative to the hip joint at rest: forward and up, and the pitch of the foot. */
+export interface FootTarget {
+  forward: number;
+  height: number;
+  pitch: number;
+}
+
+/** The path of one foot in a walk. `u` is the part of its cycle after the heel touches the ground. */
+export function walkFoot(dims: Dims, u: number, speed: number): FootTarget {
+  const travel = cycleLength('walk', dims, speed) * STANCE;
+  const toe = dims.limb * 2.3;
+  const heel = dims.limb;
+  const stance = Math.min(1, u / STANCE);
+  const swing = Math.max(0, (u - STANCE) / (1 - STANCE));
+  const ease = swing * swing * (3 - 2 * swing);
+  let pitch = HEEL_STRIKE_PITCH * Math.max(0, 1 - stance / 0.16) + TOE_OFF_PITCH * Math.max(0, (stance - 0.55) / 0.45) ** 1.5;
+  if (swing > 0) pitch = TOE_OFF_PITCH + (HEEL_STRIKE_PITCH - TOE_OFF_PITCH) * Math.min(1, swing * 1.35) ** 0.8;
+  const pivot = pitch < 0 ? toe : -heel;
+  const onGround = { forward: pivot - pivot * Math.cos(pitch) - dims.ankle * Math.sin(pitch), height: dims.ankle * Math.cos(pitch) - pivot * Math.sin(pitch) };
+  return {
+    forward: travel * (STRIKE - stance + ease) + onGround.forward,
+    height: onGround.height + Math.sin(Math.PI * swing) * dims.hipY * 0.05,
+    pitch,
+  };
+}
+
 export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
   const a = out.angles;
   for (const name of BONE_NAMES) a[name].fill(0);
   out.lift = 0;
   out.shift = 0;
-  const { motion, phase, time, climb = 0, carrying = false, wave = 0, bow = 0 } = input;
+  const { motion, phase, time, speed = 1.2, climb = 0, carrying = false, wave = 0, bow = 0 } = input;
   const cycle = phase * Math.PI * 2;
   const breathe = Math.sin(time * 1.7);
-  a.lids[0] = -blink(time) * 1.5;
+  a.lids[0] = -blink(time) * 0.85;
   a.shoulderL[2] = -0.13;
   a.shoulderR[2] = 0.13;
   a.elbowL[0] = 0.18;
@@ -125,26 +165,46 @@ export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
     a.shoulderR[2] += breathe * 0.015;
     a.hipL[2] = -0.03;
     a.hipR[2] = 0.03;
-  } else if (motion === 'walk' || motion === 'run') {
-    const run = motion === 'run';
-    const stride = run ? 0.75 : 0.5;
-    a.spine[0] = run ? -0.2 : -0.05;
+  } else if (motion === 'walk') {
+    const leg = (dims.thigh + dims.shin) * 0.995;
+    const feet = [0.25, 0.75].map((contact) => walkFoot(dims, (((phase - contact) % 1) + 1) % 1, speed));
+    const hipHeight = Math.min(...feet.map((foot) => foot.height + Math.sqrt(Math.max(0, leg * leg - foot.forward * foot.forward))));
+    out.lift = hipHeight - dims.hipY;
+    a.spine[0] = -0.05;
     a.chest[1] = Math.sin(cycle) * 0.08;
-    a.head[0] = run ? 0.12 : 0.03;
+    a.head[0] = 0.03;
+    for (const [i, side, sign] of [[0, 'L', 1], [1, 'R', -1]] as const) {
+      const foot = feet[i]!;
+      const down = hipHeight - foot.height;
+      const reach = Math.hypot(foot.forward, down);
+      const thighAngle = Math.acos(Math.min(1, (dims.thigh ** 2 + reach ** 2 - dims.shin ** 2) / (2 * dims.thigh * reach)));
+      const kneeAngle = Math.acos(Math.min(1, Math.max(-1, (reach ** 2 - dims.thigh ** 2 - dims.shin ** 2) / (2 * dims.thigh * dims.shin))));
+      const s = Math.sin(cycle) * sign;
+      a[`hip${side}`][0] = Math.atan2(foot.forward, down) + thighAngle;
+      a[`knee${side}`][0] = -kneeAngle;
+      a[`ankle${side}`][0] = foot.pitch - a[`hip${side}`][0] + kneeAngle;
+      a[`shoulder${side}`][0] = -s * 0.375;
+      a[`elbow${side}`][0] = 0.3 + Math.max(0, -s) * 0.3;
+    }
+  } else if (motion === 'run') {
+    const stride = 0.75;
+    a.spine[0] = -0.2;
+    a.chest[1] = Math.sin(cycle) * 0.08;
+    a.head[0] = 0.12;
     let drop = 1e9;
     for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
       const s = Math.sin(cycle) * sign;
       const forward = Math.max(0, Math.cos(cycle) * sign);
-      const hip = s * stride + (run ? 0.15 : 0);
-      const knee = -(forward * (run ? 1.6 : 1.0) + (run ? 0.35 : 0.08));
+      const hip = s * stride + 0.15;
+      const knee = -(forward * 1.6 + 0.35);
       a[`hip${side}`][0] = hip;
       a[`knee${side}`][0] = knee;
       a[`ankle${side}`][0] = -(hip + knee) * 0.7;
-      a[`shoulder${side}`][0] = -s * stride * (run ? 1.1 : 0.75);
-      a[`elbow${side}`][0] = run ? 1.45 : 0.3 + Math.max(0, -s) * 0.3;
+      a[`shoulder${side}`][0] = -s * stride * 1.1;
+      a[`elbow${side}`][0] = 1.45;
       drop = Math.min(drop, footDrop(dims, hip, knee));
     }
-    out.lift = -drop + (run ? Math.abs(Math.cos(cycle)) * dims.hipY * 0.07 : 0);
+    out.lift = -drop + Math.abs(Math.cos(cycle)) * dims.hipY * 0.07;
   } else {
     const hop = motion === 'hop';
     const s = Math.sin(cycle);

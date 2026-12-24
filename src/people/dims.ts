@@ -36,13 +36,13 @@ interface Proportion {
 }
 
 const PROPORTIONS: Record<PersonType, Proportion> = {
-  'adult-male': { height: 1.78, head: 0.138, leg: 0.5, shoulder: 0.235, hip: 0.1, limb: 0.072, width: 0.19 },
-  'adult-female': { height: 1.66, head: 0.134, leg: 0.5, shoulder: 0.2, hip: 0.105, limb: 0.064, width: 0.163 },
-  'teen-male': { height: 1.62, head: 0.134, leg: 0.5, shoulder: 0.2, hip: 0.092, limb: 0.062, width: 0.163 },
-  'teen-female': { height: 1.55, head: 0.13, leg: 0.5, shoulder: 0.18, hip: 0.095, limb: 0.058, width: 0.148 },
-  'kid-male': { height: 1.2, head: 0.131, leg: 0.46, shoulder: 0.155, hip: 0.08, limb: 0.052, width: 0.132 },
-  'kid-female': { height: 1.18, head: 0.13, leg: 0.46, shoulder: 0.15, hip: 0.08, limb: 0.051, width: 0.128 },
-  baby: { height: 0.74, head: 0.115, leg: 0.34, shoulder: 0.11, hip: 0.065, limb: 0.046, width: 0.105 },
+  'adult-male': { height: 1.78, head: 0.121, leg: 0.5, shoulder: 0.235, hip: 0.1, limb: 0.072, width: 0.19 },
+  'adult-female': { height: 1.66, head: 0.117, leg: 0.5, shoulder: 0.2, hip: 0.105, limb: 0.064, width: 0.163 },
+  'teen-male': { height: 1.62, head: 0.117, leg: 0.5, shoulder: 0.2, hip: 0.092, limb: 0.062, width: 0.163 },
+  'teen-female': { height: 1.55, head: 0.114, leg: 0.5, shoulder: 0.18, hip: 0.095, limb: 0.058, width: 0.148 },
+  'kid-male': { height: 1.2, head: 0.11, leg: 0.46, shoulder: 0.155, hip: 0.08, limb: 0.052, width: 0.132 },
+  'kid-female': { height: 1.18, head: 0.109, leg: 0.46, shoulder: 0.15, hip: 0.08, limb: 0.051, width: 0.128 },
+  baby: { height: 0.74, head: 0.094, leg: 0.34, shoulder: 0.11, hip: 0.065, limb: 0.046, width: 0.105 },
 };
 
 export function dimsOf(type: PersonType): Dims {

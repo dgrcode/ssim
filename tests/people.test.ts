@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
-import { dome } from '../src/people/geometry';
+import { Vector3, type BufferGeometry } from 'three';
+import { dome, PartList } from '../src/people/geometry';
+import { headShape } from '../src/people/head';
+import { strand, surfacePoint } from '../src/people/sculpt';
+import { buildSuit } from '../src/people/suit';
 import { SITES } from '../src/core/sites';
 import type { PersonType } from '../src/core/types';
 import { dimsOf } from '../src/people/dims';
 import { stageLayout } from '../src/people/layout2d';
 import { lookOf } from '../src/people/look';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
-import { BONE_NAMES, blink, computePose, createPose, cycleLength, type Motion } from '../src/people/pose';
+import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, walkFoot, type BoneName, type Motion } from '../src/people/pose';
 import { createTerrain } from '../src/people/terrain-height';
 import { TerrainGrid } from '../src/people/terrain-grid';
 
@@ -113,6 +116,28 @@ describe('gait', () => {
     expect(pose.angles.shoulderR[0]).toBeGreaterThan(0);
   });
 
+  it('keeps the foot on the same spot of the ground while it carries the body', () => {
+    for (const type of ['adult-male', 'kid-male'] as const) {
+      const dims = dimsOf(type);
+      const cycle = cycleLength('walk', dims, 1.2);
+      const spot = (u: number) => walkFoot(dims, u, 1.2).forward + u * cycle;
+      for (let u = 0.12; u < 0.32; u += 0.02) expect(spot(u)).toBeCloseTo(spot(0.12), 3);
+    }
+  });
+
+  it('reaches the ground with the heel at the moment of the foot contact', () => {
+    const dims = dimsOf('kid-male');
+    const clearance = (u: number) => {
+      const { height, pitch } = walkFoot(dims, u, 1.2);
+      return height - dims.ankle * Math.cos(pitch) - Math.max(dims.limb * Math.sin(pitch), -dims.limb * 2.3 * Math.sin(pitch));
+    };
+    expect(clearance(0)).toBeCloseTo(0, 6);
+    expect(clearance(0.9)).toBeGreaterThan(0.01);
+    expect(footContact(0.249, 0.251)).toBe(true);
+    expect(footContact(0.749, 0.751)).toBe(true);
+    expect(footContact(0.26, 0.74)).toBe(false);
+  });
+
   it('puts the hips of a crawling baby low', () => {
     const dims = dimsOf('baby');
     const pose = computePose(dims, { motion: 'crawl', phase: 0, time: 0 }, createPose());
@@ -211,4 +236,53 @@ it('the faces of a dome point outward', () => {
     c.fromBufferAttribute(position, i + 2).sub(a);
     expect(b.cross(c).dot(a)).toBeGreaterThanOrEqual(-1e-9);
   }
+});
+
+/** The volume that a mesh contains, measured from its center. It is negative when the triangles point inward. */
+function volume(geometry: BufferGeometry) {
+  const g = (geometry.index ? geometry.toNonIndexed() : geometry.clone()).center();
+  const p = g.getAttribute('position');
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  let sum = 0;
+  for (let i = 0; i < p.count; i += 3) sum += a.fromBufferAttribute(p, i).dot(b.fromBufferAttribute(p, i + 1).cross(c.fromBufferAttribute(p, i + 2))) / 6;
+  return sum;
+}
+
+describe('sculpted people', () => {
+  it('has strands with triangles that point outward', () => {
+    const path = Array.from({ length: 9 }, (_, i) => new Vector3(i * 0.1, 0, 0));
+    for (const line of [path, [...path].reverse()]) {
+      expect(volume(strand(line, { width: () => 0.05, thickness: () => 0.02, out: () => new Vector3(0, 0, -1) }))).toBeGreaterThan(0);
+    }
+  });
+
+  it('has a finite body with outward triangles for each person type', () => {
+    for (const type of TYPES) {
+      const d = dimsOf(type);
+      const parts = new PartList();
+      const at: Partial<Record<BoneName, Vector3>> = {
+        hips: new Vector3(0, d.hipY, 0), spine: new Vector3(0, d.hipY + d.spine * 0.3, 0), chest: new Vector3(0, d.hipY + d.spine, 0),
+      };
+      for (const [side, s] of [['L', -1], ['R', 1]] as const) {
+        const shoulder = d.hipY + d.spine + d.chest - d.limb * 0.9;
+        at[`shoulder${side}`] = new Vector3(s * d.shoulder, shoulder, 0);
+        at[`elbow${side}`] = new Vector3(s * d.shoulder, shoulder - d.upperArm, 0);
+        at[`hip${side}`] = new Vector3(s * d.hip, d.hipY, 0);
+        at[`knee${side}`] = new Vector3(s * d.hip, d.hipY - d.thigh, 0);
+        at[`ankle${side}`] = new Vector3(s * d.hip, d.ankle, 0);
+      }
+      buildSuit(parts, d, (name) => at[name]!, 0xff0000, type.endsWith('female'));
+      const each = (parts as unknown as { parts: BufferGeometry[] }).parts.map(volume);
+      expect(Math.min(...each)).toBeGreaterThan(0);
+      const body = parts.build();
+      expect(Array.from(body.getAttribute('position').array).every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('has a face that is wider at the cheeks than at the chin', () => {
+    const head = headShape({ youth: 0, female: false });
+    const halfWidth = (y: number) => surfacePoint(head, new Vector3(0, y, -0.3), new Vector3(1, 0, 0), new Vector3()).x;
+    expect(halfWidth(-0.2)).toBeGreaterThan(halfWidth(-0.8));
+    expect(halfWidth(-0.8)).toBeGreaterThan(0.1);
+  });
 });

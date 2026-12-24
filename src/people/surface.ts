@@ -6,7 +6,7 @@ import { Anchored } from './anchored';
 import { assignCarriers, holdBaby, type Actor } from './cast';
 import { shellMaterial } from './materials';
 import { avoidCircle, createWalker, guideBack, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
-import { cycleLength, type Motion } from './pose';
+import { cycleLength, footContact, type Motion } from './pose';
 import type { Regolith } from './terrain';
 import { coastline } from './terrain-height';
 
@@ -246,7 +246,9 @@ export class Surface {
       if (motion !== 'idle' && motion !== 'air') actor.phase += (speed * dt * (backwards ? -1 : 1)) / cycle;
       if (actor.isBaby && speed < 0.05) actor.phase = previous;
 
-      if (regolith && walker.grounded && motion !== 'idle' && !actor.isBaby && Math.floor(previous * 2 - 0.5) !== Math.floor(actor.phase * 2 - 0.5)) {
+      const touch = walker.grounded && motion !== 'idle' && !actor.isBaby && footContact(previous, actor.phase);
+      if (touch && member === captain) ctx.bus.send('footstep', { surface: regolith ? 'regolith' : 'grass', distance: 0, height: actor.person.dims.height, pan: Math.floor(actor.phase * 2 - 0.5) % 2 ? 0.1 : -0.1 });
+      if (regolith && touch) {
         const side = Math.floor(actor.phase * 2 - 0.5) % 2 ? 1 : -1;
         const x = walker.x + Math.cos(member.yaw) * side * actor.person.dims.hip - Math.sin(member.yaw) * 0.15;
         const z = walker.z - Math.sin(member.yaw) * side * actor.person.dims.hip - Math.cos(member.yaw) * 0.15;
@@ -255,7 +257,7 @@ export class Surface {
       }
 
       member.bend = Math.max(0, member.bend - dt);
-      actor.animate({ motion, phase: actor.phase, time: this.time + member.release, climb: walker.vy, carrying: member.held.length > 0, bow: Math.sin((member.bend / BEND_SECONDS) * Math.PI) });
+      actor.animate({ motion, phase: actor.phase, speed, time: this.time + member.release, climb: walker.vy, carrying: member.held.length > 0, bow: Math.sin((member.bend / BEND_SECONDS) * Math.PI) });
       actor.group.position.set(walker.x, walker.y, walker.z);
       actor.group.rotation.set(0, member.yaw, 0);
       actor.setShadow(riding ? 0 : walker.y - ground(walker.x, walker.z));

@@ -28,7 +28,7 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Ground:** the ground is at the mean radius within `flatRadius` of a site. Planet meshes must not go above the mean radius near a site. Terrain patches cover them.
 - **Ship axes:** local +Y points to the nose, and local +Z is the side with ceramic tiles. When the booster is attached, the ship origin is `BOOSTER_HEIGHT` above the booster origin.
 - **Interface:** each control has an icon, a color, and a short English label. A child who cannot read must be able to continue.
-- **Assets:** only assets whose license permits commercial use without a share-alike condition. Record each file in `CREDITS.md` with its source, author, and license. Generate models and sounds with code.
+- **Assets:** only assets whose license permits commercial use without a share-alike condition. Record each file in `CREDITS.md` with its source, author, and license. Generate models and sounds with code. The footsteps are the exception: they are recordings, mixed with `scripts/footstep-sounds.mjs`.
 - **Comments:** declarations can have a short docstring. Logic has no comments, except for an external constraint, a pointer to related logic, or a contract docstring. Use Simplified Technical English: short sentences and active voice.
 - **Markdown:** one paragraph on one line.
 

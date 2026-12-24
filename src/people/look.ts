@@ -1,7 +1,7 @@
 import type { PersonType } from '../core/types';
 
 /** The hair shapes of a person. */
-export type HairStyle = 'short' | 'swoop' | 'bob' | 'long' | 'ponytail' | 'bun' | 'curls' | 'afro' | 'tuft';
+export type HairStyle = 'short' | 'swoop' | 'bob' | 'long' | 'ponytail' | 'bun' | 'curls' | 'tuft';
 
 /** The appearance of one person. Colors are sRGB hex values. */
 export interface Look {
@@ -12,9 +12,9 @@ export interface Look {
   style: HairStyle;
 }
 
-const SKINS = [0xf8dcc6, 0xf6d3b8, 0xf1c6a6, 0xeebb98];
+const SKINS = [0xf7d3bc, 0xf4c8ab, 0xf0bd9c, 0xe9b08c];
 const HAIRS = [0x17110d, 0x33211a, 0x583822, 0x8a5a30, 0xc99a55, 0xa4461f, 0x241a16];
-const IRISES = [0x4a2e1c, 0x2f1d12, 0x3f6e8c, 0x4f7a45, 0x6b4a2a];
+const IRISES = [0x5c3820, 0x40271a, 0x44789c, 0x568049, 0x7a5430];
 const ACCENTS = [0x2f7de1, 0xe2562b, 0x2fa56a, 0x9457d8, 0xe0a019, 0x18a6b8, 0xd8477f];
 const MALE: HairStyle[] = ['short', 'swoop', 'short', 'curls', 'swoop'];
 const FEMALE: HairStyle[] = ['long', 'bob', 'ponytail', 'bun', 'curls'];

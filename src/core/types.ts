@@ -188,12 +188,26 @@ export interface ControlInput {
   jump: boolean;
 }
 
-/** The requests that modules send to each other. */
+export type StepSurface = 'grass' | 'regolith' | 'metal';
+
+/** One contact of a foot with the ground. */
+export interface Footstep {
+  surface: StepSurface;
+  /** The distance in m from the camera to the person. */
+  distance: number;
+  /** The height of the person in m. A small person makes a lighter sound. */
+  height: number;
+  /** The position in the picture: -1 is left and 1 is right. */
+  pan: number;
+}
+
+/** The requests and the events that modules send to each other. */
 export interface Commands {
   /** The main button. Its effect depends on the phase and on `launch.waitingFor`. */
   action: void;
   crewReady: { crew: CrewMember[] };
   boardingDone: void;
+  footstep: Footstep;
   ignite: void;
   separate: void;
   setTarget: { body: BodyId | null };

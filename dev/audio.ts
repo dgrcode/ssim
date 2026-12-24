@@ -1,10 +1,11 @@
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { createAudioModule } from '../src/audio';
+import { fetchSteps } from '../src/audio/footsteps';
 import { computeMix, type MixInput } from '../src/audio/mix';
 import { Synth } from '../src/audio/synth';
 import { createBus } from '../src/core/bus';
 import { createInput, createState } from '../src/core/state';
-import type { GameContext, GamePhase, ViewMode } from '../src/core/types';
+import type { GameContext, GamePhase, StepSurface, ViewMode } from '../src/core/types';
 
 const state = createState(0);
 const ctx = {
@@ -40,15 +41,17 @@ function button(label: string, run: () => void) {
   element.onclick = run;
   events.append(element);
 }
+const recordings = fetchSteps();
+const footstep = (surface: StepSurface) => ({ surface, distance: 0, height: 1.8, pan: 0 });
 let synth: Synth | null = null;
-const live = () => (synth ??= new Synth(new AudioContext()));
+const live = () => (synth ??= new Synth(new AudioContext(), recordings));
 button('countdown', () => live().countdown(5));
 button('ignition', () => live().ignition(1));
 button('separation', () => live().separation(1));
 button('thump', () => live().thump(1));
-button('step grass', () => live().step('grass', 1));
-button('step regolith', () => live().step('regolith', 1));
-button('step metal', () => live().step('metal', 1));
+button('step grass', () => live().step(footstep('grass'), 1));
+button('step regolith', () => live().step(footstep('regolith'), 1));
+button('step metal', () => live().step(footstep('metal'), 1));
 button('alert warning', () => live().alert(1));
 button('alert critical', () => live().alert(2));
 button('alert failure', () => live().alert(3));
@@ -66,7 +69,8 @@ requestAnimationFrame(frame);
 /** Renders one scenario without speakers and returns its peak and average level. */
 async function measure(run: (s: Synth) => void) {
   const offline = new OfflineAudioContext(1, 44100 * 4, 44100);
-  const s = new Synth(offline);
+  const s = new Synth(offline, recordings);
+  await s.ready;
   run(s);
   const data = (await offline.startRendering()).getChannelData(0);
   let peak = 0;
@@ -91,8 +95,9 @@ const scenarios: Record<string, (s: Synth) => void> = {
   ignition: (s) => s.ignition(1),
   separation: (s) => s.separation(1),
   thump: (s) => s.thump(1),
-  'step grass': (s) => s.step('grass', 1),
-  'step regolith': (s) => s.step('regolith', 1),
+  'step grass': (s) => s.step(footstep('grass'), 1),
+  'step regolith': (s) => s.step(footstep('regolith'), 1),
+  'step metal': (s) => s.step(footstep('metal'), 1),
   alert: (s) => s.alert(3),
   click: (s) => s.click(),
   'everything at once': (s) => {

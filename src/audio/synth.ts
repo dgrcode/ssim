@@ -1,6 +1,9 @@
+import type { Footstep, StepSurface } from '../core/types';
+import { STEP_SURFACES, stepTone, type StepFiles } from './footsteps';
 import type { Mix } from './mix';
 
 const MASTER = 0.55;
+const STEP_LEVEL: Record<StepSurface, number> = { grass: 0.4, regolith: 0.65, metal: 1.1 };
 
 interface Voice {
   gain: GainNode;
@@ -33,10 +36,14 @@ function noiseBuffer(context: BaseAudioContext, kind: 'white' | 'pink' | 'brown'
   return buffer;
 }
 
-/** All sounds. Each one is made with oscillators and noise. It works with a live or an offline context. */
+/** All sounds. The footsteps are recordings. The other sounds are made with oscillators and noise. It works with a live or an offline context. */
 export class Synth {
   private master: GainNode;
   private buffers: Record<'white' | 'pink' | 'brown' | 'crackle', AudioBuffer>;
+  private steps: Record<StepSurface, AudioBuffer[]> = { grass: [], regolith: [], metal: [] };
+  /** Settles when the footsteps are ready to play. */
+  readonly ready: Promise<void>;
+  private lastStep = 0;
   private engine: Voice;
   private sub: GainNode;
   private crackle: Voice;
@@ -51,7 +58,7 @@ export class Synth {
   private mix: Mix | null = null;
   private muted = false;
 
-  constructor(readonly context: BaseAudioContext) {
+  constructor(readonly context: BaseAudioContext, recordings: Promise<StepFiles>) {
     const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -16;
     limiter.knee.value = 10;
@@ -67,6 +74,8 @@ export class Synth {
     this.muffle.frequency.value = 12000;
     this.muffle.connect(this.master);
     this.buffers = { white: noiseBuffer(context, 'white'), pink: noiseBuffer(context, 'pink'), brown: noiseBuffer(context, 'brown'), crackle: noiseBuffer(context, 'crackle') };
+
+    this.ready = this.decode(recordings);
 
     this.engine = this.loop('brown', 'lowpass', 200, 0.7);
     this.crackle = this.loop('crackle', 'bandpass', 1100, 0.6);
@@ -87,6 +96,13 @@ export class Synth {
     depth.gain.value = 160;
     gust.connect(depth).connect(this.wind.filter.frequency);
     gust.start();
+  }
+
+  private async decode(recordings: Promise<StepFiles>) {
+    const files = await recordings;
+    await Promise.all(STEP_SURFACES.map(async (surface) => {
+      this.steps[surface] = await Promise.all(files[surface].map((file) => this.context.decodeAudioData(file.slice(0))));
+    }));
   }
 
   private source(kind: keyof Synth['buffers']) {
@@ -237,18 +253,20 @@ export class Synth {
     this.burst({ at, length: 0.9, attack: 0.02, level: 0.3 * level, type: 'lowpass', from: 700, to: 90, q: 0.5 });
   }
 
-  step(surface: 'grass' | 'regolith' | 'metal', level: number) {
-    if (level <= 0.01) return;
-    const at = this.context.currentTime;
-    const vary = 0.85 + Math.random() * 0.3;
-    if (surface === 'metal') {
-      this.thud(at, 190 * vary, 110, 0.09, 0.09 * level);
-      this.note(820 * vary, at, 0.12, 0.018 * level, 'triangle', 0.004, this.muffle);
-    } else {
-      const high = surface === 'grass' ? 2600 : 900;
-      this.burst({ at, length: 0.16, attack: 0.015, level: (surface === 'grass' ? 0.22 : 0.32) * level, type: 'bandpass', from: high * vary, to: high * 0.45, q: 0.8 });
-      this.thud(at, 95 * vary, 55, 0.1, 0.2 * level);
-    }
+  step(footstep: Footstep, level: number) {
+    const variants = this.steps[footstep.surface];
+    const tone = stepTone(footstep);
+    if (!variants.length || level * tone.level <= 0.01) return;
+    this.lastStep = (this.lastStep + 1 + Math.floor(Math.random() * (variants.length - 1))) % variants.length;
+    const source = this.context.createBufferSource();
+    source.buffer = variants[this.lastStep]!;
+    source.playbackRate.value = tone.speed * (0.96 + Math.random() * 0.08);
+    const gain = this.context.createGain();
+    gain.gain.value = STEP_LEVEL[footstep.surface] * level * tone.level * (0.85 + Math.random() * 0.25);
+    const pan = this.context.createStereoPanner();
+    pan.pan.value = Math.min(1, Math.max(-1, footstep.pan));
+    source.connect(gain).connect(pan).connect(this.muffle);
+    source.start();
   }
 
   alert(rank: number) {
