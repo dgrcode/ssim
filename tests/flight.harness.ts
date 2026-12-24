@@ -36,8 +36,11 @@ export function createSim(prepare?: (ctx: GameContext) => void) {
     return ctx.state.ship.position.distanceTo(ephemeris.position(body, ctx.state.time, new Vector3())) - BODIES[body].radius;
   }
 
+  let wanted: number | null = null;
+
   function step(real = 1 / 60) {
     const { state } = ctx;
+    if (wanted !== null && state.timeScaleTarget === 1 && state.phase !== 'landed') ctx.bus.send('setTimeScale', { scale: wanted });
     const game = real * state.timeScale;
     state.time += game;
     flight.update({ real, game });
@@ -67,7 +70,11 @@ export function createSim(prepare?: (ctx: GameContext) => void) {
   const run = (seconds: number) => {
     for (let i = 0; i < seconds * 60; i++) step();
   };
-  const scale = (value: number) => ctx.bus.send('setTimeScale', { scale: value });
+  /** Selects a time scale, and selects it again each time that the game returns to 1x before a key moment. */
+  const scale = (value: number) => {
+    wanted = value;
+    ctx.bus.send('setTimeScale', { scale: value });
+  };
 
   return { ctx, flight, record, step, until, run, scale, altitude, send: ctx.bus.send, state };
 }

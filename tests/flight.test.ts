@@ -130,6 +130,45 @@ describe('time speed and late events', () => {
     expect(sim.state().timeScaleTarget).toBe(100);
   });
 
+  const select = (sim: Sim, scale: number) => sim.send('setTimeScale', { scale });
+
+  it('returns to 1x before a separation and an orbit, one time for each', () => {
+    const sim = createSim();
+    sim.send('action');
+    sim.until(() => sim.state().launch.waitingFor === 'ignition');
+    sim.send('action');
+    select(sim, 3000);
+    sim.until(() => sim.state().launch.waitingFor === 'separation');
+    expect(sim.state().timeScaleTarget).toBe(1);
+    expect(sim.state().timeScale).toBeLessThan(1.2);
+    sim.send('action');
+    select(sim, 3000);
+    sim.until(() => sim.state().phase === 'space');
+    expect(sim.state().timeScale).toBeLessThan(1.2);
+    sim.send('setTarget', { body: 'moon' });
+    sim.send('toggleFastTravel');
+    select(sim, 3000);
+    sim.until(() => sim.state().timeScale > 1000);
+    const real = sim.until(() => sim.state().timeScaleTarget === 1);
+    expect(real).toBeGreaterThan(1);
+    expect(sim.flight.mode).toBe('transfer');
+    const wait = sim.until(() => sim.flight.mode === 'orbit');
+    expect(sim.state().timeScale).toBeLessThan(1.2);
+    expect(wait).toBeLessThan(40);
+  });
+
+  it('lets the player increase the time scale again before the same moment', () => {
+    const sim = createSim();
+    sim.send('action');
+    sim.until(() => sim.state().launch.waitingFor === 'ignition');
+    sim.send('action');
+    select(sim, 100);
+    sim.until(() => sim.state().timeScaleTarget === 1);
+    select(sim, 30);
+    sim.until(() => sim.state().launch.waitingFor === 'separation');
+    expect(sim.state().timeScaleTarget).toBe(30);
+  });
+
   it('returns the booster after a separation from orbit', () => {
     const sim = createSim();
     sim.scale(10);

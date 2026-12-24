@@ -4,7 +4,7 @@ import type { BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } f
 import { ascentOrientation, ascentPosition, planAscent, type AscentPlan } from './ascent';
 import { createBooster, RETURN_FUEL } from './booster';
 import {
-  BOOSTER_LANDING_OFFSET, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, MANUAL_ACCELERATION, ORBIT_ALTITUDE,
+  BOOSTER_LANDING_OFFSET, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
   SHIP_LANDING_OFFSET, SPEED_OF_LIGHT, SUN_ORBIT_RADII, THRUST_BUILD_UP, TIME_SCALES, TRANSFER_ACCELERATION, TURN_RATE,
 } from './config';
 import { descentPosition, planDescent, type Descent } from './descent';
@@ -61,6 +61,8 @@ export function createFlight(ctx: GameContext) {
   let landAfterArrival = false;
   let pendingTransfer = false;
   let manualInput = false;
+  /** The last key moment that returned the time scale to 1. */
+  let shownMoment: object | null = null;
   let frame: FrameTime = { real: 0, game: 0 };
 
   /** The game time of the current ship position. In `update`, it is one step before `state.time` until `place` runs. */
@@ -738,6 +740,40 @@ export function createFlight(ctx: GameContext) {
     return { limit: Math.max(1, limit), reason };
   }
 
+  /** The next key moment, with the game seconds until it, or `null`. A key moment is a stage separation or the start of an orbit. */
+  function nextMoment(): { moment: object; remaining: number; reason: TimeLimitReason } | null {
+    switch (mode.kind) {
+      case 'ascent': {
+        const separation = event('separation');
+        if (separation && !separation.done) return { moment: separation, remaining: separation.time - state.launch.clock, reason: 'separation' };
+        return { moment: mode, remaining: mode.plan.duration - mode.t, reason: 'orbit' };
+      }
+      case 'capture':
+      case 'transfer':
+        return { moment: mode, remaining: mode.duration - mode.t, reason: 'arrival' };
+      case 'fast': {
+        const stops = mode.brake && mode.brake.keep <= 0 && (1 - mode.brake.x) * FAST_TRAVEL_RAMP < MOMENT_LEAD / 2;
+        return stops ? { moment: mode, remaining: 0, reason: 'arrival' } : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * The highest time scale before the next key moment. It decreases to 1, and then the selected time scale also becomes 1.
+   * This occurs one time for each moment, so the player can increase the time scale again.
+   */
+  function momentLimit(): { limit: number; reason: TimeLimitReason } | null {
+    const next = nextMoment();
+    if (!next || next.moment === shownMoment) return null;
+    const limit = next.remaining - MOMENT_LEAD;
+    if (limit > 1) return { limit, reason: next.reason };
+    shownMoment = next.moment;
+    state.timeScaleTarget = 1;
+    return null;
+  }
+
   function arrivalTime(): number | null {
     switch (mode.kind) {
       case 'transfer':
@@ -828,7 +864,9 @@ export function createFlight(ctx: GameContext) {
     refresh();
     booster.update(dt);
     advanceLaunch(dt.game);
-    const { limit, reason } = timeLimit();
+    const usual = timeLimit();
+    const moment = momentLimit();
+    const { limit, reason } = moment && moment.limit < usual.limit ? moment : usual;
     state.timeLimitReason = limit < state.timeScaleTarget ? reason : null;
     state.timeScale = smooth(state.timeScale, Math.min(state.timeScaleTarget, limit), dt.real);
   }

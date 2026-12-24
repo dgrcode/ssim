@@ -12,11 +12,12 @@ export function isDebugPage(): boolean {
   return /\/debug\/?$/.test(location.pathname);
 }
 
-/** Runs only the flight module, without pictures, until `done` returns true. */
-function skipUntil(ctx: GameContext, flight: GameModule, done: (state: GameState) => boolean): void {
+/** Runs only the flight module, without pictures, until `done` returns true. It selects `scale` for each step. */
+function skipUntil(ctx: GameContext, flight: GameModule, scale: number, done: (state: GameState) => boolean): void {
   const { state } = ctx;
   for (let i = 0; i < MAX_STEPS; i++) {
     if (done(state)) return;
+    ctx.bus.send('setTimeScale', { scale });
     const game = STEP * state.timeScale;
     state.time += game;
     flight.update(ctx, { real: STEP, game });
@@ -27,7 +28,7 @@ function skipUntil(ctx: GameContext, flight: GameModule, done: (state: GameState
 /** Moves the game to `start` through the normal flight, so that the state is the same as in a real trip. */
 export function goToStart(ctx: GameContext, flight: GameModule, start: Start): void {
   const { state, bus } = ctx;
-  const skip = (done: (state: GameState) => boolean) => skipUntil(ctx, flight, done);
+  const skip = (done: (state: GameState) => boolean, scale = 3000) => skipUntil(ctx, flight, scale, done);
   const reached = (place: Start) => STARTS.indexOf(start) <= STARTS.indexOf(place);
 
   state.crew = [defaultCaptain()];
@@ -37,9 +38,7 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   bus.send('action');
   skip((s) => s.launch.waitingFor === 'ignition');
   bus.send('action');
-  bus.send('setTimeScale', { scale: 10 });
-  if (start === 'climb') return skip((s) => s.launch.clock >= 45);
-  bus.send('setTimeScale', { scale: 3000 });
+  if (start === 'climb') return skip((s) => s.launch.clock >= 45, 10);
   skip((s) => s.launch.waitingFor === 'separation');
   if (reached('separation')) return;
 

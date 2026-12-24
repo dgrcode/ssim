@@ -32,3 +32,6 @@ export const SHIP_LANDING_OFFSET: Partial<Record<BodyId, readonly [number, numbe
 };
 /** This is equal to `EARTH_LANDING_SPOT` in `src/vehicle/layout.ts`. */
 export const BOOSTER_LANDING_OFFSET: readonly [number, number, number] = [110, 0, 20];
+
+/** The seconds between the slowdown to 1x and a key moment. */
+export const MOMENT_LEAD = 6;

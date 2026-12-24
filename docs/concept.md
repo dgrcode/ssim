@@ -115,6 +115,7 @@ The ship without the booster can accelerate at 1 g or more. A special button sta
 - **Proposed:** the gradual start and stop take a few seconds of play time. This is fiction: at 1 g, the real acceleration takes about 35 days.
 - **Proposed:** fast travel is for planets only. At 10% of the speed of light, the Moon is 13 seconds away, so Moon trips use normal acceleration.
 - The game limits the time speed when events would pass too quickly: 100x in a launch, 10x just before the stage separation, one orbit in at least 10 seconds of play, slower before an arrival, and gradually down to 1x in a landing. The screen shows the reason for the limit.
+- A few seconds before a key moment, the time speed returns to 1x. The key moments are the stage separation, the arrival in an orbit of the Earth, and the arrival at a target. The player can then increase it again.
 - After a landing, the time speed returns to 1x.
 
 ## 14. Arrival
