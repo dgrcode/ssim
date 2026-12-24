@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOOSTER_HEIGHT, SITES, siteFrame } from '../src/core/sites';
 import { airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere } from '../src/flight/atmosphere';
+import { sunVisible } from '../src/flight/environment';
 import { FAST_TRAVEL_FRACTION, SPEED_OF_LIGHT, TIME_SCALES } from '../src/flight/config';
 import { BODIES } from '../src/space/bodies';
 import { createSim, launch, type Sim } from './flight.harness';
@@ -532,6 +533,25 @@ describe('manual flight and safety', () => {
 });
 
 describe('atmosphere', () => {
+  it('makes the ship cold in the shadow of the Earth, and warm again in the sunlight', () => {
+    const sim = createSim();
+    launch(sim);
+    sim.ctx.bus.send('setTimeScale', { scale: 30 });
+    const readings = Array.from({ length: 200 }, () => (sim.run(1), { visible: sunVisible(sim.ctx, sim.state().ship.position), celsius: sim.state().environment.temperature - 273.15 }));
+    const steady = (visible: number) => readings.filter((r, i) => i > 25 && readings.slice(i - 25, i + 1).every((q) => q.visible === visible)).map((r) => r.celsius);
+    expect(steady(1).length).toBeGreaterThan(5);
+    expect(steady(0).length).toBeGreaterThan(5);
+    for (const t of steady(1)) expect(t).toBeCloseTo(5, -1);
+    for (const t of steady(0)) expect(t).toBeCloseTo(-73, -1);
+    const steps = readings.slice(1).map((r, i) => Math.abs(r.celsius - readings[i]!.celsius));
+    expect(Math.max(...steps)).toBeLessThan(30);
+  });
+
+  it('makes the captain cold in the shadow of a hill', () => {
+    expect(airlessGroundTemperature(278.6, 0.8, 0.6, 0) - 273.15).toBeCloseTo(-104, -1);
+    expect(airlessGroundTemperature(278.6, -0.5, 0.5, 0)).toBe(airlessGroundTemperature(278.6, -0.5, 0.5, 1));
+  });
+
   it('makes the ground of the Moon hot at noon and very cold at night', () => {
     const at = (degrees: number) => airlessGroundTemperature(278.6, Math.cos((degrees * Math.PI) / 180), -Math.sin((degrees * Math.PI) / 180)) - 273.15;
     expect(at(0)).toBeCloseTo(117, -1);

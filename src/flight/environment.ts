@@ -1,12 +1,36 @@
 import { Vector3 } from 'three';
 import type { BodyId, GameContext } from '../core/types';
-import { airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature } from './atmosphere';
+import { discVisibility } from '../core/discVisibility';
+import { airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, spaceTemperature, sunlightTemperature } from './atmosphere';
 import { SPEED_OF_LIGHT } from './config';
 import { clamp } from './math';
-import { bodyPosition, bodyVelocity, referenceBodyAt, relativeGravity, spinVector } from './world';
+import { bodyIds, bodyPosition, bodyVelocity, referenceBodyAt, relativeGravity, spinVector } from './world';
+
+/** The game time in s that the ship and the suit need to become warm or cold when the sunlight changes. */
+const SHIP_DELAY = 120;
+const SUIT_DELAY = 10;
+/** The temperature in K that agrees with the heat from the night side of a body, with and without an atmosphere. */
+const NIGHT_GLOW = { air: 255, noAir: 100 };
+
+/** The sunlight that the thermometer shows, from 0 to 1. It follows the real sunlight with a delay. */
+export interface Warmth {
+  sunny: number;
+  /** The game time of the last change. `null` before the first change. */
+  time: number | null;
+}
+
+/** The visible part of the Sun behind all planets and moons, from 0 to 1. */
+export function sunVisible(ctx: GameContext, position: Vector3): number {
+  const toSun = bodyPosition(ctx, 'sun').sub(position);
+  const sunSize = Math.asin(Math.min(ctx.bodies.sun.radius / toSun.length(), 1));
+  return bodyIds(ctx).filter((id) => id !== 'sun').reduce((visible, id) => {
+    const toBody = bodyPosition(ctx, id).sub(position);
+    return visible * discVisibility(toBody.angleTo(toSun), Math.asin(Math.min(ctx.bodies[id].radius / toBody.length(), 1)), sunSize);
+  }, 1);
+}
 
 /** Writes all readings for the ship, or for the captain in the phase `surface`. */
-export function updateEnvironment(ctx: GameContext, arrivalTime: number | null): void {
+export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, warmth: Warmth): void {
   const { state, bodies } = ctx;
   const walking = state.phase === 'surface' && state.captain.position.distanceTo(state.ship.position) < 1e5;
   const subject = walking ? state.captain : state.ship;
@@ -23,6 +47,10 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null):
     : (state.ship.landedOn !== null || air ? surface : inertial).length();
 
   const sunlight = sunlightTemperature(subject.position.distanceTo(bodyPosition(ctx, 'sun')), bodies.sun.radius);
+  const sunny = walking && !state.captain.sunlit ? 0 : sunVisible(ctx, subject.position);
+  const passed = warmth.time === null ? Infinity : Math.max(0, state.time - warmth.time);
+  warmth.sunny += (sunny - warmth.sunny) * (1 - Math.exp(-passed / (walking ? SUIT_DELAY : SHIP_DELAY)));
+  warmth.time = state.time;
   let temperature: number;
   if (air) {
     temperature = (air.temperature ** 4 + heatingTemperature(air.density, speed) ** 4) ** 0.25;
@@ -33,7 +61,8 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null):
     const up = relative.clone().normalize();
     const east = spinVector(ctx, reference).cross(up).normalize();
     const toSun = bodyPosition(ctx, 'sun').sub(subject.position).normalize();
-    temperature = sunlight + (airlessGroundTemperature(sunlight, toSun.dot(up), toSun.dot(east)) - sunlight) * near;
+    const space = spaceTemperature(sunlight, warmth.sunny, body.atmosphere ? NIGHT_GLOW.air : NIGHT_GLOW.noAir, relative.length(), body.radius);
+    temperature = space + (airlessGroundTemperature(sunlight, toSun.dot(up), toSun.dot(east), warmth.sunny) - space) * near;
   }
 
   const env = state.environment;

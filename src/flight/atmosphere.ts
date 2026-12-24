@@ -50,21 +50,33 @@ export function heatingTemperature(density: number, speed: number): number {
 /** The temperature in K of dry dust without air at sunset and at sunrise. The values are for the equator of the Moon. */
 const SUNSET_TEMPERATURE = 125;
 const SUNRISE_TEMPERATURE = 95;
+/** The heat in the shadow of a hill, relative to the heat in the sunlight. */
+const SHADE_HEAT = 0.04;
 
 /**
  * The temperature in K of the ground of a body without air. `sunlight` is the value of `sunlightTemperature`.
+ * `sunny` is the part of the sunlight that arrives, from 0 to 1. In a shadow, the bright ground around it still gives some heat.
  * `up` and `east` are the parts of the unit direction to the Sun along the vertical and the east.
  */
-export function airlessGroundTemperature(sunlight: number, up: number, east: number): number {
+export function airlessGroundTemperature(sunlight: number, up: number, east: number, sunny = 1): number {
   const night = Math.min(1, Math.max(0, 0.5 + Math.atan2(east, -up) / Math.PI));
   const cooled = SUNRISE_TEMPERATURE + (SUNSET_TEMPERATURE - SUNRISE_TEMPERATURE) * (1 - night) ** 2;
   const noon = sunlight * 1.4;
-  return (noon ** 4 * Math.max(up, 0) + cooled ** 4) ** 0.25;
+  return (noon ** 4 * Math.max(up, 0) * (SHADE_HEAT + (1 - SHADE_HEAT) * sunny) + cooled ** 4) ** 0.25;
 }
 
 /** The equilibrium temperature of an object in sunlight, at a distance from the center of the Sun. */
 export function sunlightTemperature(distance: number, sunRadius = 6.957e8, sunTemperature = 5772): number {
   return sunTemperature * Math.sqrt(sunRadius / (2 * Math.max(distance, sunRadius)));
+}
+
+/**
+ * The temperature in K of an object in space near a body. `sunny` is the part of the sunlight that arrives, from 0 to 1.
+ * In the shadow, only the heat of the body stays. `glow` is the temperature in K that agrees with that heat.
+ */
+export function spaceTemperature(sunlight: number, sunny: number, glow: number, distance: number, radius: number): number {
+  const share = (1 - Math.sqrt(1 - Math.min(radius / distance, 1) ** 2)) / 2;
+  return (sunlight ** 4 * sunny + glow ** 4 * share * (1 - sunny)) ** 0.25;
 }
 
 /** The value at which each alert level starts: warning, critical, failure. */

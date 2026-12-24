@@ -8,7 +8,7 @@ import {
   SHIP_LANDING_OFFSET, SPEED_OF_LIGHT, SUN_ORBIT_RADII, THRUST_BUILD_UP, TIME_SCALES, TRANSFER_ACCELERATION, TURN_ACCELERATION, TURN_RATE,
 } from './config';
 import { descentPosition, planDescent, type Descent } from './descent';
-import { updateEnvironment } from './environment';
+import { updateEnvironment, type Warmth } from './environment';
 import { clamp, hermite, lookOrientation, perpendicular, rotated, smoothstep } from './math';
 import { arrivalFrame, pathLength, pathPosition, type Departure, type PathProgress, type TransferPath } from './path';
 import { createTimeScaleSmoother } from './timescale';
@@ -57,6 +57,7 @@ export function createFlight(ctx: GameContext) {
   const { state, bodies } = ctx;
   const booster = createBooster(ctx);
   const smooth = createTimeScaleSmoother();
+  const warmth: Warmth = { sunny: 1, time: null };
   /** The manual rotation of the ship in rad per real second, in local axes. */
   const spin = new Vector3();
   let mode: Mode = { kind: 'ground', body: 'earth', local: new Vector3(), upright: new Quaternion() };
@@ -818,7 +819,7 @@ export function createFlight(ctx: GameContext) {
       const burnt = mode.kind === 'ascent' && mode.plan.body === 'earth' ? Math.min(1, mode.t / 150) : mode.kind === 'ground' ? 0 : null;
       if (burnt !== null) state.booster.fuel = 1 - (1 - RETURN_FUEL) * burnt;
     }
-    if (state.phase !== 'surface') updateEnvironment(ctx, arrivalTime());
+    if (state.phase !== 'surface') updateEnvironment(ctx, arrivalTime(), warmth);
     if (ship.crashIndicator && mode.kind !== 'hold'
       && state.environment.altitude > floorAltitude(bodies[ship.referenceBody]) + 100) ship.crashIndicator = false;
   }
@@ -888,7 +889,7 @@ export function createFlight(ctx: GameContext) {
 
   /** The people module moves the captain after `update`, so the readings for the captain come later. */
   function lateUpdate() {
-    if (state.phase === 'surface') updateEnvironment(ctx, arrivalTime());
+    if (state.phase === 'surface') updateEnvironment(ctx, arrivalTime(), warmth);
   }
 
   return {

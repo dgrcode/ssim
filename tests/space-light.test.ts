@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AIR, createAirTables } from '../src/space/air';
-import { discVisibility } from '../src/space/lighting';
+import { discVisibility } from '../src/core/discVisibility';
 
 describe('sunlight', () => {
   const tables = createAirTables();

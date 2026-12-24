@@ -1,18 +1,12 @@
 import { mix, positionWorld, shadow, smoothstep, uniform } from 'three/tsl';
 import { DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
+import { discVisibility } from '../core/discVisibility';
 import { terrainSunlight } from '../core/terrainShade';
 import { SHADOW_LAYER } from '../core/layers';
 import type { GameContext } from '../core/types';
 import { AIR, type AirTables } from './air';
 import { SUN_IRRADIANCE as E } from './shading';
-
-/** The visible fraction of a disc with angular radius `sun` behind a disc with angular radius `body`. */
-export function discVisibility(separation: number, body: number, sun: number): number {
-  const low = Math.abs(body - sun);
-  const t = Math.min(Math.max((separation - low) / (body + sun - low), 0), 1);
-  return 1 - (1 - t * t * (3 - 2 * t)) * Math.min((body * body) / (sun * sun), 1);
-}
 
 const WIDTH = 64;
 const HEIGHT = 32;
