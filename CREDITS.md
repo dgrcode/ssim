@@ -1,6 +1,6 @@
 # Credits
 
-Each third-party asset in this repository, with its source, author, and license.
+Each third-party asset in this repository, with its source, author, and license. The MIT license in `LICENSE` is for the code of this project. It does not change the license of these assets.
 
 | File | Source | Author | License |
 |---|---|---|---|
