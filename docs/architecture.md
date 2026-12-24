@@ -49,6 +49,19 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Comments:** declarations can have a short docstring. Logic has no comments, except for an external constraint, a pointer to related logic, or a contract docstring. Use Simplified Technical English: short sentences and active voice.
 - **Markdown:** one paragraph on one line.
 
+## How to add a planet
+
+Mars is the example. Copy its pattern, and add to the tables below. Do not add a new `if` for one planet to shared code when a table can hold the difference.
+
+1. **Data:** `BodyId` in `src/core/types.ts`, `src/space/bodies.ts` (radius, gravity, atmosphere), and `src/space/motion-data.ts` (JPL orbit elements and the IAU rotation).
+2. **Picture:** one file such as `src/space/mars.ts` with a `PlanetDefinition`, and one entry in `PLANETS` in `src/space/planets.ts`. That file loads the textures when the camera comes near, and draws the sky from an `AirModel`. Put the texture as `8k_<name>.jpg` and `2k_<name>.jpg` in `public/textures`, and record it in `CREDITS.md` and `scripts/space-textures.mjs`.
+3. **Light:** an entry in `SURROUNDINGS` in `src/space/surroundings.ts`. The brightness of the Sun is the same at all planets, as if the camera adapts.
+4. **Flight:** `ORBIT_ALTITUDE` in `src/flight/config.ts`. A body without a solid surface needs no site. `floorAltitude` in `src/flight/world.ts` stops the ship there.
+5. **Site, only with a solid surface:** `SITES` in `src/core/sites.ts` and `SHIP_LANDING_OFFSET` in `src/flight/config.ts`. A site without a booster gets the base from `src/vehicle/moonSite.ts` automatically. Add its colors to `GROUND_LOOKS` in `src/vehicle/grounds.ts`.
+6. **Ground, only with a solid surface:** a file such as `src/people/mars-terrain.ts`, and an entry in `BUILDERS` in `src/people/index.ts`, and in `STRUCTURES` and `RANGE` in `src/people/surface.ts`. The height must not be below zero. The mean color must agree with the color that the planet material uses near the site.
+7. **Interface:** `BODY_ICONS` in `src/view/hud.ts` and `COLORS` in `src/view/orbitMap.ts`.
+8. **Checks:** presets in `dev/space.ts`, starts in `src/debug.ts`, and tests for the position, the landing, the take-off, and the ground.
+
 ## Checks
 
 - `npm run typecheck`, `npm test`, and `npm run build`.

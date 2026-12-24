@@ -17,6 +17,7 @@ import { beardArea, moustacheArea } from '../src/people/facial-hair';
 import { lookOf } from '../src/people/look';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
 import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, footPath, gaitOf, type BoneName, type Motion } from '../src/people/pose';
+import { marsRelief } from '../src/people/mars-terrain';
 import { createTerrain } from '../src/people/terrain-height';
 import { TerrainGrid } from '../src/people/terrain-grid';
 
@@ -191,6 +192,20 @@ describe('terrain', () => {
       for (const r of [0, 50, SITES.earth!.flatRadius * 0.99]) expect(earth.relief(Math.cos(a) * r, Math.sin(a) * r)).toBeCloseTo(0, 9);
       for (const r of [0, 50, 100]) expect(moon.relief(Math.cos(a) * r, Math.sin(a) * r)).toBe(0);
     }
+  });
+
+  it('is flat around the pad of Mars, and never below the planet sphere', () => {
+    const { flatRadius } = SITES.mars!;
+    for (let x = -80; x <= 80; x += 20) expect(marsRelief(x, 30, flatRadius)).toBe(0);
+    let max = 0;
+    for (let x = -8000; x <= 8000; x += 133) {
+      for (let z = -8000; z <= 8000; z += 409) {
+        const height = marsRelief(x, z, flatRadius);
+        expect(height).toBeGreaterThanOrEqual(0);
+        max = Math.max(max, height);
+      }
+    }
+    expect(max).toBeGreaterThan(100);
   });
 
   it('follows the curve of the body', () => {

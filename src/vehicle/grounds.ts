@@ -1,0 +1,21 @@
+import type { BodyId } from '../core/types';
+
+/** The colors around the vehicle on one body, for reflections and for the dust below the engines. */
+export interface GroundLook {
+  /** The ground near the ship, and the surface from a great height. */
+  ground: number;
+  highGround: number;
+  /** The daylight sky at the horizon and at the zenith. They have no effect without an atmosphere. */
+  horizon: number;
+  zenith: number;
+  /** The dark and the bright color of the dust. `null` when the site has its own effects. */
+  dust: readonly [number, number] | null;
+}
+
+const EARTH: GroundLook = { ground: 0x7b7265, highGround: 0x274a73, horizon: 0xe7ebf1, zenith: 0x90adde, dust: null };
+
+export const GROUND_LOOKS: Partial<Record<BodyId, GroundLook>> & { earth: GroundLook } = {
+  earth: EARTH,
+  moon: { ...EARTH, ground: 0x55534f, highGround: 0x55534f, dust: [0x55524e, 0xa8a29a] },
+  mars: { ground: 0x8f6245, highGround: 0x9a6040, horizon: 0xdcc0a0, zenith: 0xa58468, dust: [0x7a5138, 0xc79a74] },
+};

@@ -6,6 +6,7 @@ import { Cast } from './cast';
 import { lighting } from './materials';
 import { Studio } from './studio';
 import { Surface } from './surface';
+import { buildMarsTerrain } from './mars-terrain';
 import { MoonField, type MoonMaps } from './moon-field';
 import type { MoonBuild } from './moon-light.worker';
 import { buildMoonTerrain, buildTerrain, Regolith, type Ground as GroundPatch } from './terrain';
@@ -16,6 +17,9 @@ const MOON_NIGHT = 0.18;
 
 /** A terrain patch exists when the camera is nearer than this to its site, in m. */
 const LOAD_DISTANCE = 150_000;
+
+/** Builds the ground of each site. The ground of the Moon needs a worker, so it has its own code. */
+const BUILDERS: Partial<Record<BodyId, typeof buildTerrain>> = { earth: buildTerrain, mars: buildMarsTerrain };
 
 const DEFAULT_CAPTAIN: CrewMember = { id: 'captain', type: 'adult-female', name: 'Captain', country: 'us', appearance: { hairStyle: 'ponytail', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
 
@@ -32,6 +36,8 @@ export function createPeopleModule(): GameModule {
   const surface = new Surface();
   const grounds = new Map<BodyId, Ground>();
   let moonPatch: ReturnType<typeof buildMoonTerrain> | null = null;
+  /** The ground near the camera. The lamps and the hill shadows use its frame. */
+  let current: GroundPatch | null = null;
   let exitRequested = false;
   let enterRequested = false;
   let skipRequested = false;
@@ -61,7 +67,9 @@ export function createPeopleModule(): GameModule {
         terrain = patch;
         moonPatch = patch;
       } else {
-        terrain = buildTerrain(site, ctx.bodies[site.body].radius, ctx.quality === 'low');
+        const build = BUILDERS[site.body];
+        if (!build) return null;
+        terrain = build(site, ctx.bodies[site.body].radius, ctx.quality === 'low');
       }
       ctx.scene.add(terrain.group);
       ground = { site, terrain, regolith };
@@ -84,6 +92,7 @@ export function createPeopleModule(): GameModule {
       const height = ctx.cameraPosition.distanceTo(ctx.ephemeris.position(site.body, ctx.state.time, new Vector3())) - body.radius;
       ground.terrain.group.visible = near && ground.terrain.setViewHeight(height);
       if (!near) continue;
+      current = ground.terrain;
       const frame = siteFrame(site, body, ctx.ephemeris, ctx.state.time);
       ground.terrain.group.quaternion.copy(frame.orientation);
       ground.terrain.group.eye = ctx.cameraPosition;
@@ -132,6 +141,9 @@ export function createPeopleModule(): GameModule {
   return {
     init(ctx) {
       loadMoon(ctx);
+      terrainShade.toSite.onRenderUpdate(() => {
+        if (current) terrainShade.toSite.value.copy(current.group.matrixWorld).invert();
+      });
       ctx.scene.add(studio.group, boarding.group, surface.group);
       studio.group.visible = boarding.group.visible = surface.group.visible = false;
       ctx.bus.on('crewReady', ({ crew }) => {
@@ -160,7 +172,7 @@ export function createPeopleModule(): GameModule {
       const step = dt.real;
       const stage = state.phase === 'crew';
       lighting.studio.value = stage ? 1 : 0;
-      lighting.air.value = stage || state.ship.referenceBody === 'earth' ? 1 : 0;
+      lighting.air.value = stage || ctx.bodies[state.ship.referenceBody].atmosphere ? 1 : 0;
       ctx.groundClearance = null;
       lighting.gain.value = stage ? 1 / Math.max(0.05, ctx.renderer.toneMapping ? ctx.renderer.toneMappingExposure : 1) : 1;
 
@@ -200,7 +212,7 @@ export function createPeopleModule(): GameModule {
         const ground = grounds.get(body);
         if (ground) {
           const frame = siteFrame(ground.site, ctx.bodies[body], ctx.ephemeris, state.time);
-          surface.update(ctx, frame, step, ground.terrain.ground, ground.regolith, ground.terrain === moonPatch ? moonPatch.rocks : null);
+          surface.update(ctx, frame, step, ground.terrain.ground, ground.regolith, ground.terrain.rocks ?? null);
           const inverse = frame.orientation.clone().invert();
           ctx.groundClearance = (point) => {
             const local = point.clone().sub(frame.origin).applyQuaternion(inverse);

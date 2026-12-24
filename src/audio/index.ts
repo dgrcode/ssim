@@ -1,3 +1,4 @@
+import { stepSurface } from '../core/ground';
 import type { AlertLevel, GameModule } from '../core/types';
 import { fetchSteps } from './footsteps';
 import { computeMix, countdownBeat, raisedAlert, type Mix } from './mix';
@@ -104,7 +105,7 @@ export function createAudioModule(): GameModule {
         if (rank || (state.ship.crashIndicator && !before.crash)) synth?.alert(rank || 2);
       }
       if (state.phase === 'surface' && before.phase === 'surface' && state.captain.grounded && !before.grounded) {
-        synth?.step({ surface: state.ship.landedOn === 'moon' ? 'regolith' : 'grass', distance: 0, height: 1.8, pan: 0 }, mix.world * 1.5);
+        synth?.step({ surface: stepSurface(state.ship.landedOn), distance: 0, height: 1.8, pan: 0 }, mix.world * 1.5);
       }
 
       Object.assign(before, {

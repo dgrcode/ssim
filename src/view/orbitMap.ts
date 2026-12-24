@@ -6,7 +6,7 @@ import { orbitPath, shipOrbit, timeToReach, type OrbitStatus } from './orbit';
 
 /** The radius of the map in its own units. */
 const SIZE = 100;
-const COLORS: Partial<Record<BodyId, string>> = { sun: '#ffcf6b', earth: '#4a86cf', moon: '#a8a6a1' };
+const COLORS: Partial<Record<BodyId, string>> = { sun: '#ffcf6b', earth: '#4a86cf', moon: '#a8a6a1', mars: '#c1693f' };
 const TITLES: Record<OrbitStatus, string> = { stable: 'Stable orbit', impact: 'Impact', air: 'Enters atmosphere', leaving: 'Leaving', guided: 'Autopilot' };
 
 /** A round map of the nearest body and of the orbit of the ship. The view is perpendicular to the orbit. */

@@ -14,6 +14,9 @@ export function createEnvironment() {
   /** From 0 (inside an atmosphere with a sky) to 1 (black sky). */
   const space = uniform(0);
   const ground = uniform(new Color(0x6b6256));
+  /** The colors of the daylight sky. */
+  const horizon = uniform(new Color(0.8, 0.84, 0.88));
+  const zenith = uniform(new Color(0.28, 0.42, 0.72));
   /** The strength of the floodlights of the launch pad at night. */
   const flood = uniform(0);
 
@@ -23,21 +26,21 @@ export function createEnvironment() {
     const h = dot(direction, up);
     const soft = blur.mul(blur).add(0.015);
     const dusk = mix(vec3(1.1, 0.72, 0.5), vec3(1, 1, 1), day);
-    const sky = mix(vec3(0.8, 0.84, 0.88), vec3(0.28, 0.42, 0.72), pow(max(h, 0), 0.45)).mul(dusk);
+    const sky = mix(horizon, zenith, pow(max(h, 0), 0.45)).mul(dusk);
     const clouds = smoothstep(0.05, 0.6, mx_noise_float(direction.mul(vec3(3, 9, 3)))).mul(float(1).sub(blur)).mul(0.35);
     const blackSky = vec3(0.012, 0.014, 0.02);
     const above = mix(sky.add(clouds).mul(day.mul(0.95).add(0.05)), blackSky, space);
     const patches = mx_noise_float(direction.mul(7)).mul(float(1).sub(blur)).mul(0.25).add(1);
     const below = ground.mul(patches).mul(day.mul(0.9).add(0.1));
-    const haze = vec3(0.85, 0.86, 0.86).mul(day).mul(float(1).sub(space));
+    const haze = horizon.mul(1.03).mul(day).mul(float(1).sub(space));
     const base = mix(below, above, smoothstep(soft.negate(), soft, h));
-    const horizon = max(float(1).sub(h.abs().div(soft.add(0.09))), 0).mul(0.45);
+    const edge = max(float(1).sub(h.abs().div(soft.add(0.09))), 0).mul(0.45);
     const studio = smoothstep(0.25, 0.9, dot(direction, sun)).mul(0.35).mul(day.max(space));
     const lamps = vec3(0.55, 0.5, 0.42).mul(flood).mul(max(float(1).sub(h.abs()), 0.15));
-    return mix(base, haze, horizon).add(studio).add(lamps);
+    return mix(base, haze, edge).add(studio).add(lamps);
   })();
 
-  return { up, sun, day, space, ground, flood, node };
+  return { up, sun, day, space, ground, horizon, zenith, flood, node };
 }
 
 export type Environment = ReturnType<typeof createEnvironment>;

@@ -8,6 +8,7 @@ import { airFactor, approach, clamp01, doorWanted, HULL_RADIUS, legsWanted, reen
 import { createEnvironment, createMaterials, paint } from './materials';
 import { createClouds, type CloudLight } from './clouds';
 import { createLaunchEffects } from './launchEffects';
+import { GROUND_LOOKS } from './grounds';
 import { createMoonSite } from './moonSite';
 import { createParticles, type ParticleSpawn } from './particles';
 import { createExhaust, createGlow } from './plumes';
@@ -63,7 +64,18 @@ export function createVehicleModule(): GameModule {
     const shipJets = createThrusters(halo, { top: 35, base: 15, topRadius: HULL_RADIUS + 0.1, baseRadius: HULL_RADIUS + 0.1 });
     vehicle.booster.group.add(boosterJets.group);
     vehicle.ship.group.add(shipJets.group);
-    const moon = createMoonSite(environment, materials);
+    /** The sites with the base from `moonSite.ts`, with the dust that the engines blow away. */
+    const bases = (Object.keys(SITES) as BodyId[]).filter((id) => id !== 'earth' && !SITES[id]!.usesBooster).map((id) => {
+      const { group } = createMoonSite(environment, materials);
+      const { mu, radius } = ctx.bodies[id];
+      const [dark, bright] = GROUND_LOOKS[id]?.dust ?? GROUND_LOOKS.moon!.dust!;
+      const dust = createParticles(puff, ctx.quality === 'low' ? 200 : 500, dark, bright);
+      const color = new Color(bright);
+      const moonColor = new Color(GROUND_LOOKS.moon!.dust![1]);
+      const sheet = createDustSheet([color.r / moonColor.r, color.g / moonColor.g, color.b / moonColor.b]);
+      group.add(dust.sprite, sheet.mesh);
+      return { id, group, dust, sheet, gravity: mu / (radius * radius) };
+    });
 
     const engineLight = new PointLight(0xffa25c, 0, 0, 2);
     const vapor = createParticles(puff, 260, 0x9aa0a8, 0xf4f5f6);
@@ -73,14 +85,11 @@ export function createVehicleModule(): GameModule {
     );
     const ice = paint(environment, { color: 0xe8eef4, roughness: 0.35 });
     const launch = createLaunchEffects(clouds, ice);
-    const dust = createParticles(puff, ctx.quality === 'low' ? 200 : 500, 0x55524e, 0xa8a29a);
     const fire = createGlow(halo, 0xff7a20, true);
     const blaze = createGlow(halo, 0xffdc9a, true);
     const padLight = new PointLight(0xff8b33, 0, 0, 2);
     padLight.position.set(0, 14, 16);
     earth.group.add(clouds.group, launch.ice, vapor.sprite, fire.sprite, blaze.sprite, padLight);
-    const sheet = createDustSheet();
-    moon.group.add(dust.sprite, sheet.mesh);
 
     const separation = new Group();
     const burst = createParticles(puff, 140, 0x8a8f99, 0xffffff);
@@ -88,8 +97,8 @@ export function createVehicleModule(): GameModule {
     flash.sprite.position.y = BOOSTER_HEIGHT;
     separation.add(burst.sprite, flash.sprite);
 
-    ctx.scene.add(vehicle.ship.group, vehicle.booster.group, earth.group, moon.group, separation, engineLight);
-    return { ...vehicle, boosterJets, shipJets, earth, moon, engineLight, fire, blaze, padLight, vapor, clouds, launch, dust, sheet, burst, flash, separation };
+    ctx.scene.add(vehicle.ship.group, vehicle.booster.group, earth.group, ...bases.map(({ group }) => group), separation, engineLight);
+    return { ...vehicle, boosterJets, shipJets, earth, bases, engineLight, fire, blaze, padLight, vapor, clouds, launch, burst, flash, separation };
   }
 
   const world = new Vector3();
@@ -121,7 +130,10 @@ export function createVehicleModule(): GameModule {
     environment.day.value = day;
     const altitude = state.environment.altitude;
     environment.space.value = body.atmosphere ? smooth(12_000, 70_000, altitude) : 1;
-    environment.ground.value.set(body.id === 'moon' ? 0x55534f : altitude > 30_000 ? 0x274a73 : 0x7b7265);
+    const look = GROUND_LOOKS[body.id] ?? GROUND_LOOKS.earth;
+    environment.ground.value.set(altitude > 30_000 ? look.highGround : look.ground);
+    environment.horizon.value.set(look.horizon);
+    environment.zenith.value.set(look.zenith);
     const nearPad = body.id === 'earth' ? 1 - smooth(200, 2000, altitude) : 0;
     environment.flood.value = (1 - day) * nearPad * 0.6;
     return day;
@@ -135,7 +147,7 @@ export function createVehicleModule(): GameModule {
     for (; animation.emit >= 1; animation.emit--) emit();
   }
 
-  function moonDust(p: ReturnType<typeof build>, below: Vector3, throttle: number, dt: number): void {
+  function baseDust(p: ReturnType<typeof build>['bases'][number], below: Vector3, throttle: number, dt: number): void {
     const near = throttle * (1 - smooth(8, 70, below.y));
     p.sheet.set(below.x, below.z, near, animation.time);
     if (near <= 0.01 || Math.hypot(below.x, below.z) > 250) return;
@@ -152,7 +164,7 @@ export function createVehicleModule(): GameModule {
       spawn.shade = Math.random();
       spawn.heat = 0;
       spawn.drag = 0;
-      spawn.lift = -1.62;
+      spawn.lift = -p.gravity;
       p.dust.spawn(spawn);
     });
   }
@@ -266,7 +278,7 @@ export function createVehicleModule(): GameModule {
       const { time } = animation;
 
       if (phase === 'launchpad' && animation.phase !== 'launchpad') {
-        for (const system of [p.launch, p.dust, p.vapor, p.burst]) system.clear();
+        for (const system of [p.launch, ...p.bases.map(({ dust }) => dust), p.vapor, p.burst]) system.clear();
         animation.wasAttached = attached;
         animation.separation = 0;
       }
@@ -326,7 +338,6 @@ export function createVehicleModule(): GameModule {
       p.reentry.set(airVelocity.applyQuaternion(inverse.copy(ship.orientation).invert()), heating, time);
 
       const earthFrame = place(ctx, 'earth', p.earth.group);
-      const moonFrame = place(ctx, 'moon', p.moon.group);
       const boosterActive = boosterThrottle >= shipThrottle;
 
       if (p.earth.group.visible) {
@@ -345,9 +356,11 @@ export function createVehicleModule(): GameModule {
         p.vapor.update(step, daylight);
       }
       if (!p.earth.group.visible) p.launch.clear();
-      if (p.moon.group.visible) {
-        moonDust(p, inSite(moonFrame, ship.position, local), shipThrottle, step);
-        p.dust.update(step, daylight);
+      for (const base of p.bases) {
+        const frame = place(ctx, base.id, base.group);
+        if (!base.group.visible) continue;
+        baseDust(base, inSite(frame, ship.position, local), shipThrottle, step);
+        base.dust.update(step, daylight);
       }
     },
   };

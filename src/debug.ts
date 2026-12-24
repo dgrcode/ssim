@@ -1,10 +1,11 @@
 import { Vector3 } from 'three';
 import { SITES, siteFrame } from './core/sites';
-import type { GameContext, GameModule, GameState } from './core/types';
+import { nextMorning } from './core/startTime';
+import type { BodyId, GameContext, GameModule, GameState } from './core/types';
 import { defaultCaptain } from './view/crew';
 
 /** The places where the debug page can start, in the order of a trip. */
-const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night'] as const;
+const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night', 'mars-orbit', 'mars-landing', 'mars-surface'] as const;
 type Start = (typeof STARTS)[number];
 
 const STEP = 1 / 60;
@@ -56,6 +57,19 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   bus.send('action');
   skip((s) => s.phase === 'space' && s.booster.landed);
   if (reached('earth-orbit')) return;
+
+  const [planet, place] = start.split('-') as [BodyId, string];
+  if (planet === 'mars') {
+    bus.send('setTarget', { body: planet });
+    skip((s) => s.ship.referenceBody === planet && s.ship.autopilot === 'orbit');
+    if (place === 'orbit') return;
+    bus.send('land');
+    if (place === 'landing') return skip((s) => s.phase === 'landing' && s.environment.altitude < 3000);
+    skip((s) => s.phase === 'landed');
+    state.time = nextMorning(SITES[planet]!, ctx.bodies[planet], ctx.ephemeris, state.time);
+    flight.update(ctx, { real: STEP, game: 0 });
+    return;
+  }
 
   bus.send('setTarget', { body: 'moon' });
   skip((s) => s.ship.referenceBody === 'moon' && s.ship.autopilot === 'orbit');

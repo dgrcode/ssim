@@ -18,7 +18,7 @@ import { TerrainGrid } from './terrain-grid';
 import { EARTH_LANDING_SPOT, MOON_PAD_RADIUS, SHIP_LANDING_SPOT } from '../vehicle/layout';
 
 /** The flat ground is this far below the mean radius, so that pad structures at ground level stay above it. */
-const SINK = 0.03;
+export const SINK = 0.03;
 const FADE_START = 0.68;
 const UP = new Vector3(0, 1, 0);
 /** The height of the pad surfaces that the vehicle module draws, or -Infinity away from a pad. */
@@ -43,7 +43,7 @@ function groundColor(terrain: Terrain, x: number, z: number, out: Color): Color 
 }
 
 /** Makes an opaque inner mesh and a fading outer mesh from the grid. */
-function gridMeshes(grid: TerrainGrid, paint: (x: number, z: number, out: Color) => Color, height: (ring: number, seg: number) => number, keep: (x: number, z: number) => boolean) {
+export function gridMeshes(grid: TerrainGrid, paint: (x: number, z: number, out: Color) => Color, height: (ring: number, seg: number) => number, keep: (x: number, z: number) => boolean) {
   const { radii, segments } = grid;
   const extent = grid.terrain.extent;
   const count = radii.length * segments;
@@ -93,7 +93,7 @@ function gridMeshes(grid: TerrainGrid, paint: (x: number, z: number, out: Color)
 }
 
 /** `presence` fades both meshes. All materials are transparent, so that a fade does not compile a new shader. */
-function addFaded(group: Group, geometries: BufferGeometry[], presence: Node<'float'>, make: () => ReturnType<typeof litMaterial>) {
+export function addFaded(group: Group, geometries: BufferGeometry[], presence: Node<'float'>, make: () => ReturnType<typeof litMaterial>) {
   geometries.forEach((geometry, i) => {
     const material = make();
     material.transparent = true;
@@ -135,7 +135,7 @@ function instanced(group: Group, height: HeightAt, geometry: BufferGeometry, ite
   group.add(mesh);
 }
 
-function paintGeometry(geometry: BufferGeometry, tint: (y: number) => Color) {
+export function paintGeometry(geometry: BufferGeometry, tint: (y: number) => Color) {
   const p = geometry.getAttribute('position');
   const colors = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
@@ -239,9 +239,11 @@ export interface Ground {
   ground: HeightAt;
   /** True where the ground has no pad. */
   soft(x: number, z: number): boolean;
+  /** The rocks that a person cannot walk through. */
+  rocks?: RockField;
 }
 
-function fader(details: Group, presence: { value: number }, start: number, end: number) {
+export function fader(details: Group, presence: { value: number }, start: number, end: number) {
   return (height: number) => {
     const t = Math.min(1, Math.max(0, (height - start) / (end - start)));
     presence.value = 1 - t * t * (3 - 2 * t);
@@ -259,9 +261,6 @@ export function buildMoonTerrain(field: MoonField, worker: Worker, lowQuality: b
   group.add(surface.mesh, details);
   const rocks = moonRocks(field, height, lowQuality);
   details.add(...rocks.meshes);
-  terrainShade.toSite.onRenderUpdate(() => {
-    terrainShade.toSite.value.copy(group.matrixWorld).invert();
-  });
   const fade = fader(details, presence, 10000, 28000);
   return {
     group,

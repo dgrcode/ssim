@@ -76,6 +76,13 @@ describe('ephemeris', () => {
     expect(elongation('2024-04-08T18:17:00Z')).toBeLessThan(0.5);
   });
 
+  it('puts Mars at its known distance and season', () => {
+    const close = fromTo('earth', 'mars', time('2020-10-06T14:00:00Z')).length();
+    expect(Math.abs(close - 6.207e10)).toBeLessThan(5e7);
+    const solstice = time('2023-07-12T12:00:00Z');
+    expect(latitude(toBody('mars', solstice, fromTo('mars', 'sun', solstice)))).toBeCloseTo(25.2, 0);
+  });
+
   it('gives a smooth velocity that agrees with the position', () => {
     const t = time('2026-12-23T12:00:00Z');
     for (const id of ['earth', 'moon'] as const) {

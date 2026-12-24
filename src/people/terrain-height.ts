@@ -1,6 +1,6 @@
 import type { Site } from '../core/sites';
 
-/** The height field of the ground around the Earth site, in the site frame: x is east and z is south. */
+/** The height field of the ground around a site, in the site frame: x is east and z is south. */
 export interface Terrain {
   /** Planet radius in m. */
   radius: number;
@@ -57,8 +57,9 @@ function earthRelief(x: number, z: number, flat: number): number {
   return natural * (dunes + hills);
 }
 
-export function createTerrain(site: Site, radius: number): Terrain {
-  const relief = (x: number, z: number) => earthRelief(x, z, site.flatRadius) * (1 - smooth(EXTENT * 0.75, EXTENT * 0.98, Math.hypot(x, z)));
+/** `shape` gives the height above the mean radius. */
+export function createTerrain(site: Site, radius: number, shape: (x: number, z: number, flatRadius: number) => number = earthRelief): Terrain {
+  const relief = (x: number, z: number) => shape(x, z, site.flatRadius) * (1 - smooth(EXTENT * 0.75, EXTENT * 0.98, Math.hypot(x, z)));
   return {
     radius,
     flatRadius: site.flatRadius,

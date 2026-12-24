@@ -1,5 +1,6 @@
 import { BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
-import type { GameContext } from '../core/types';
+import type { BodyId, GameContext } from '../core/types';
+import { stepSurface } from '../core/ground';
 import type { Site, SiteFrame } from '../core/sites';
 import { EARTH_LANDING_SPOT, SHIP_DOOR_LOCAL, TOWER_POSITION } from '../vehicle/layout';
 import { Anchored } from './anchored';
@@ -24,19 +25,22 @@ const QUAD_REACH = 2.7;
 /** The time in s after which the captain gets on from the place that they reached. */
 const APPROACH_SECONDS = 4;
 /** How far the captain can go from the site center, in m. */
-const RANGE = { earth: 1900, moon: 4000 };
+const RANGE: Partial<Record<BodyId, number>> = { earth: 1900, moon: 4000, mars: 1900 };
 /** The distance in m from the door to the lift. It keeps the walk camera out of the hull. */
 const BOOM = 6.2;
 /** The structures of the launch sites that block the way. See the site files of the vehicle module. */
-const STRUCTURES: Record<'earth' | 'moon', Circle[]> = {
+/** The habitats and tanks of the base on the Moon and on Mars. */
+const BASE: Circle[] = [
+  { x: 62, z: -18, r: 9 }, { x: 64, z: 8, r: 8 }, { x: 78, z: -4, r: 10 }, { x: 58, z: 34, r: 9 }, { x: 80, z: 24, r: 7 },
+  { x: -55, z: -20, r: 4 }, { x: -58, z: -8, r: 4 }, { x: -55, z: 4, r: 4 },
+];
+const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
   earth: [
     { x: TOWER_POSITION.x, z: TOWER_POSITION.z, r: 8 }, { x: 0, z: 0, r: 9 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
     { x: 120, z: -55, r: 6 }, { x: 124, z: -40, r: 6 }, { x: 120, z: -25, r: 6 }, { x: -68, z: 22, r: 8 },
   ],
-  moon: [
-    { x: 62, z: -18, r: 9 }, { x: 64, z: 8, r: 8 }, { x: 78, z: -4, r: 10 }, { x: 58, z: 34, r: 9 }, { x: 80, z: 24, r: 7 },
-    { x: -55, z: -20, r: 4 }, { x: -58, z: -8, r: 4 }, { x: -55, z: 4, r: 4 },
-  ],
+  moon: BASE,
+  mars: BASE,
 };
 
 interface Member {
@@ -166,7 +170,7 @@ export class Surface {
     this.foot.y = ground(this.foot.x, this.foot.z) + 0.01;
     this.yaw = Math.atan2(-this.outward.x, -this.outward.z);
 
-    this.obstacles = [{ x: ship.x, z: ship.z, r: SHIP_CLEARANCE }, ...STRUCTURES[site.body === 'earth' ? 'earth' : 'moon']];
+    this.obstacles = [{ x: ship.x, z: ship.z, r: SHIP_CLEARANCE }, ...(STRUCTURES[site.body] ?? [])];
 
     this.lift.group.position.set(this.foot.x, 0, this.foot.z);
     this.lift.group.rotation.set(0, this.yaw, 0);
@@ -337,7 +341,7 @@ export class Surface {
       if (body.position.y > world.ground(rock.x, rock.z) + rock.top) this.below.add(rock);
       if (!this.below.has(rock)) avoidCircle(moving, rock.x, rock.z, rock.r + reach);
     }
-    guideBack(moving, 0, 0, RANGE.moon, dt);
+    guideBack(moving, 0, 0, RANGE[this.site.body] ?? 1900, dt);
     body.position.set(moving.x, body.position.y, moving.z);
     body.velocity.set(moving.vx, body.velocity.y, moving.vz);
     model.update(body, world.gravity);
@@ -368,11 +372,11 @@ export class Surface {
 
   /** Points the lamps of the quad and of the helmets. The captain comes first, because the number of lamps has a limit. */
   private updateLamps(ctx: GameContext, dt: number) {
-    const onMoon = this.site?.body === 'moon';
-    this.helmetPower += ((onMoon && this.dark ? 1 : 0) - this.helmetPower) * Math.min(1, dt * 5);
+    const hasLamps = this.site?.body !== 'earth';
+    this.helmetPower += ((hasLamps && this.dark ? 1 : 0) - this.helmetPower) * Math.min(1, dt * 5);
     lighting.lamps.value = this.helmetPower;
     const lamps: Lamp[] = [];
-    if (onMoon && this.quad) {
+    if (this.site?.body === 'moon' && this.quad) {
       const place = new Matrix4().compose(this.quad.body.position, this.quad.body.orientation, new Vector3(1, 1, 1));
       lamps.push({ position: LAMP.clone().applyMatrix4(place), direction: QUAD_LAMP.direction.clone().transformDirection(place), power: this.quadPower, reach: QUAD_LAMP.reach });
     }
@@ -422,7 +426,7 @@ export class Surface {
       const { x, z } = this.fromQuad(this.stand.side * STEP.x, STEP.z - dims.limb * 0.6);
       regolith?.step(x, z, body.yaw + yaw, dims.limb * 2.2, dims.limb * 3.5);
       regolith?.puff(x, z, 0, 0, 14);
-      ctx.bus.send('footstep', { surface: regolith ? 'regolith' : 'grass', distance: 0, height: dims.height, pan: 0 });
+      ctx.bus.send('footstep', { surface: stepSurface(this.site?.body ?? null), distance: 0, height: dims.height, pan: 0 });
     }
     if (!this.leaving && arrives(PLANTS.board)) ctx.bus.send('footstep', { surface: 'metal', distance: 0, height: dims.height, pan: 0 });
 
@@ -507,7 +511,7 @@ export class Surface {
         const fall = walker.vy;
         const heightBefore = walker.y;
         stepWalker(walker, command, world, dt);
-        if (member === captain) guideBack(walker, 0, 0, RANGE[site.body === 'earth' ? 'earth' : 'moon'], dt);
+        if (member === captain) guideBack(walker, 0, 0, RANGE[site.body] ?? 1900, dt);
         for (const o of this.obstacles) avoidCircle(walker, o.x, o.z, o.r);
         for (const rock of rocks?.solid(walker.x, walker.z) ?? []) avoidCircle(walker, rock.x, rock.z, rock.r + 0.2);
         const parked = this.quad?.model.group.visible ? this.quad.body.position : null;
@@ -546,7 +550,7 @@ export class Surface {
         const forward = contactForward(motion as 'walk' | 'run' | 'hop', dims, speed) * direction;
         const x = walker.x + Math.cos(member.yaw) * side * dims.hip - Math.sin(member.yaw) * forward;
         const z = walker.z - Math.sin(member.yaw) * side * dims.hip - Math.cos(member.yaw) * forward;
-        if (member === captain) ctx.bus.send('footstep', { surface: regolith ? 'regolith' : 'grass', distance: 0, height: dims.height, pan: side * 0.1 });
+        if (member === captain) ctx.bus.send('footstep', { surface: stepSurface(this.site?.body ?? null), distance: 0, height: dims.height, pan: side * 0.1 });
         regolith?.step(x, z, member.yaw, dims.limb * 2.2, dims.limb * 3.5);
         regolith?.puff(x, z, walker.vx, walker.vz, motion === 'hop' ? 34 : 14);
       }
