@@ -85,6 +85,8 @@ export class CameraRig {
   /** Rotation from the cockpit axes to the world axes. */
   readonly cockpitOrientation = new Quaternion();
   private orbit = { yaw: 0, pitch: -0.18, zoom: 1 };
+  /** The distance in m from the camera to the captain on a surface. */
+  private walkDistance = 5.5;
   private look = { yaw: 0, pitch: COCKPIT_PITCH };
   private chaseYaw = 0;
   private heading = new Vector3();
@@ -149,6 +151,8 @@ export class CameraRig {
 
     const drag = { yaw: -input.dragX * 0.005 - input.stickX * dt * 2, pitch: -input.dragY * 0.005 + input.stickY * dt * 1.5 };
     this.orbit.zoom = clamp(this.orbit.zoom * Math.exp(input.zoom * 0.001), 0.6, 8);
+
+    this.walkDistance += ((state.captain.quad === 'driving' ? 6.8 : 5.5) - this.walkDistance) * Math.min(1, dt * 2);
 
     const pose: Pose = { offset: new Vector3(), quaternion: new Quaternion(), fov: BASE_FOV };
     this.updateCockpitBasis(ctx, dt);
@@ -284,7 +288,7 @@ export class CameraRig {
     const forward = new Vector3(0, 0, -1).applyQuaternion(captain.orientation).projectOnPlane(up).normalize();
     const pitch = clamp(captain.lookPitch - 0.18, -1.3, 0.9);
     const direction = forward.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch));
-    pose.offset.copy(up).multiplyScalar(height).addScaledVector(direction, (captain.quad === 'driving' ? -6.8 : -5.5) * this.orbit.zoom);
+    pose.offset.copy(up).multiplyScalar(height).addScaledVector(direction, -this.walkDistance * this.orbit.zoom);
     lookRotation(direction, up, pose.quaternion);
   }
 

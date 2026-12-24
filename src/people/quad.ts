@@ -93,6 +93,7 @@ export class Quad {
   }
 
   update(command: QuadCommand, world: QuadWorld, dt: number): void {
+    if (dt <= 0) return;
     const count = Math.max(1, Math.ceil(dt / STEP));
     for (let i = 0; i < count; i++) this.step(command, world, dt / count);
   }

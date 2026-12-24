@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import type { Dims } from './dims';
 
 export const BONE_NAMES = [
@@ -21,16 +22,16 @@ export interface Pose {
  * - `air`: in a jump.
  * - `crawl`: a baby on the ground.
  * - `held`: a baby in the arms of a crew member.
- * - `ride`: on the seat of the quad, with the hands on the handlebar.
+ * - `ride`: on the quad, or on the way to its seat. The limbs go to the points of `reach`.
  */
 export type Motion = 'idle' | 'walk' | 'run' | 'hop' | 'air' | 'crawl' | 'held' | 'ride';
 
-/** The places of the hands and the feet of a rider. Lengths are in m. */
-export interface SeatPose {
-  /** The ankle, forward from the hips, above the origin of the person, and to the side. */
-  foot: { forward: number; height: number; right: number };
-  /** The hand, forward and down from the shoulder, and to the side from the middle. */
-  hand: { forward: number; down: number; right: number };
+/** Points in the frame of the person that the limbs reach. The order is left, right. */
+export interface Reach {
+  /** The wrists. */
+  hands: readonly [Vector3, Vector3];
+  /** The ankles. */
+  feet: readonly [Vector3, Vector3];
   /** The angle in rad that the trunk leans forward. */
   lean: number;
 }
@@ -58,7 +59,7 @@ export interface PoseInput {
   /** The height of the ground relative to the origin of the person, at a point forward and to the right in m. */
   floor?: (forward: number, right: number) => number;
   /** For `ride`. */
-  seat?: SeatPose;
+  reach?: Reach;
   /** The angle in rad of the handlebar, for `ride`. Positive values turn left. */
   turn?: number;
 }
@@ -211,33 +212,48 @@ function stride(dims: Dims, out: Pose, motion: Stride, phase: number, speed: num
   placeFeet(dims, out, feet, wanted - crouch * dims.hipY * 0.2);
 }
 
-function ride(dims: Dims, out: Pose, seat: SeatPose, turn: number) {
+/**
+ * The angles of a limb with two parts that ends at `target`, relative to its first joint.
+ * `bend` is -1 for a knee and 1 for an elbow. A target out of reach gives the nearest possible limb.
+ */
+function solveLimb(target: Vector3, upper: number, lower: number, bend: -1 | 1): { swing: number; splay: number; joint: number } {
+  const reach = Math.min((upper + lower) * 0.998, Math.max(Math.abs(upper - lower) + 0.04, target.length()));
+  const point = target.clone().setLength(reach);
+  const joint = Math.acos(Math.min(1, Math.max(-1, (reach ** 2 - upper ** 2 - lower ** 2) / (2 * upper * lower))));
+  const along = upper + lower * Math.cos(joint);
+  const splay = Math.asin(Math.min(0.97, Math.max(-0.97, point.x / along)));
+  const swing = Math.atan2(-point.z, -point.y) - Math.atan2(bend * lower * Math.sin(joint), along * Math.cos(splay));
+  return { swing: Math.atan2(Math.sin(swing), Math.cos(swing)), splay, joint: bend * joint };
+}
+
+/** The shoulder joint of a person whose trunk leans forward. The hips are at their rest position. */
+function shoulderOf(dims: Dims, sign: -1 | 1, lean: number): Vector3 {
+  const above = dims.spine * 0.7 + dims.chest - dims.limb * 0.9;
+  return new Vector3(sign * dims.shoulder, dims.hipY + dims.spine * 0.3 + above * Math.cos(lean), -above * Math.sin(lean));
+}
+
+/** The wrist of an arm that hangs down. */
+export function armRest(dims: Dims, sign: -1 | 1, lean: number): Vector3 {
+  const arm = (dims.upperArm + dims.foreArm) * 0.97;
+  return shoulderOf(dims, sign, lean).add(new Vector3(sign * arm * 0.14, -arm * 0.98, -arm * 0.1));
+}
+
+function ride(dims: Dims, out: Pose, { hands, feet, lean }: Reach, turn: number) {
   const a = out.angles;
-  a.spine[0] = -seat.lean;
-  a.head[0] = seat.lean;
+  a.spine[0] = -lean;
+  a.head[0] = lean * 0.8;
   a.head[1] = turn * 0.6;
-  for (const [side, sign] of [['L', -1], ['R', 1]] as const) {
-    const { foot, hand } = seat;
-    const down = dims.hipY - foot.height;
-    let splay = 0;
-    for (let pass = 0; pass < 3; pass++) {
-      bendLeg(dims, out, side, { forward: foot.forward, height: dims.hipY - down / Math.cos(splay), pitch: 0 }, dims.hipY);
-      splay = Math.asin(Math.min(0.8, (foot.right - dims.hip) / (dims.thigh + dims.shin * Math.cos(a[`knee${side}`][0]))));
-    }
-    a[`hip${side}`][2] = sign * splay;
-    const forward = hand.forward + sign * Math.sin(turn) * hand.right;
-    const { upperArm: upper, foreArm: fore } = dims;
-    let spread = 0;
-    let bend = 0;
-    for (let pass = 0; pass < 3; pass++) {
-      const reach = Math.min((upper + fore) * 0.995, Math.hypot(forward, hand.down / Math.cos(spread)));
-      const lead = Math.acos((upper ** 2 + reach ** 2 - fore ** 2) / (2 * upper * reach));
-      bend = Math.acos(Math.min(1, Math.max(-1, (reach ** 2 - upper ** 2 - fore ** 2) / (2 * upper * fore))));
-      a[`shoulder${side}`][0] = Math.atan2(forward, hand.down / Math.cos(spread)) - lead + seat.lean;
-      spread = Math.asin(Math.min(0.8, (hand.right - dims.shoulder) / (upper + fore * Math.cos(bend))));
-    }
-    a[`shoulder${side}`][2] = sign * spread;
-    a[`elbow${side}`][0] = bend;
+  for (const [i, side, sign] of [[0, 'L', -1], [1, 'R', 1]] as const) {
+    const drop = dims.limb * 0.3;
+    const leg = solveLimb(feet[i].clone().sub(new Vector3(sign * dims.hip, dims.hipY - drop, 0)), dims.thigh - drop, dims.shin, -1);
+    a[`hip${side}`][0] = leg.swing;
+    a[`hip${side}`][2] = leg.splay;
+    a[`knee${side}`][0] = leg.joint;
+    a[`ankle${side}`][0] = Math.min(0.6, Math.max(-0.7, -leg.swing - leg.joint));
+    const arm = solveLimb(hands[i].clone().sub(shoulderOf(dims, sign, lean)).applyAxisAngle(new Vector3(1, 0, 0), lean), dims.upperArm, dims.foreArm, 1);
+    a[`shoulder${side}`][0] = arm.swing;
+    a[`shoulder${side}`][2] = arm.splay;
+    a[`elbow${side}`][0] = arm.joint;
   }
 }
 
@@ -256,9 +272,7 @@ export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
   a.elbowR[0] = 0.18;
 
   if (motion === 'ride') {
-    if (input.seat) ride(dims, out, input.seat, input.turn ?? 0);
-    a.chest[0] = breathe * 0.012;
-    a.spine[0] -= lean;
+    if (input.reach) ride(dims, out, input.reach, input.turn ?? 0);
     return out;
   }
 

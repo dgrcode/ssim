@@ -7,6 +7,7 @@ import { assignCarriers, holdBaby, type Actor } from './cast';
 import { shellMaterial } from './materials';
 import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
 import { contactForward, cycleLength, footContact, gaitOf, type Motion } from './pose';
+import { DISMOUNT_SECONDS, MOUNT_SECONDS, mountFrame, PLANTS, STAND_X, STEP, type Stand } from './mount';
 import { aimHeadlamp, headlamp } from './headlamp';
 import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
 import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
@@ -20,7 +21,8 @@ const BEND_SECONDS = 1.1;
 const SHIP_CLEARANCE = 7;
 /** The largest distance in m from the captain to the quad, to get on it. */
 const QUAD_REACH = 2.7;
-const MOUNT_SECONDS = 0.55;
+/** The time in s after which the captain gets on from the place that they reached. */
+const APPROACH_SECONDS = 4;
 /** How far the captain can go from the site center, in m. */
 const RANGE = { earth: 1900, moon: 4000 };
 /** The distance in m from the door to the lift. It keeps the walk camera out of the hull. */
@@ -121,6 +123,9 @@ export class Surface {
   /** True while the quad brakes before the captain gets off. */
   private leaving = false;
   private fit: Fit | null = null;
+  /** The time in s of the walk to the side of the quad, or `null`. */
+  private approach: number | null = null;
+  private stand: Stand = { side: -1, x: -STAND_X, z: 0, yaw: 0 };
   /** From 0 (on foot) to 1 (on the seat). */
   private seated = 0;
   /** The angle in rad between the view and the front of the quad. */
@@ -206,6 +211,7 @@ export class Surface {
 
   private placeQuad(ctx: GameContext, site: Site, ground: (x: number, z: number) => number) {
     this.driving = this.leaving = false;
+    this.approach = null;
     this.seated = this.glance = 0;
     this.below.clear();
     headlamp.power.value = 0;
@@ -231,27 +237,64 @@ export class Surface {
     return Math.hypot(captain.walker.x - position.x, captain.walker.z - position.z) < QUAD_REACH && Math.abs(captain.walker.y - position.y) < 1.5;
   }
 
-  /** Gets on the quad when it is near, or stops the quad and gets off. */
+  /** Gets on the quad when it is near, or stops the quad and gets off. A second call changes the direction. */
   toggleQuad(): void {
-    if (this.driving) this.leaving = true;
-    else if (this.canMount) {
-      this.driving = true;
-      this.leaving = false;
-      this.glance = 0;
-      this.tilt.identity();
-    }
+    if (this.driving) this.leaving = !this.leaving;
+    else if (this.approach !== null) this.approach = null;
+    else if (this.canMount) this.approach = 0;
   }
 
-  private getOff(ground: (x: number, z: number) => number, rocks: RockField | null) {
-    const { captain, quad } = this;
-    if (!captain || !quad) return;
-    const { position, yaw } = quad.body;
-    const blocked = ([x, z]: readonly [number, number]) => [...this.obstacles, ...(rocks?.solid(x, z) ?? [])].some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.3);
-    const places = [-1, 1].map((side) => [position.x + Math.cos(yaw) * side * 1.4, position.z - Math.sin(yaw) * side * 1.4] as const);
-    const [x, z] = places.find((place) => !blocked(place)) ?? places[0]!;
-    Object.assign(captain.walker, createWalker(x, ground(x, z), z));
-    captain.yaw = yaw;
-    captain.float = 0;
+  /** The position and the turn of the quad without its pitch and roll, and with them. */
+  private get quadPlace() {
+    const { position, orientation, yaw } = this.quad!.body;
+    const upright = new Quaternion().setFromAxisAngle(UP, yaw);
+    return { position, orientation, upright };
+  }
+
+  private fromQuad(x: number, z: number): Vector3 {
+    const { position, orientation } = this.quadPlace;
+    return new Vector3(x, 0, z).applyQuaternion(orientation).add(position);
+  }
+
+  /** The side of the quad with free space. `first` is the side that the captain uses when both sides are free. */
+  private freeSide(first: -1 | 1, rocks: RockField | null): -1 | 1 {
+    const blocked = (side: number) => {
+      const { x, z } = this.fromQuad(side * STAND_X, 0);
+      return [...this.obstacles, ...(rocks?.solid(x, z) ?? [])].some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.3);
+    };
+    return blocked(first) && !blocked(-first) ? (first === 1 ? -1 : 1) : first;
+  }
+
+  /** Walks to the side of the quad. There the captain starts to get on. */
+  private walkToQuad(member: Member, command: WalkCommand, dt: number, rocks: RockField | null) {
+    const { walker } = member;
+    const { position, orientation } = this.quadPlace;
+    const local = new Vector3(walker.x, walker.y, walker.z).sub(position).applyQuaternion(orientation.clone().invert());
+    const side = this.freeSide(local.x > 0 ? 1 : -1, rocks);
+    const target = this.fromQuad(side * STAND_X, 0);
+    const [dx, dz] = [target.x - walker.x, target.z - walker.z];
+    const distance = Math.hypot(dx, dz);
+    this.approach = (this.approach ?? 0) + dt;
+    if ((distance < 0.16 || this.approach > APPROACH_SECONDS) && walker.grounded) {
+      this.approach = null;
+      this.driving = true;
+      this.leaving = false;
+      this.seated = 0;
+      this.stand = { side, x: local.x, z: local.z, yaw: member.yaw - this.quad!.body.yaw };
+      this.glance = Math.atan2(Math.sin(this.yaw - this.quad!.body.yaw), Math.cos(this.yaw - this.quad!.body.yaw));
+      this.tilt.identity();
+      return;
+    }
+    const speed = Math.min(1.7, 0.35 + distance * 2.2) / Math.max(distance, 0.01);
+    command.vx = dx * speed;
+    command.vz = dz * speed;
+  }
+
+  private getOff(member: Member, ground: (x: number, z: number) => number) {
+    const { x, z } = member.actor.group.position;
+    Object.assign(member.walker, createWalker(x, ground(x, z), z));
+    member.yaw = this.quad!.body.yaw + this.stand.yaw;
+    member.float = member.lean = 0;
     this.driving = this.leaving = false;
     this.jumpHeld = true;
   }
@@ -261,7 +304,7 @@ export class Surface {
     if (!quad || this.site?.body !== 'moon') return;
     const { input } = ctx;
     const { body, model } = quad;
-    const active = this.driving && this.seated > 0.9 && !this.leaving;
+    const active = this.driving && this.seated >= 1 && !this.leaving;
     body.update(active ? { drive: input.moveForward, steer: input.moveX, brake: input.jump } : { drive: 0, steer: 0, brake: true }, world, dt);
 
     const moving = { x: body.position.x, z: body.position.z, vx: body.velocity.x, vz: body.velocity.z };
@@ -313,35 +356,59 @@ export class Surface {
     const wanted = this.driving ? (this.dark ? 1.5 : 0.12) : 0;
     const power = headlamp.power.value + (wanted - headlamp.power.value) * Math.min(1, dt * 5);
     aimHeadlamp(new Matrix4().compose(body.position, body.orientation, new Vector3(1, 1, 1)), LAMP, power);
-
-    if (this.driving && this.leaving && Math.abs(speed) < 0.4 && body.grounded) this.getOff(world.ground, rocks);
   }
 
-  /** Puts the captain on the seat and turns the view with the quad. */
-  private ride(ctx: GameContext, member: Member, dt: number) {
+  /** Moves the captain on, to, and from the seat, and turns the view with the quad. */
+  private ride(ctx: GameContext, member: Member, dt: number, ground: (x: number, z: number) => number, regolith: Regolith | null, rocks: RockField | null) {
     const { body } = this.quad!;
     const { input } = ctx;
-    const { origin, seat } = this.fit!;
     const { actor, walker } = member;
+    const { dims } = actor.person;
+    const before = this.seated;
+    if (!this.leaving) this.seated = Math.min(1, before + dt / MOUNT_SECONDS);
+    else if (before < 1 || (Math.abs(body.speed) < 0.15 && body.grounded)) {
+      if (before >= 1) {
+        const side = this.freeSide(-1, rocks);
+        this.stand = { side, x: side * STAND_X, z: 0, yaw: side * 0.45 };
+      }
+      this.seated = Math.max(0, before - dt / DISMOUNT_SECONDS);
+    }
+
+    const { position, orientation, upright } = this.quadPlace;
+    const inverse = orientation.clone().invert();
+    const floor = (x: number, z: number) => {
+      const at = this.fromQuad(x, z);
+      return ground(at.x, at.z) - at.y;
+    };
+    const bar = barTurn(body);
+    const { origin, yaw, tilt, reach } = mountFrame(dims, this.fit!, this.stand, this.seated, floor, bar, inverse.clone().multiply(upright));
+    const place = origin.applyQuaternion(orientation).add(position);
+    actor.group.position.copy(place);
+    actor.group.quaternion.copy(upright).slerp(orientation, tilt).multiply(new Quaternion().setFromAxisAngle(UP, yaw));
+    actor.animate({ motion: 'ride', phase: 0, time: this.time + member.release, reach, turn: bar });
+
+    const arrives = (part: number) => (before - part) * (this.seated - part) <= 0 && before !== this.seated;
+    if (arrives(PLANTS.step)) {
+      const { x, z } = this.fromQuad(this.stand.side * STEP.x, STEP.z - dims.limb * 0.6);
+      regolith?.step(x, z, body.yaw + yaw, dims.limb * 2.2, dims.limb * 3.5);
+      regolith?.puff(x, z, 0, 0, 14);
+      ctx.bus.send('footstep', { surface: regolith ? 'regolith' : 'grass', distance: 0, height: dims.height, pan: 0 });
+    }
+    if (!this.leaving && arrives(PLANTS.board)) ctx.bus.send('footstep', { surface: 'metal', distance: 0, height: dims.height, pan: 0 });
+
     this.glance -= input.lookX * 2.2 * dt;
     this.glanceHold = Math.abs(input.lookX) > 0.02 ? 1.2 : this.glanceHold - dt;
-    if (this.glanceHold < 0 && Math.abs(body.speed) > 1) this.glance *= Math.exp(-dt * 2);
+    if (this.glanceHold < 0 && (Math.abs(body.speed) > 1 || (this.seated < 1 && !this.leaving))) this.glance *= Math.exp(-dt * 2);
     this.glance = Math.atan2(Math.sin(this.glance), Math.cos(this.glance));
     const wanted = body.yaw + this.glance;
     const turn = Math.atan2(Math.sin(wanted - this.yaw), Math.cos(wanted - this.yaw));
     this.yaw += turn * (ctx.state.view === 'first-person' ? 1 : Math.min(1, dt * 5));
-    this.tilt.slerp(body.orientation.clone().premultiply(new Quaternion().setFromAxisAngle(UP, -body.yaw)), Math.min(1, dt * 9));
+    const lying = orientation.clone().premultiply(upright.clone().invert());
+    this.tilt.slerp(new Quaternion().slerp(lying, tilt), this.seated < 1 ? 1 : Math.min(1, dt * 9));
 
-    const t = this.seated * this.seated * (3 - 2 * this.seated);
-    const place = origin.clone().applyQuaternion(body.orientation).add(body.position);
-    actor.group.position.set(walker.x, walker.y + Math.sin(t * Math.PI) * 0.25, walker.z).lerp(place, t);
-    actor.group.quaternion.setFromAxisAngle(UP, member.yaw).slerp(body.orientation, t);
-    const push = Math.min(0.12, Math.max(-0.12, input.moveForward * 0.07));
-    actor.animate({ motion: 'ride', phase: 0, time: this.time + member.release, seat, turn: barTurn(body), lean: push });
-    if (this.seated >= 1) {
-      Object.assign(walker, { x: body.position.x, y: body.position.y, z: body.position.z, vx: body.velocity.x, vy: body.velocity.y, vz: body.velocity.z, grounded: body.grounded });
-      member.yaw = body.yaw;
-    }
+    Object.assign(walker, { x: place.x, y: place.y, z: place.z, vx: body.velocity.x, vy: body.velocity.y, vz: body.velocity.z, grounded: body.grounded });
+    member.yaw = body.yaw + yaw;
+    if (this.leaving && this.seated <= 0) this.getOff(member, ground);
   }
 
   update(ctx: GameContext, frame: SiteFrame, dt: number, ground: (x: number, z: number) => number, regolith: Regolith | null, rocks: RockField | null) {
@@ -365,7 +432,6 @@ export class Surface {
     const { input } = ctx;
 
     this.updateQuad(ctx, frame, dt, { gravity, ground: rocks ? (x, z) => ground(x, z) + rocks.bump(x, z, this.below) : ground }, regolith, rocks);
-    this.seated = this.driving ? Math.min(1, this.seated + dt / MOUNT_SECONDS) : 0;
 
     if (captain) {
       if (!this.driving) this.yaw -= input.lookX * 2.2 * dt;
@@ -378,7 +444,7 @@ export class Surface {
       actor.group.visible = out;
       if (!out) continue;
       if (member === captain && this.driving) {
-        this.ride(ctx, member, dt);
+        this.ride(ctx, member, dt, ground, regolith, rocks);
         continue;
       }
       const riding = member === captain && this.time < LIFT_SECONDS;
@@ -399,6 +465,8 @@ export class Surface {
         command.vz = (-c * ahead - s * right) * speed;
         command.jump = input.jump && !this.jumpHeld;
         this.jumpHeld = input.jump;
+        if (length > 1 || right !== 0 || ahead !== 0 || command.jump) this.approach = null;
+        if (this.approach !== null) this.walkToQuad(member, command, dt, rocks);
       } else {
         this.wander(member, command, dt, gravity);
       }
@@ -428,7 +496,7 @@ export class Surface {
       const speed = Math.hypot(walker.vx, walker.vz);
       const backwards = member === captain && input.moveForward < -0.1 && walker.vx * Math.sin(this.yaw) + walker.vz * Math.cos(this.yaw) > 0;
       if (speed > 0.15) facing = backwards ? Math.atan2(walker.vx, walker.vz) : Math.atan2(-walker.vx, -walker.vz);
-      else if (member === captain) facing = this.yaw;
+      else if (member === captain && this.approach === null) facing = this.yaw;
       const delta = Math.atan2(Math.sin(facing - member.yaw), Math.cos(facing - member.yaw));
       member.yaw += delta * Math.min(1, dt * 10);
       if (member === captain && riding) member.yaw = facing;
@@ -546,6 +614,7 @@ export class Surface {
   }
 
   stop() {
+    this.approach = null;
     this.driving = this.leaving = false;
     headlamp.power.value = 0;
     for (const member of this.members) {

@@ -27,6 +27,13 @@ describe('Moon quad', () => {
     expect(quad.wheels.every((w) => w.grounded)).toBe(true);
   });
 
+  it('accepts a frame with no duration', () => {
+    const quad = parked();
+    quad.update(drive({ drive: 1 }), flat, 0);
+    run(quad, drive({ drive: 1 }), flat, 1);
+    expect(quad.speed).toBeGreaterThan(1);
+  });
+
   it('reaches its top speed forward and a lower speed backward', () => {
     const quad = parked();
     run(quad, drive({ drive: 1 }), flat, 15);

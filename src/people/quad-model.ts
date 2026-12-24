@@ -8,7 +8,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Dims } from './dims';
 import { litMaterial } from './materials';
-import type { SeatPose } from './pose';
 import { HALF_BASE, HALF_TRACK, REAR_STEER, WHEEL_PLACES, WHEEL_RADIUS, type Quad } from './quad';
 
 const WHEEL_WIDTH = 0.27;
@@ -200,7 +199,10 @@ export interface Fit {
   bar: Vector3;
   /** Half of the distance between the hands. */
   grip: number;
-  seat: SeatPose;
+  /** The right ankle on its foot board. */
+  foot: Vector3;
+  /** The angle in rad that the rider leans forward. */
+  lean: number;
 }
 
 /** Moves the handlebar to a comfortable distance, so that a child and an adult can hold it. */
@@ -208,16 +210,21 @@ export function fitRider(dims: Dims): Fit {
   const origin = new Vector3(0, SEAT_TOP + dims.limb * 0.9 - dims.hipY, SEAT_Z);
   const trunk = dims.spine + dims.chest * 0.86;
   const arm = dims.upperArm + dims.foreArm;
-  const forward = arm * 0.78;
-  const down = arm * 0.42;
+  const forward = arm * 0.72;
+  const down = arm * 0.4;
   const shoulder = dims.hipY + trunk * Math.cos(RIDER_LEAN);
   const reach = trunk * Math.sin(RIDER_LEAN) + forward;
   const grip = Math.min(0.31, dims.shoulder + 0.09);
+  const footX = Math.min(0.31, dims.hip + 0.175);
+  const legHeight = SEAT_TOP + dims.limb * 0.6 - BOARD_TOP - dims.ankle;
+  const legReach = (dims.thigh + dims.shin - dims.limb * 0.3) * 0.97;
+  const footForward = Math.min(0.24, Math.sqrt(Math.max(0, legReach ** 2 - legHeight ** 2 - (footX - dims.hip) ** 2)));
   return {
     origin,
     bar: new Vector3(0, origin.y + shoulder - down, SEAT_Z - reach),
     grip,
-    seat: { foot: { forward: 0.24, height: BOARD_TOP + dims.ankle - origin.y, right: 0.31 }, hand: { forward, down, right: grip }, lean: RIDER_LEAN },
+    foot: new Vector3(footX, BOARD_TOP + dims.ankle, SEAT_Z - footForward),
+    lean: RIDER_LEAN,
   };
 }
 
