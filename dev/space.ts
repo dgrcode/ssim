@@ -55,6 +55,13 @@ const PRESETS: Record<string, Preset> = {
   marsground: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 60, pitch: 4, fov: 75, model: true },
   marssunset: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 12, heading: 270, pitch: 4, fov: 75, model: true },
   marsclimb: { date: '2026-04-24T10:00:00Z', body: 'mars', latitude: 18.4, longitude: 77.5, altitude: 15000, heading: 270, pitch: -10 },
+  jupiter: { date: '2026-12-23T18:00:00Z', body: 'jupiter', latitude: -12, longitude: 110, altitude: 1.5e8, heading: 0, pitch: -89.9 },
+  jupiterlimb: { date: '2026-12-23T18:00:00Z', body: 'jupiter', latitude: 5, longitude: 130, altitude: 5e6, heading: 80, pitch: -34 },
+  jupiterclouds: { date: '2026-12-23T18:00:00Z', body: 'jupiter', latitude: 10, longitude: 120, altitude: -40000, heading: 80, pitch: 5 },
+  saturn: { date: '2026-12-23T18:00:00Z', body: 'saturn', latitude: -28, longitude: 150, altitude: 4.2e8, heading: 0, pitch: -89.9 },
+  saturnrings: { date: '2026-12-23T18:00:00Z', body: 'saturn', latitude: -12, longitude: 150, altitude: 2e8, heading: 0, pitch: -89.9 },
+  uranus: { date: '2026-12-23T18:00:00Z', body: 'uranus', latitude: 40, longitude: -20, altitude: 6e7, heading: 0, pitch: -89.9 },
+  neptune: { date: '2026-12-23T18:00:00Z', body: 'neptune', latitude: -10, longitude: -80, altitude: 6e7, heading: 0, pitch: -89.9 },
   stars: { date: '2026-04-15T06:00:00Z', body: 'earth', latitude: 0, longitude: 0, altitude: 2e7, heading: 0, pitch: 0, fov: 80 },
 };
 

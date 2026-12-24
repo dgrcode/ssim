@@ -111,13 +111,15 @@ async function createScene(ctx: GameContext, report?: (part: number) => void) {
     let glare = moonCover * earthCover;
     /** How much of the day sky of a planet, other than Earth, hides the stars. */
     let planetDay = 0;
-    for (const { frame, tables: air, radius } of planets) {
+    for (const { frame, tables: air, radius, cover } of planets) {
+      glare *= 1 - cover;
+      planetDay = Math.max(planetDay, cover);
       const away = frame.fromCenter.length();
       if (air && away * 0.001 < air.air.top + 50) {
         const height = frame.fromCenter.dot(toSun) / away;
         air.transmittance(Math.max(away * 0.001, air.air.ground + 0.002), height, through);
         for (let c = 0; c < 3; c++) color[c]! *= through[c]!;
-        planetDay = (1 - Math.min(Math.max((frame.altitude - 5000) / 60000, 0), 1)) * Math.min(Math.max((height + 0.12) / 0.17, 0), 1);
+        planetDay = Math.max(planetDay, (1 - Math.min(Math.max((frame.altitude - 5000) / 60000, 0), 1)) * Math.min(Math.max((height + 0.12) / 0.17, 0), 1));
       } else glare *= behind(frame.center, radius);
     }
     sun.color.value.set(color[0]!, color[1]! * 0.97, color[2]! * 0.92).multiplyScalar(glare);
