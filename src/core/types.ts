@@ -3,7 +3,7 @@ import type { PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
 /** The bodies in the current build. Add an id here and an entry in `src/space/bodies.ts` to add a body. */
-export type BodyId = 'sun' | 'earth' | 'moon' | 'mars';
+export type BodyId = 'sun' | 'earth' | 'moon' | 'mars' | 'venus';
 
 /** The physical data of a body, in SI units. */
 export interface BodyData {
@@ -35,7 +35,14 @@ export interface AtmosphereData {
   /** Main gases, largest fraction first. */
   composition: { gas: string; fraction: number }[];
   hazard: 'breathable' | 'unbreathable' | 'toxic' | 'corrosive';
+  /** Measured values that replace the exponential model. The altitudes increase. */
+  profile?: readonly AtmosphereLevel[];
+  /** The temperatures in K at which the alert levels start, in place of the usual limits. */
+  temperatureLimits?: readonly [number, number, number];
 }
+
+/** The altitude in m, the pressure in Pa, the density in kg/m³, and the temperature in K at one level of an atmosphere. */
+export type AtmosphereLevel = readonly [altitude: number, pressure: number, density: number, temperature: number];
 
 /**
  * Positions, velocities, and orientations of the bodies.

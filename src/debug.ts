@@ -5,8 +5,11 @@ import type { BodyId, GameContext, GameModule, GameState } from './core/types';
 import { defaultCaptain } from './view/crew';
 
 /** The places where the debug page can start, in the order of a trip. */
-const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night', 'mars-orbit', 'mars-landing', 'mars-surface'] as const;
+const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night', 'mars-orbit', 'mars-landing', 'mars-surface', 'venus-orbit', 'venus-landing', 'venus-surface'] as const;
 type Start = (typeof STARTS)[number];
+
+/** The planets with the starts `-orbit`, `-landing`, and `-surface`. */
+const PLANETS: readonly BodyId[] = ['mars', 'venus'];
 
 const STEP = 1 / 60;
 /** The night start waits until `sunHeight` is less than this value. */
@@ -59,7 +62,7 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (reached('earth-orbit')) return;
 
   const [planet, place] = start.split('-') as [BodyId, string];
-  if (planet === 'mars') {
+  if (PLANETS.includes(planet)) {
     bus.send('setTarget', { body: planet });
     skip((s) => s.ship.referenceBody === planet && s.ship.autopilot === 'orbit');
     if (place === 'orbit') return;

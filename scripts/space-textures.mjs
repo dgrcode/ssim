@@ -19,6 +19,8 @@ for (const [size, width] of [['8k', 8192], ['2k', 2048]]) {
   image('8k_earth_clouds.jpg', `${size}_earth_clouds.jpg`, width, 80, ['-colorspace', 'Gray']);
   image('8k_moon.jpg', `${size}_moon.jpg`, width, 82);
   image('8k_mars.jpg', `${size}_mars.jpg`, width, 82);
+  // The source of the Venus clouds is only 4096 px wide, so the large file has that width.
+  image('4k_venus_atmosphere.jpg', `${size}_venus.jpg`, Math.min(width, 4096), 88);
   image('8k_stars_milky_way.jpg', `${size}_stars.jpg`, width, 90);
 }
 for (const [size, width] of [['8k', 4096], ['2k', 2048]]) {

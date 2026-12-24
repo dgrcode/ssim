@@ -1,4 +1,4 @@
-import type { AlertLevel, AtmosphereData, BodyData, EnvironmentReading } from '../core/types';
+import type { AlertLevel, AtmosphereData, AtmosphereLevel, BodyData, EnvironmentReading } from '../core/types';
 
 const STEFAN_BOLTZMANN = 5.670374e-8;
 
@@ -18,6 +18,7 @@ export interface AirSample {
 export function sampleAtmosphere(body: BodyData, altitude: number): AirSample | null {
   const air = body.atmosphere;
   if (!air || altitude >= air.top) return null;
+  if (air.profile) return sampleProfile(air.profile, altitude);
   const x = altitude / air.scaleHeight;
   const factor = Math.exp(-x);
   return {
@@ -25,6 +26,16 @@ export function sampleAtmosphere(body: BodyData, altitude: number): AirSample | 
     density: air.surfaceDensity * factor,
     temperature: body.surfaceTemperature * temperatureRatio(x),
   };
+}
+
+/** Pressure and density change exponentially between two levels. */
+function sampleProfile(levels: readonly AtmosphereLevel[], altitude: number): AirSample {
+  let i = 1;
+  while (i < levels.length - 1 && altitude > levels[i]![0]) i++;
+  const [h0, p0, d0, t0] = levels[i - 1]!;
+  const [h1, p1, d1, t1] = levels[i]!;
+  const x = Math.min(Math.max((altitude - h0) / (h1 - h0), 0), 1);
+  return { pressure: p0 * (p1 / p0) ** x, density: d0 * (d1 / d0) ** x, temperature: t0 + (t1 - t0) * x };
 }
 
 function temperatureRatio(x: number): number {
@@ -99,7 +110,7 @@ export function alertsFor(
   const hazard = air && density > 0.01 ? air.hazard : 'breathable';
   return {
     pressure: level(pressure, LIMITS.pressure),
-    temperature: level(temperature, LIMITS.temperature),
+    temperature: level(temperature, air?.temperatureLimits ?? LIMITS.temperature),
     aerodynamic: level(dynamicPressure(density, speed), LIMITS.dynamicPressure),
     atmosphere: hazard === 'breathable' ? 'normal' : hazard === 'corrosive' ? 'critical' : 'warning',
   };
