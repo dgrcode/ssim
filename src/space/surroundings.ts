@@ -39,4 +39,20 @@ export const SURROUNDINGS: Record<Exclude<BodyId, 'sun'>, Surroundings> = {
     albedo: [0.24, 0.13, 0.07], bounce: 0.7, night: 0.1, groundNight: 0.1,
     sky: [0.62, 0.44, 0.3], haze: [0.36, 0.27, 0.19], ground: [0.27, 0.14, 0.08], nightSky: [0.075, 0.065, 0.06], fade: [8000, 80000],
   },
+  jupiter: {
+    albedo: [0.3, 0.25, 0.2], bounce: 0.8, night: 0.1, groundNight: 0.1,
+    sky: [0.45, 0.5, 0.62], haze: [0.4, 0.34, 0.26], ground: [0.36, 0.27, 0.18], nightSky: [0.03, 0.026, 0.022], fade: [0, 80000],
+  },
+  saturn: {
+    albedo: [0.4, 0.33, 0.21], bounce: 0.8, night: 0.1, groundNight: 0.1,
+    sky: [0.55, 0.53, 0.5], haze: [0.45, 0.38, 0.24], ground: [0.4, 0.31, 0.17], nightSky: [0.03, 0.027, 0.02], fade: [0, 150000],
+  },
+  uranus: {
+    albedo: [0.22, 0.35, 0.38], bounce: 0.8, night: 0.1, groundNight: 0.1,
+    sky: [0.38, 0.62, 0.72], haze: [0.3, 0.42, 0.45], ground: [0.2, 0.4, 0.45], nightSky: [0.018, 0.028, 0.032], fade: [0, 80000],
+  },
+  neptune: {
+    albedo: [0.16, 0.27, 0.42], bounce: 0.8, night: 0.1, groundNight: 0.1,
+    sky: [0.26, 0.45, 0.75], haze: [0.22, 0.32, 0.45], ground: [0.12, 0.22, 0.42], nightSky: [0.012, 0.02, 0.035], fade: [0, 60000],
+  },
 };

@@ -25,7 +25,11 @@ export const TURN_RATE = 0.8;
 export const TURN_ACCELERATION = 0.8;
 
 /** Altitude in m of the orbit that the autopilot enters. For the Sun, see `SUN_ORBIT_RADII`. */
-export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = { earth: 300e3, moon: SITES.moon!.orbitAltitude, mars: SITES.mars!.orbitAltitude, mercury: SITES.mercury!.orbitAltitude, venus: SITES.venus!.orbitAltitude };
+export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = {
+  earth: 300e3, moon: SITES.moon!.orbitAltitude, mars: SITES.mars!.orbitAltitude,
+  mercury: SITES.mercury!.orbitAltitude, venus: SITES.venus!.orbitAltitude,
+  jupiter: 5000e3, saturn: 6000e3, uranus: 3000e3, neptune: 3000e3,
+};
 export const SUN_ORBIT_RADII = 25;
 export const EARTH_PARKING_ALTITUDE = SITES.earth!.orbitAltitude;
 

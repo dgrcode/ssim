@@ -3,6 +3,7 @@ import { Discard, dot, float, Fn, If, normalize, positionLocal, texture, uniform
 import { NodeMaterial, type TextureNode } from 'three/webgpu';
 import type { BodyId, GameContext } from '../core/types';
 import { createAirTables, type AirModel, type AirTables } from './air';
+import { GIANTS } from './giants';
 import { createBodyFrame, createGlobe, type BodyFrame } from './globe';
 import { MARS } from './mars';
 import { MERCURY } from './mercury';
@@ -21,6 +22,8 @@ export interface PlanetParts {
   /** The angle of one screen pixel in rad. */
   pixelAngle: ReturnType<typeof uniform<'float', number>>;
   sunRadius: ReturnType<typeof uniform<'float', number>>;
+  /** The altitude of the camera above the radius of the body in m. It can be negative. */
+  altitude: ReturnType<typeof uniform<'float', number>>;
   /** The number of steps through the atmosphere. */
   steps: number;
 }
@@ -40,16 +43,22 @@ export interface PlanetDefinition {
   createSky?(parts: PlanetParts, toBody: ReturnType<typeof uniform<'mat4', Matrix4>>): NodeMaterial;
   /** The altitude in m below which clouds hide the Sun and the stars. */
   overcast?: number;
+  /** Only the 2k map exists. */
+  onlySmallMap?: boolean;
+  /** The part of the view that clouds around the camera hide, from 0 to 1. At 1, the globe is not visible. */
+  cover?(altitude: number): number;
+  /** More meshes of the planet. */
+  createExtras?(parts: PlanetParts, ctx: GameContext): { meshes: Mesh[]; update(): void };
 }
 
 /** Add an entry here to draw a planet. */
-export const PLANETS: readonly PlanetDefinition[] = [MERCURY, VENUS, MARS];
+export const PLANETS: readonly PlanetDefinition[] = [MERCURY, VENUS, MARS, ...GIANTS];
 
 /** The apparent radius in rad at which each texture loads. The large texture goes away below `release`. */
 const LOAD = { small: 1e-4, large: 0.02, release: 0.005 };
 
 /** Loads the color map of a planet when the camera comes near. */
-function createMap({ map, tint }: PlanetDefinition, high: boolean, anisotropy: number) {
+function createMap({ map, tint, onlySmallMap }: PlanetDefinition, high: boolean, anisotropy: number) {
   const setUp = (t: Texture) => {
     t.colorSpace = SRGBColorSpace;
     t.wrapS = RepeatWrapping;
@@ -83,7 +92,7 @@ function createMap({ map, tint }: PlanetDefinition, high: boolean, anisotropy: n
         wanted ??= '2k';
         void load('2k');
       }
-      if (high && apparentRadius > LOAD.large) {
+      if (high && !onlySmallMap && apparentRadius > LOAD.large) {
         wanted = '8k';
         void load('8k');
       } else if (wanted === '8k' && apparentRadius < LOAD.release) wanted = '2k';
@@ -156,7 +165,8 @@ export function createPlanets(ctx: GameContext, noise: Data3DTexture, craters: D
     const map = createMap(definition, quality === 'high', anisotropy);
     const pixelAngle = uniform(0.001);
     const sunRadius = uniform(0.00465);
-    const parts = { map: map.node, tables, noise, craters, frame, pixelAngle, sunRadius, steps };
+    const altitude = uniform(0);
+    const parts: PlanetParts = { map: map.node, tables, noise, craters, frame, pixelAngle, sunRadius, altitude, steps };
     const globe = createGlobe(id, quality, frame, definition.createMaterial(parts), radius);
     const toBody = uniform(new Matrix4().identity());
     const sky = definition.createSky?.(parts, toBody) ?? (tables && createAirSky(tables, frame, toBody, steps));
@@ -165,23 +175,29 @@ export function createPlanets(ctx: GameContext, noise: Data3DTexture, craters: D
     const cloudFrame = createBodyFrame();
     const deck = clouds && createGlobe(id, quality, cloudFrame, clouds.createMaterial({ ...parts, frame: cloudFrame }), radius + clouds.altitude);
     if (deck) deck.mesh.name = `${id} clouds`;
+    const extras = definition.createExtras?.(parts, ctx);
     return {
       id,
       frame,
       tables,
       radius,
       overcast: definition.overcast,
-      meshes: [globe.mesh, ...(deck ? [deck.mesh] : []), ...(dome ? [dome.mesh] : [])],
+      meshes: [globe.mesh, ...(deck ? [deck.mesh] : []), ...(dome ? [dome.mesh] : []), ...(extras?.meshes ?? [])],
+      /** See `PlanetDefinition.cover`. */
+      cover: 0,
       update(pixel: number, sun: number) {
         globe.update(ctx);
+        altitude.value = frame.altitude;
+        this.cover = definition.cover?.(frame.altitude) ?? 0;
         const apparent = radius / frame.fromCenter.length();
-        globe.mesh.visible = apparent > pixel * 0.1;
+        globe.mesh.visible = apparent > pixel * 0.1 && this.cover < 1;
         map.update(apparent);
         if (deck) {
           deck.update(ctx);
           deck.mesh.visible = globe.mesh.visible && cloudFrame.altitude > 0;
         }
         dome?.update();
+        extras?.update();
         pixelAngle.value = pixel;
         sunRadius.value = sun;
       },

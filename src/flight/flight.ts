@@ -138,7 +138,8 @@ export function createFlight(ctx: GameContext) {
     const u = position.clone().divideScalar(r0);
     const momentum = new Vector3().crossVectors(position, velocity);
     const normal = momentum.lengthSq() > 1 ? momentum.clone().normalize() : perpendicular(u, new Vector3(0, 1, 0));
-    const radius = body === 'sun' ? r0 : clamp(r0, data.radius + 100e3, data.radius + 2000e3);
+    const lowestOrbit = data.hasSolidSurface ? 100e3 : data.atmosphere!.top;
+    const radius = body === 'sun' ? r0 : clamp(r0, data.radius + lowestOrbit, data.radius + 2000e3);
     const w0 = momentum.length() / (r0 * r0);
     const w1 = circularRate(body, radius);
     const duration = clamp(Math.max(velocity.distanceTo(new Vector3().crossVectors(normal, u).multiplyScalar(w1 * radius)) / 15, Math.abs(radius - r0) / 500), 60, 900);
@@ -495,10 +496,16 @@ export function createFlight(ctx: GameContext) {
     if (desired) ship.orientation.rotateTowards(desired, 2 * frame.real);
   }
 
+  /** The acceleration of manual thrust. It is larger than the gravity of a giant planet, so that the ship can climb out. */
+  function manualAcceleration(id: BodyId): number {
+    const { kind, hasSolidSurface, mu, radius } = bodies[id];
+    return kind === 'planet' && !hasSolidSurface ? Math.max(MANUAL_ACCELERATION, (1.2 * mu) / radius ** 2) : MANUAL_ACCELERATION;
+  }
+
   function advanceFree(dt: number) {
     if (mode.kind !== 'free') return;
     const thrust = manualInput
-      ? new Vector3(0, ctx.input.thrust * MANUAL_ACCELERATION, 0).applyQuaternion(state.ship.orientation)
+      ? new Vector3(0, ctx.input.thrust * manualAcceleration(mode.body), 0).applyQuaternion(state.ship.orientation)
       : new Vector3();
     let { body } = mode;
     const { position, velocity } = mode;

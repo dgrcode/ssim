@@ -6,6 +6,7 @@ import { terrainSunlight } from '../core/terrainShade';
 import { SHADOW_LAYER } from '../core/layers';
 import type { BodyId, GameContext } from '../core/types';
 import type { AirTables } from './air';
+import { cloudLight } from './giants';
 import { SUN_IRRADIANCE as E } from './shading';
 import { SURROUNDINGS } from './surroundings';
 
@@ -148,6 +149,10 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
       visible *= part;
       if (id !== nearest) others *= part;
     }
+    const host = bodies[nearest];
+    const thick = !host.hasSolidSurface && host.atmosphere !== null;
+    const depth = thick ? cloudLight(focus.distanceTo(ephemeris.position(nearest, state.time, body)) - host.radius, host.atmosphere!.scaleHeight) : 1;
+    visible *= depth;
     const peak = Math.max(sunColor[0]!, sunColor[1]!, sunColor[2]!, 1e-6);
     sun.color.setRGB(sunColor[0]! / peak, sunColor[1]! / peak, sunColor[2]! / peak);
     sun.intensity = E * peak * visible;
@@ -174,8 +179,8 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
       closeCenter.value.copy(close.target.position);
     }
 
-    const air = airs.has(nearest) ? 1 - smooth(around.fade[0], around.fade[1], distance - bodies[nearest].radius) : 0;
-    const day = smooth(-0.12, 0.35, muSun) * others;
+    const air = airs.has(nearest) || thick ? 1 - smooth(around.fade[0], around.fade[1], distance - bodies[nearest].radius) : 0;
+    const day = smooth(-0.12, 0.35, muSun) * others * depth;
 
     wait -= real;
     const radiusRatio = bodies[nearest].radius / distance;

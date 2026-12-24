@@ -32,4 +32,33 @@ export const BODIES: Record<BodyId, BodyData> = {
       composition: [{ gas: 'CO2', fraction: 0.95 }, { gas: 'N2', fraction: 0.028 }, { gas: 'Ar', fraction: 0.02 }],
     },
   },
+  /** The reference level of each giant planet is at a pressure of 1 bar. */
+  jupiter: {
+    id: 'jupiter', name: 'Jupiter', kind: 'planet', parent: 'sun', radius: 6.9911e7, mu: 1.266865319e17, hasSolidSurface: false, surfaceTemperature: 165,
+    atmosphere: {
+      surfacePressure: 1e5, surfaceDensity: 0.16, scaleHeight: 27000, top: 600000, hazard: 'unbreathable',
+      composition: [{ gas: 'H2', fraction: 0.898 }, { gas: 'He', fraction: 0.102 }, { gas: 'CH4', fraction: 0.003 }],
+    },
+  },
+  saturn: {
+    id: 'saturn', name: 'Saturn', kind: 'planet', parent: 'sun', radius: 5.8232e7, mu: 3.7931206234e16, hasSolidSurface: false, surfaceTemperature: 134,
+    atmosphere: {
+      surfacePressure: 1e5, surfaceDensity: 0.19, scaleHeight: 59500, top: 1200000, hazard: 'unbreathable',
+      composition: [{ gas: 'H2', fraction: 0.963 }, { gas: 'He', fraction: 0.0325 }, { gas: 'CH4', fraction: 0.0045 }],
+    },
+  },
+  uranus: {
+    id: 'uranus', name: 'Uranus', kind: 'planet', parent: 'sun', radius: 2.5362e7, mu: 5.7939506103e15, hasSolidSurface: false, surfaceTemperature: 76,
+    atmosphere: {
+      surfacePressure: 1e5, surfaceDensity: 0.42, scaleHeight: 27700, top: 600000, hazard: 'unbreathable',
+      composition: [{ gas: 'H2', fraction: 0.825 }, { gas: 'He', fraction: 0.152 }, { gas: 'CH4', fraction: 0.023 }],
+    },
+  },
+  neptune: {
+    id: 'neptune', name: 'Neptune', kind: 'planet', parent: 'sun', radius: 2.4624e7, mu: 6.83509997e15, hasSolidSurface: false, surfaceTemperature: 72,
+    atmosphere: {
+      surfacePressure: 1e5, surfaceDensity: 0.45, scaleHeight: 19700, top: 500000, hazard: 'unbreathable',
+      composition: [{ gas: 'H2', fraction: 0.8 }, { gas: 'He', fraction: 0.19 }, { gas: 'CH4', fraction: 0.015 }],
+    },
+  },
 };

@@ -6,12 +6,14 @@ import { defaultCaptain } from './view/crew';
 
 /** The planets with an orbit start, a landing start, and a surface start. */
 const PLANETS = ['mercury', 'venus', 'mars'] as const;
+/** The planets without a ground. They have only an orbit start. */
+const GIANTS = ['jupiter', 'saturn', 'uranus', 'neptune'] as const;
 
 /** The places where the debug page can start, in the order of a trip. */
 const STARTS = ['countdown', 'climb', 'separation', 'earth-orbit', 'moon-orbit', 'moon-landing', 'moon-surface', 'moon-night'] as const;
-type Start = (typeof STARTS)[number] | `${(typeof PLANETS)[number]}-${'orbit' | 'landing' | 'surface'}`;
+type Start = (typeof STARTS)[number] | `${(typeof PLANETS)[number]}-${'orbit' | 'landing' | 'surface'}` | `${(typeof GIANTS)[number]}-orbit`;
 
-const ALL_STARTS: readonly Start[] = [...STARTS, ...PLANETS.flatMap((planet) => [`${planet}-orbit`, `${planet}-landing`, `${planet}-surface`] as const)];
+const ALL_STARTS: readonly Start[] = [...STARTS, ...PLANETS.flatMap((planet) => [`${planet}-orbit`, `${planet}-landing`, `${planet}-surface`] as const), ...GIANTS.map((planet) => `${planet}-orbit` as const)];
 
 const STEP = 1 / 60;
 /** The night start waits until `sunHeight` is less than this value. */
@@ -64,8 +66,10 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (reached('earth-orbit')) return;
 
   const [planet, place] = start.split('-') as [BodyId, string];
-  if ((PLANETS as readonly BodyId[]).includes(planet)) {
+  if (([...PLANETS, ...GIANTS] as readonly BodyId[]).includes(planet)) {
     bus.send('setTarget', { body: planet });
+    // A normal transfer to an outer planet needs too many steps.
+    if (!ctx.bodies[planet].hasSolidSurface) bus.send('toggleFastTravel');
     skip((s) => s.ship.referenceBody === planet && s.ship.autopilot === 'orbit');
     if (place === 'orbit') return;
     bus.send('land');

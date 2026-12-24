@@ -27,6 +27,7 @@ test.each<[Start, object]>([
   ['mercury-landing', { phase: 'landing' }],
   ['venus-orbit', { phase: 'space', ship: { referenceBody: 'venus', autopilot: 'orbit' } }],
   ['venus-surface', { phase: 'landed', ship: { landedOn: 'venus', crashIndicator: false }, environment: { alerts: { pressure: 'failure', temperature: 'failure', aerodynamic: 'normal' } } }],
+  ...(['jupiter', 'saturn', 'uranus', 'neptune'] as const).map((planet): [Start, object] => [`${planet}-orbit`, { phase: 'space', ship: { referenceBody: planet, autopilot: 'orbit', crashIndicator: false } }]),
 ])('the debug start %s gives the correct state', (start, expected) => {
   expect(stateAt(start)).toMatchObject(expected);
 });

@@ -24,7 +24,7 @@ interface Action {
   on?: boolean;
 }
 
-const BODY_ICONS: Record<string, IconName> = { sun: 'sun', earth: 'earth', moon: 'moon', mars: 'planet', mercury: 'mercury', venus: 'planet' };
+const BODY_ICONS: Record<string, IconName> = { sun: 'sun', earth: 'earth', moon: 'moon', mars: 'planet', mercury: 'mercury', venus: 'planet', jupiter: 'jupiter', saturn: 'planet', uranus: 'icegiant', neptune: 'icegiant' };
 const ALERTS = [
   ['pressure', 'pressure', 'External pressure'],
   ['temperature', 'temperature', 'Thermal'],

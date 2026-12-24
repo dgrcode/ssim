@@ -30,6 +30,14 @@ for (const [size, width] of [['8k', 4096], ['2k', 2048]]) {
   moonNormals(`${size}_moon_normal.jpg`, width);
 }
 image('2k_sun.jpg', '2k_sun.jpg', 2048, 90);
+// The sources of Jupiter and Saturn have a width of 4096 px, although their name says 8k.
+for (const name of ['jupiter', 'saturn']) {
+  image(`8k_${name}.jpg`, `8k_${name}.jpg`, 4096, 88);
+  image(`8k_${name}.jpg`, `2k_${name}.jpg`, 2048, 88);
+}
+for (const name of ['uranus', 'neptune']) image(`2k_${name}.jpg`, `2k_${name}.jpg`, 2048, 92);
+// The ring map is the same in each row. The width goes from 74,500 km to 140,200 km from the center of Saturn.
+magick(src('8k_saturn_ring_alpha.png'), '-resize', '4096x8!', '-strip', join(target, '4k_saturn_ring.png'));
 
 /** Makes a tangent space normal map (red east, green north) from the LOLA heights in half meters. */
 function moonNormals(name, width) {
