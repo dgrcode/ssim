@@ -1,5 +1,6 @@
+import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
-import { MOON_IDS } from '../src/core/moons';
+import { MOON_IDS, MOON_LOOKS } from '../src/core/moons';
 import { createWalker, JUMP_SPEED, quadGravity, stepWalker, walkGravity } from '../src/people/physics';
 import { smallExtent, smallRelief, smallSurface } from '../src/people/small-terrain';
 import { SOILS } from '../src/people/soils';
@@ -61,6 +62,20 @@ describe('the ground of the moons and of Pluto', () => {
     };
     const earlier = places.map(([x, z]) => read(first, x, z));
     for (const [i, [x, z]] of [...places.entries()].reverse()) expect(read(second, x, z)).toEqual(earlier[i]);
+  });
+
+  it.each(MOON_IDS)('%s: a mean color that agrees with the globe at the site', (body) => {
+    const point = smallSurface(body);
+    const sum = new Color(0, 0, 0);
+    let count = 0;
+    for (let x = -1000; x <= 1000; x += 23) {
+      for (let z = -1000; z <= 1000; z += 23) {
+        sum.add(point(x, z).color);
+        count++;
+      }
+    }
+    sum.multiplyScalar(1 / count).convertLinearToSRGB();
+    for (const [i, value] of [sum.r, sum.g, sum.b].entries()) expect(Math.abs(value * 255 - MOON_LOOKS[body].color[i]!)).toBeLessThan(35);
   });
 
   it('adds jets only to a weak gravity', () => {

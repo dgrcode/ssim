@@ -182,7 +182,7 @@ export const SMALL_GROUNDS: Record<MoonId, SmallGround> = {
     features: [
       near(2.5),
       far(30),
-      patches({ color: rgb(62, 54, 42), period: 520, cover: 0.68, seed: 231, soft: 0.12, amount: 0.92 }),
+      patches({ color: rgb(78, 70, 56), period: 520, cover: 0.66, seed: 231, soft: 0.12, amount: 0.92 }),
       ...cratered({ amount: 1.1, rim: rgb(196, 198, 188), floor: rgb(78, 70, 58), seed: 232 }),
       knobs({ cell: 190, radius: [14, 62], rise: 0.75, chance: 0.4, seed: 233, start: [85, 180], color: rgb(226, 230, 224) }),
       mottle(0.16, 234),
@@ -204,7 +204,7 @@ export const SMALL_GROUNDS: Record<MoonId, SmallGround> = {
     features: [
       near(5),
       hills(420, 34, 242, [100, 600]),
-      patches({ color: rgb(232, 236, 238), period: 600, cover: 0.55, seed: 243, soft: 0.14 }),
+      patches({ color: rgb(212, 218, 222), period: 600, cover: 0.5, seed: 243, soft: 0.14 }),
       craters({ cell: 340, radius: [30, 100], depth: 0.07, chance: 0.3, seed: 244, start: [200, 500] }),
       lines({ profile: 'crack', angle: 0.5, spacing: 340, width: 17, height: 11, seed: 245, start: [60, 140], wander: 70, bend: 520, length: 1300, tint: { color: rgb(140, 176, 194), reach: 2, amount: 0.85 } }),
       lines({ profile: 'crack', angle: -0.9, spacing: 560, width: 9, height: 5, seed: 246, start: [60, 140], wander: 60, bend: 340, length: 800, tint: { color: rgb(150, 182, 200), reach: 2.4, amount: 0.8 } }),
@@ -295,7 +295,7 @@ export const SMALL_GROUNDS: Record<MoonId, SmallGround> = {
     lift: 50,
     craters: { amount: 1.3, depth: 1.1, rim: rgb(150, 152, 154), floor: rgb(96, 98, 102) },
     features: [
-      shadeAll(0.58),
+      shadeAll(0.76),
       craters({ cell: 2300, radius: [320, 620], depth: 0.1, chance: 0.65, seed: 311, start: [600, 1600] }),
       patches({ color: rgb(178, 182, 184), period: 900, cover: 0.07, seed: 312, soft: 0.02, amount: 0.7 }),
     ],
