@@ -1,7 +1,8 @@
-import { BackSide, CustomBlending, Matrix4, Mesh, OneFactor, SphereGeometry, SrcAlphaFactor, ZeroFactor, type Data3DTexture } from 'three';
+import { BackSide, CustomBlending, Matrix4, Mesh, OneFactor, SphereGeometry, SrcAlphaFactor, ZeroFactor } from 'three';
 import { abs, clamp, cross, Discard, dot, exp, float, Fn, If, length, max, min, mix, normalize, positionLocal, select, smoothstep, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial } from 'three/webgpu';
 import { BODIES } from './bodies';
+import { cloudBanks } from './cloud-banks';
 import type { PlanetDefinition, PlanetParts } from './planets';
 import { createRings, ringShadow } from './saturn-rings';
 import { sphereUv, SUN_IRRADIANCE as E, type Float, type Vec3 } from './shading';
@@ -62,6 +63,8 @@ function cloudCover(altitude: number, scaleHeight: number): number {
 
 /** How fast the light decreases with the depth, for each scale height. */
 const DIMMING = 0.32;
+/** The same for the light of the fog that the camera sees. It is smaller, so that the clouds stay visible at the safety stop. */
+const FOG_DIMMING = 0.2;
 
 /** The part of the sunlight that reaches an altitude in the clouds. It is 1 above the reference level. */
 export function cloudLight(altitude: number, scaleHeight: number): number {
@@ -86,19 +89,20 @@ function hazeLight(look: Look, up: Vec3, direction: Vec3, sun: Vec3): Vec3 {
 
 const coverNode = (parts: PlanetParts, H: number) => smoothstep(H * FOG_START, H * FOG_FULL, parts.altitude);
 
-/** The radiance of the fog in a body-fixed direction. */
-function fogNode(look: Look, H: number, { frame, noise, altitude }: PlanetParts, direction: Vec3): Vec3 {
+/** The radiance of the fog in a body-fixed direction. The cloud shapes become clear as the fog covers more of the view. */
+function fogNode(look: Look, H: number, parts: PlanetParts, direction: Vec3): Vec3 {
+  const { frame, noise, altitude } = parts;
   const depth = max(altitude.div(-H), 0);
-  const light = exp(depth.mul(-DIMMING));
+  const light = exp(depth.mul(-FOG_DIMMING));
   const base = mix(vec3(...look.fog), vec3(...look.deep), smoothstep(0, 4, depth));
   const up = dot(direction, frame.nadir);
-  const shape = mix(float(0.45), float(1.2), smoothstep(-0.8, 0.8, up));
+  const shape = mix(float(0.35), float(1.3), smoothstep(-0.8, 0.9, up));
   const day = smoothstep(-0.15, 0.45, dot(frame.nadir, frame.sun));
-  const place = frame.detailOffset.add(frame.nadir.mul(altitude)).add(direction.mul(2800));
-  const billow = (source: Data3DTexture, period: number) => texture3D(source, place.div(period)).level(float(0)).a.sub(0.5);
-  const clouds = billow(noise, 16384).mul(0.45).add(billow(noise, 4096).mul(0.15)).add(1);
+  const bright = mix(base, vec3(1, 0.97, 0.92), 0.12).mul(shape.mul(1.5));
+  const dark = mix(base, vec3(...look.deep), 0.7).mul(shape.mul(0.55));
+  const banks = mix(base.mul(shape), cloudBanks(noise, frame, altitude, direction, base.mul(shape), bright, dark), coverNode(parts, H));
   const glow = max(dot(direction, frame.sun), 0).pow(12).mul(exp(depth.mul(-1.5))).mul(0.5);
-  return base.mul(light.mul(shape).mul(clouds).mul(glow.add(1)).mul(day).mul(0.95).add(light.mul(0.008).add(0.006)));
+  return banks.mul(light.mul(glow.add(1)).mul(day).mul(0.95).add(light.mul(0.008).add(0.006)));
 }
 
 function createMaterial(id: Giant, look: Look, parts: PlanetParts): NodeMaterial {
@@ -143,8 +147,12 @@ function createMaterial(id: Giant, look: Look, parts: PlanetParts): NodeMaterial
     const path = max(float(1).div(nv.add(1 / paths.through)).sub(above), 0);
     const haze = exp(path.mul(-look.hazeDepth)).oneMinus();
     const clear = mix(surface, hazeLight(look, n, direction, sun).mul(shadow), haze);
-    const cover = coverNode(parts, H);
-    return vec4(mix(clear, fogNode(look, H, parts, direction), cover), 1);
+    const cover = coverNode(parts, H).toVar();
+    const result = clear.toVar();
+    If(cover.greaterThan(0), () => {
+      result.assign(mix(clear, fogNode(look, H, parts, direction), cover));
+    });
+    return vec4(result, 1);
   })();
   return material;
 }
@@ -176,7 +184,11 @@ function createSky(id: Giant, look: Look, parts: PlanetParts) {
     const alpha = exp(select(away, behind, max(full.sub(behind), 0)).mul(-look.hazeDepth)).oneMinus().toVar();
     const point = normalize(origin.sub(direction.mul(min(along, 0))));
     const light = hazeLight(look, point, direction, frame.sun).mul(alpha);
-    return vec4(mix(light, fogNode(look, H, parts, direction), cover), alpha.oneMinus().mul(cover.oneMinus()));
+    const result = light.toVar();
+    If(cover.greaterThan(0), () => {
+      result.assign(mix(light, fogNode(look, H, parts, direction), cover));
+    });
+    return vec4(result, alpha.oneMinus().mul(cover.oneMinus()));
   })();
   material.side = BackSide;
   material.transparent = true;
