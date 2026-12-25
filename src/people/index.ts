@@ -9,6 +9,7 @@ import { Surface } from './surface';
 import { buildMarsTerrain } from './mars-terrain';
 import { buildMercuryTerrain } from './mercury-terrain';
 import { buildVenusTerrain } from './venus-terrain';
+import { SOILS } from './soils';
 import { MoonField, type MoonMaps } from './moon-field';
 import type { MoonBuild } from './moon-light.worker';
 import { buildMoonTerrain, buildTerrain, Regolith, type Ground as GroundPatch } from './terrain';
@@ -64,14 +65,17 @@ export function createPeopleModule(): GameModule {
       if (site.body === 'moon') {
         if (!moon) return null;
         const patch = buildMoonTerrain(moon.field, moon.worker, ctx.quality === 'low');
-        regolith = new Regolith(patch);
-        patch.group.add(regolith.group);
         terrain = patch;
         moonPatch = patch;
       } else {
         const build = BUILDERS[site.body];
         if (!build) return null;
         terrain = build(site, ctx.bodies[site.body].radius, ctx.quality === 'low');
+      }
+      const soil = SOILS[site.body];
+      if (soil) {
+        regolith = new Regolith(terrain, soil);
+        terrain.group.add(regolith.group);
       }
       ctx.scene.add(terrain.group);
       ground = { site, terrain, regolith };
@@ -222,8 +226,8 @@ export function createPeopleModule(): GameModule {
             const local = point.clone().sub(frame.origin).applyQuaternion(inverse);
             return local.y - ground.terrain.ground(local.x, local.z);
           };
-          const moon = ctx.bodies[body];
-          ground.regolith?.update(step, moon.mu / (moon.radius * moon.radius));
+          const data = ctx.bodies[body];
+          ground.regolith?.update(step, data.mu / (data.radius * data.radius));
         }
       }
     },

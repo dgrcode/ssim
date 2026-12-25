@@ -104,6 +104,10 @@ export function buildMarsTerrain(site: Site, radius: number, lowQuality: boolean
   return {
     group,
     rocks: rocks.field,
+    skin: {
+      tint: (x, z, out) => marsColor(x, z, terrain.relief(x, z), out),
+      material: (shade) => litMaterial(shade.mul(grain), float(0.98)),
+    },
     setViewHeight: fader(details, presence, 4000, 9000),
     ground: (x, z) => Math.max(height(x, z), pad(x, z)),
     soft: (x, z) => pad(x, z) < 0,

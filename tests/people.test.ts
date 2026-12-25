@@ -9,7 +9,9 @@ import { headShape } from '../src/people/head';
 import { strand, surfacePoint } from '../src/people/sculpt';
 import { buildSuit } from '../src/people/suit';
 import { SITES } from '../src/core/sites';
-import type { PersonType } from '../src/core/types';
+import type { BodyId, PersonType } from '../src/core/types';
+import { BODIES } from '../src/space/bodies';
+import { SOILS } from '../src/people/soils';
 import { dimsOf } from '../src/people/dims';
 import { stageLayout } from '../src/people/layout2d';
 import { EYE_HEX, HAIR_HEX, SKIN_HEX } from '../src/core/appearance';
@@ -420,5 +422,17 @@ describe('sculpted people', () => {
     const halfWidth = (y: number) => surfacePoint(head, new Vector3(0, y, -0.3), new Vector3(1, 0, 0), new Vector3()).x;
     expect(halfWidth(-0.2)).toBeGreaterThan(halfWidth(-0.8));
     expect(halfWidth(-0.8)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('loose ground', () => {
+  it('has dust that falls freely only where there is no air', () => {
+    for (const [body, soil] of Object.entries(SOILS)) expect(soil.drag > 0, body).toBe(BODIES[body as BodyId].atmosphere !== null);
+  });
+
+  it('has soft clouds of dust only in air, and weak prints only on the rock of Venus', () => {
+    for (const soil of Object.values(SOILS)) expect(soil.cloud !== undefined).toBe(soil.drag > 0);
+    for (const body of ['moon', 'mercury', 'mars'] as const) expect(SOILS.venus!.printStrength).toBeLessThan(SOILS[body]!.printStrength);
+    for (const body of ['moon', 'mercury', 'mars'] as const) expect(SOILS.venus!.printDepth).toBeLessThan(SOILS[body]!.printDepth);
   });
 });

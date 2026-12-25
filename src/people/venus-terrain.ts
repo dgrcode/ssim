@@ -1,4 +1,5 @@
 import { Color, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import type { Node } from 'three/webgpu';
 import { exp, float, mix, mx_noise_float, mx_worley_noise_vec2, output, positionLocal, positionView, smoothstep as step, uniform, vec3, vec4, vertexColor } from 'three/tsl';
 import type { Site } from '../core/sites';
 import { EARTH_LANDING_SPOT, MOON_PAD_RADIUS, SHIP_LANDING_OFFSET } from '../vehicle/layout';
@@ -105,17 +106,25 @@ export function buildVenusTerrain(site: Site, radius: number, lowQuality: boolea
   const hidden = exp(positionView.length().div(-VISIBILITY)).oneMinus();
 
   const meshes = gridMeshes(grid, (x, z, out) => venusColor(x, z, out), (i, j) => grid.heights[i * grid.segments + j]! - SINK, () => true);
-  addFaded(group, meshes, presence, () => {
-    const material = litMaterial(vec3(vertexColor()).mul(grain).mul(crack.oneMinus()), float(0.95));
+  const hazed = (base: Node<'vec3'>) => {
+    const material = litMaterial(base, float(0.95));
     material.outputNode = vec4(mix(output.rgb, VENUS_HAZE.mul(daylight), hidden), output.a);
     return material;
-  });
+  };
+  addFaded(group, meshes, presence, () => hazed(vec3(vertexColor()).mul(grain).mul(crack.oneMinus())));
+  /** Loose grit is only near the cracks between the slabs. */
+  const grit = step(0.05, 0.45, cells.y.sub(cells.x)).oneMinus().mul(0.75).add(0.25);
   const rocks = venusRocks(height, lowQuality);
   details.add(...rocks.meshes);
   group.add(details);
   return {
     group,
     rocks: rocks.field,
+    skin: {
+      tint: (x, z, out) => venusColor(x, z, out),
+      material: (shade) => hazed(shade.mul(grain).mul(crack.oneMinus())),
+      grip: grit,
+    },
     setViewHeight: fader(details, presence, 4000, 9000),
     setSunHeight: (sine) => {
       daylight.value = 0.035 + 0.965 * smooth(-0.2, 0.45, sine);

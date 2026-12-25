@@ -1,14 +1,15 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion,
+  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion,
   CanvasTexture, Vector3, type Texture,
 } from 'three';
-import { MeshLambertNodeMaterial, type Node } from 'three/webgpu';
+import { MeshLambertNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { terrainShade } from '../core/terrainShade';
 import type { MoonField } from './moon-field';
 import { moonRocks } from './moon-rocks';
 import type { RockField } from './rock-field';
+import type { Soil } from './soils';
 import { dustColor, dustLight, MoonGround, nightLight } from './moon-ground';
-import { attribute, cameraPosition, cameraViewMatrix, float, mix, modelWorldMatrixInverse, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, smoothstep, texture, time, transformDirection, uniform, uv, varyingProperty, vec3, vec4, vertexColor } from 'three/tsl';
+import { attribute, cameraPosition, cameraViewMatrix, float, mix, modelWorldMatrixInverse, mx_noise_float, normalView, normalViewGeometry, normalWorld, positionLocal, positionView, positionViewDirection, positionWorld, smoothstep, texture, time, transformDirection, transformNormalToView, uniform, uv, varyingProperty, vec3, vec4, vertexColor } from 'three/tsl';
 import type { Site } from '../core/sites';
 import { Anchored } from './anchored';
 import { litMaterial } from './materials';
@@ -230,6 +231,16 @@ function decorate(group: Group, grid: TerrainGrid, quality: number) {
   instanced(group, height, rockGeometry(22, 0xc9b9a0), pebbles, 0.1);
 }
 
+/** The look of the ground of a body, for the marks that lie on it. */
+export interface Skin {
+  /** The color of the ground at a point. */
+  tint(x: number, z: number, out: Color): Color;
+  /** Makes a material with the light of the ground. `shade` multiplies the color of the material. */
+  material(shade: Node<'vec3'>): MeshStandardNodeMaterial;
+  /** A factor on the opacity of a mark at its place on the ground. */
+  grip?: Node<'float'>;
+}
+
 /** The ground around a site. All positions are in the site frame. */
 export interface Ground {
   group: Anchored;
@@ -239,6 +250,8 @@ export interface Ground {
   ground: HeightAt;
   /** True where the ground has no pad. */
   soft(x: number, z: number): boolean;
+  /** Without it, the marks look like the dust of the Moon. */
+  skin?: Skin;
   /** The rocks that a person cannot walk through. */
   rocks?: RockField;
   /** Gives the sine of the angle of the Sun above the horizon of the site, for a haze of the ground. */
@@ -322,8 +335,6 @@ const TRACKS = 3600;
 /** The size in m of one piece of a wheel track. */
 const TRACK_WIDTH = 0.36;
 export const TRACK_LENGTH = 0.5;
-/** The depth in m of a footprint in the light. The mesh of the ground stays flat. */
-const PRINT_DEPTH = 0.03;
 
 /** Each print is this much nearer to the camera in m, along the line of sight. The ground does not cover it, and its place in the picture does not change. */
 const PRINT_LIFT = 0.03;
@@ -401,16 +412,13 @@ class Marks {
   readonly mesh: InstancedMesh;
   private next = 0;
 
-  constructor(depthMap: CanvasTexture, mask: CanvasTexture, size: readonly [number, number], private count: number) {
-    const height = texture(depthMap);
-    const material = new MeshLambertNodeMaterial();
-    const color = dustColor(mix(float(0.75), float(1), smoothstep(0.2, 0.6, height.r)));
-    const inSite = (v: Node<'vec4'>) => (terrainShade.toSite.mul(v) as unknown as Node<'vec4'>).xyz;
-    material.colorNode = vec4(color.mul(dustLight(normalWorld)), 1);
-    material.emissiveNode = color.mul(varyingProperty('vec3', 'vInstanceColor')).mul(nightLight(inSite(vec4(positionWorld, 1)), inSite(vec4(normalWorld, 0)).normalize()));
+  constructor(depthMap: CanvasTexture, mask: CanvasTexture, size: readonly [number, number], private count: number, soil: Soil, skin?: Skin) {
+    const relief = smoothstep(0.2, 0.6, texture(depthMap).r);
+    const material = skin ? skinMark(skin, relief) : moonMark(relief);
     material.positionNode = positionLocal.add(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(positionLocal).normalize().mul(PRINT_LIFT));
-    material.normalNode = reliefNormal(depthMap, PRINT_DEPTH);
-    material.opacityNode = texture(mask).a;
+    material.normalNode = reliefNormal(depthMap, soil.printDepth);
+    const opacity = texture(mask).a.mul(soil.printStrength);
+    material.opacityNode = skin?.grip ? opacity.mul(skin.grip) : opacity;
     material.transparent = true;
     material.depthWrite = false;
     this.mesh = new InstancedMesh(new PlaneGeometry(...size).rotateX(-Math.PI / 2), material, count);
@@ -421,10 +429,11 @@ class Marks {
     this.clear();
   }
 
-  put(matrix: Matrix4, albedo: number) {
+  /** `tint` is the color of the instance: the albedo on the Moon, and the color of the ground with a `Skin`. */
+  put(matrix: Matrix4, tint: Color) {
     const { mesh, next } = this;
     mesh.setMatrixAt(next, matrix);
-    mesh.setColorAt(next, new Color().setScalar(albedo));
+    mesh.setColorAt(next, tint);
     this.next = (next + 1) % this.count;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor!.needsUpdate = true;
@@ -435,6 +444,24 @@ class Marks {
     for (let i = 0; i < this.count; i++) this.mesh.setMatrixAt(i, zero);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** A mark on the Moon. `relief` is 0 at the bottom of a mark and 1 at its surface. */
+function moonMark(relief: Node<'float'>) {
+  const material = new MeshLambertNodeMaterial();
+  const color = dustColor(mix(float(0.75), float(1), relief));
+  const inSite = (v: Node<'vec4'>) => (terrainShade.toSite.mul(v) as unknown as Node<'vec4'>).xyz;
+  material.colorNode = vec4(color.mul(dustLight(normalWorld)), 1);
+  material.emissiveNode = color.mul(varyingProperty('vec3', 'vInstanceColor')).mul(nightLight(inSite(vec4(positionWorld, 1)), inSite(vec4(normalWorld, 0)).normalize()));
+  return material;
+}
+
+/** A mark with the material of the ground. See `moonMark` for `relief`. */
+function skinMark(skin: Skin, relief: Node<'float'>) {
+  const material = skin.material(vec3(mix(float(0.68), float(1), relief)));
+  // three.js applies the instance color to the diffuse color only.
+  material.emissiveNode = (material.emissiveNode as Node<'vec3'>).mul(varyingProperty('vec3', 'vInstanceColor'));
+  return material;
 }
 
 /** The view normal of a surface with a height map. `depth` is the height in m between black and white. `bumpMap` of three.js has no unit of length. */
@@ -451,33 +478,103 @@ function reliefNormal(map: Texture, depth: number): Node<'vec3'> {
   return area.abs().mul(normal).sub(area.sign().mul(sideX.mul(risesX).add(sideY.mul(risesY)))).normalize();
 }
 
-/** Footprints and dust in the regolith. Dust has no air drag on the Moon, so it falls in parabolas. */
+const CLOUDS = 500;
+const GRAINS_PER_CLOUD = 5;
+/** The time in s for which a cloud of dust exists. */
+const CLOUD_SECONDS = 2.4;
+
+/** Soft balls of fine dust. They grow and fade. */
+class Clouds {
+  readonly mesh: InstancedMesh;
+  private fade = new InstancedBufferAttribute(new Float32Array(CLOUDS), 1).setUsage(DynamicDrawUsage);
+  private items = Array.from({ length: CLOUDS }, () => ({ p: new Vector3(), v: new Vector3(), age: CLOUD_SECONDS, size: 0 }));
+  private next = 0;
+
+  constructor(private cloud: NonNullable<Soil['cloud']>, private drag: number) {
+    const geometry = new IcosahedronGeometry(1, 2);
+    geometry.setAttribute('aFade', this.fade);
+    const material = litMaterial(vec3(...cloud.color), float(1));
+    material.normalNode = transformNormalToView(vec3(0, 1, 0));
+    material.opacityNode = attribute<'float'>('aFade', 'float').mul(normalViewGeometry.dot(positionViewDirection).abs().pow(2));
+    material.transparent = true;
+    material.depthWrite = false;
+    this.mesh = new InstancedMesh(geometry, material, CLOUDS);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    const zero = new Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < CLOUDS; i++) this.mesh.setMatrixAt(i, zero);
+  }
+
+  /** `size` is a factor on the largest radius. */
+  put(position: Vector3, velocity: Vector3, size: number) {
+    const item = this.items[this.next]!;
+    this.next = (this.next + 1) % CLOUDS;
+    item.p.copy(position);
+    item.v.copy(velocity);
+    item.age = 0;
+    item.size = this.cloud.size * size;
+  }
+
+  update(dt: number, wind: number) {
+    const matrix = new Matrix4();
+    const rotation = new Quaternion();
+    const slow = Math.exp(-this.drag * dt);
+    this.items.forEach((item, i) => {
+      if (item.age >= CLOUD_SECONDS) return;
+      item.age += dt;
+      item.v.set(wind + (item.v.x - wind) * slow, item.v.y * slow, item.v.z * slow);
+      item.p.addScaledVector(item.v, dt);
+      const part = Math.min(1, item.age / CLOUD_SECONDS);
+      const radius = part < 1 ? item.size * (0.3 + 0.7 * Math.sqrt(part)) : 0;
+      this.fade.setX(i, this.cloud.opacity * (1 - part));
+      this.mesh.setMatrixAt(i, matrix.compose(item.p, rotation, new Vector3(radius, radius * 0.6, radius)));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.fade.needsUpdate = true;
+  }
+
+  clear() {
+    for (const item of this.items) item.age = Math.min(item.age, CLOUD_SECONDS - 1e-4);
+  }
+}
+
+/** Footprints, wheel tracks, and dust on loose ground. Without air, the dust falls in parabolas. */
 export class Regolith {
   readonly group = new Group();
-  private prints = new Marks(soleTexture(true), soleTexture(false), [1.25, 1.12], PRINTS);
-  private tracks = new Marks(trackTexture(true), trackTexture(false), [TRACK_WIDTH, TRACK_LENGTH * 1.02], TRACKS);
+  private prints: Marks;
+  private tracks: Marks;
   private dust: InstancedMesh;
+  private clouds: Clouds | null;
   private particles = Array.from({ length: DUST }, () => ({ p: new Vector3(), v: new Vector3(), life: 0, floor: 0, size: 1 }));
   private nextParticle = 0;
+  private cloudDue = 0;
 
-  constructor(private terrain: ReturnType<typeof buildMoonTerrain>) {
-    const grain = litMaterial(vec3(0.34, 0.333, 0.32), float(1));
-    grain.normalNode = transformDirection(terrainShade.sun, cameraViewMatrix);
+  constructor(private terrain: Ground, private soil: Soil) {
+    const { skin } = terrain;
+    this.prints = new Marks(soleTexture(true), soleTexture(false), [1.25, 1.12], PRINTS, soil, skin);
+    this.tracks = new Marks(trackTexture(true), trackTexture(false), [TRACK_WIDTH, TRACK_LENGTH * 1.02], TRACKS, soil, skin);
+    const grain = litMaterial(vec3(...soil.grain), float(1));
+    grain.normalNode = skin ? transformNormalToView(vec3(0, 1, 0)) : transformDirection(terrainShade.sun, cameraViewMatrix);
     this.dust = new InstancedMesh(new IcosahedronGeometry(1, 0), grain, DUST);
     this.dust.instanceMatrix.setUsage(DynamicDrawUsage);
     this.dust.frustumCulled = false;
     const zero = new Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < DUST; i++) this.dust.setMatrixAt(i, zero);
     this.group.add(this.prints.mesh, this.tracks.mesh, this.dust);
+    this.clouds = soil.cloud ? new Clouds(soil.cloud, soil.drag) : null;
+    if (this.clouds) this.group.add(this.clouds.mesh);
   }
 
   private lay(marks: Marks, x: number, z: number, yaw: number, size: Vector3) {
-    const { ground, soft, surface } = this.terrain;
+    const { ground, soft, skin } = this.terrain;
     if (!soft(x, z)) return;
     const reach = marks === this.tracks ? TRACK_LENGTH / 2 : size.z / 2;
     const normal = new Vector3(ground(x - reach, z) - ground(x + reach, z), 2 * reach, ground(x, z - reach) - ground(x, z + reach)).normalize();
     const turn = new Quaternion().setFromUnitVectors(UP, normal).multiply(new Quaternion().setFromAxisAngle(UP, yaw));
-    marks.put(new Matrix4().compose(new Vector3(x, ground(x, z), z), turn, size), surface.field.albedo(x, z));
+    const tint = new Color();
+    if (skin) skin.tint(x, z, tint);
+    else tint.setScalar((this.terrain as ReturnType<typeof buildMoonTerrain>).surface.field.albedo(x, z));
+    marks.put(new Matrix4().compose(new Vector3(x, ground(x, z), z), turn, size), tint);
   }
 
   /** Leaves a footprint that lies on the slope. A pad does not take footprints. */
@@ -493,15 +590,21 @@ export class Regolith {
   private emit(x: number, z: number, amount: number, size: number, velocity: (out: Vector3) => void) {
     if (!this.terrain.soft(x, z)) return;
     const y = this.terrain.ground(x, z);
-    for (let i = 0; i < amount; i++) {
+    const count = Math.round(amount * this.soil.amount);
+    for (let i = 0; i < count; i++) {
       const particle = this.particles[this.nextParticle]!;
       this.nextParticle = (this.nextParticle + 1) % DUST;
       const a = Math.random() * Math.PI * 2;
       particle.p.set(x + Math.cos(a) * 0.08, y + 0.02, z + Math.sin(a) * 0.08);
       velocity(particle.v);
-      particle.life = 2;
+      particle.v.multiplyScalar(this.soil.kick);
+      particle.life = this.soil.life * (this.soil.drag > 0 ? 0.5 + Math.random() * 0.5 : 1);
       particle.floor = y - 0.3;
       particle.size = size;
+      this.cloudDue += 1 / GRAINS_PER_CLOUD;
+      if (this.cloudDue < 1) continue;
+      this.cloudDue -= 1;
+      this.clouds?.put(particle.p, particle.v, 0.6 + Math.random() * 0.4 + (size - 1) * 0.5);
     }
   }
 
@@ -525,21 +628,26 @@ export class Regolith {
   update(dt: number, gravity: number) {
     const matrix = new Matrix4();
     const rotation = new Quaternion();
+    const { drag, wind } = this.soil;
+    const slow = Math.exp(-drag * dt);
     this.particles.forEach((particle, i) => {
       if (particle.life <= 0) return;
       particle.life -= dt;
       particle.v.y -= gravity * dt;
+      if (drag > 0) particle.v.set(wind + (particle.v.x - wind) * slow, particle.v.y * slow, particle.v.z * slow);
       particle.p.addScaledVector(particle.v, dt);
       if (particle.p.y < particle.floor) particle.life = 0;
       const size = particle.life > 0 ? (0.0025 + (i % 5) * 0.0012) * particle.size : 0;
       this.dust.setMatrixAt(i, matrix.compose(particle.p, rotation, new Vector3(size, size, size)));
     });
     this.dust.instanceMatrix.needsUpdate = true;
+    this.clouds?.update(dt, wind);
   }
 
   clear() {
     this.prints.clear();
     this.tracks.clear();
+    this.clouds?.clear();
     for (const particle of this.particles) particle.life = Math.min(particle.life, 0.0001);
   }
 }
