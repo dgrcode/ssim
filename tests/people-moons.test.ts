@@ -90,4 +90,33 @@ describe('the ground of the moons and of Pluto', () => {
     for (const body of MOON_IDS) expect(smallExtent(BODIES[body].radius), body).toBeGreaterThanOrEqual(2500);
     expect(smallExtent(BODIES.phobos.radius)).toBeLessThan(BODIES.phobos.radius / 2);
   });
+
+  /** The heights in m on a square of 18 km around a place, and the part of the ground that is steeper than 30°. */
+  function survey(body: 'pluto' | 'europa', cx: number, cz: number) {
+    const relief = smallRelief(body);
+    const heights: number[] = [];
+    let steep = 0;
+    for (let x = cx - 9000; x <= cx + 9000; x += 150) {
+      for (let z = cz - 9000; z <= cz + 9000; z += 150) {
+        const height = relief(x, z);
+        heights.push(height);
+        if (Math.hypot(relief(x + 10, z) - height, relief(x, z + 10) - height) > 10 * Math.tan(Math.PI / 6)) steep++;
+      }
+    }
+    return { heights, highest: Math.max(...heights), steep: steep / heights.length };
+  }
+
+  it('has mountains on Pluto as high as the real ones, with flat ground between them', () => {
+    const { heights, highest, steep } = survey('pluto', -30000, 8000);
+    expect(highest).toBeGreaterThan(2000);
+    expect(highest).toBeLessThan(3500);
+    expect(heights.filter((h) => h < 60).length / heights.length).toBeGreaterThan(0.2);
+    expect(steep).toBeLessThan(0.45);
+  });
+
+  it('has some large ridges on Europa, but not near the base', () => {
+    expect(survey('europa', -30000, 8000).highest).toBeGreaterThan(150);
+    const relief = smallRelief('europa');
+    for (let x = -1400; x <= 1400; x += 40) for (let z = -400; z <= 400; z += 40) expect(relief(x, z)).toBeLessThan(90);
+  });
 });

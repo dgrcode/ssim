@@ -359,9 +359,12 @@ export function northTint(color: Color, from: number, to: number, seed: number):
 }
 
 export interface MountainSpec {
-  /** The size of one mountain in m. */
-  period: number;
-  height: number;
+  /** The mean width of one block in m. */
+  cell: number;
+  /** The range of the height of a block in m. */
+  height: readonly [number, number];
+  /** The part of the cells that have a block. The others are plain ground. */
+  cover: number;
   seed: number;
   /** The distance west of the site in m at which the mountains start. */
   west: number;
@@ -370,21 +373,26 @@ export interface MountainSpec {
   snow: Color;
 }
 
-/** A range of mountains with sharp ridges, west of the site. */
-export function mountains({ period, height, seed, west, color, snow }: MountainSpec): Feature {
+/** Wide separate blocks of ice with rough sides, west of the site. Each block has its own height and tilt, and there is flat ground between them. */
+export function mountains({ cell, height: [min, max], cover, seed, west, color, snow }: MountainSpec): Feature {
+  const wave = (at: Surface, size: number, n: number) => noise(at.x / size, at.z / size, seed + n) - 0.5;
   return (at) => {
     const edge = -at.x - west + (fbm(at.z / 1900, 0.5, seed) - 0.5) * 2600;
     if (edge <= 0) return;
-    const ridge = (scale: number, s: number) => {
-      const v = 1 - Math.abs(noise((at.x * 0.8 - at.z * 0.6) / scale, (at.x * 0.6 + at.z * 0.8) / scale, s) * 2 - 1);
-      return v * v;
-    };
-    const shape = ridge(period, seed + 1) * 0.6 + ridge(period * 0.43, seed + 2) * 0.28 + ridge(period * 0.17, seed + 3) * 0.12;
-    const up = smooth(0, 1400, edge) * shape;
-    at.height += up * height;
-    at.rubble = Math.max(at.rubble, smooth(0, 0.15, up) * smooth(0.45, 0.2, up));
-    at.color.lerp(color, smooth(0.02, 0.12, up));
-    at.color.lerp(snow, smooth(0.45, 0.7, up + (noise(at.x / 90, at.z / 90, seed + 4) - 0.5) * 0.25));
+    const c = cellsAt(at.x + wave(at, 2600, 1) * 1500 + wave(at, 700, 2) * 260, at.z + wave(at, 2600, 3) * 1500 + wave(at, 700, 4) * 260, cell, seed);
+    if (hash2(c.i, c.j, seed + 5) > cover) return;
+    const inside = Math.min(1, Math.max(0, (c.second - c.first) / 2 - cell * 0.02) / (cell * 0.45));
+    const up = (1 - (1 - inside) ** 1.2) * smooth(0, 2400, edge);
+    if (up <= 0) return;
+    const turn = hash2(c.i, c.j, seed + 6) * Math.PI * 2;
+    const tilt = 1 + (0.7 * (c.dx * Math.cos(turn) + c.dz * Math.sin(turn))) / cell;
+    const rough = wave(at, 1300, 7) * 0.5 + wave(at, 460, 8) * 0.24;
+    const top = min + (max - min) * hash2(c.i, c.j, seed + 9);
+    at.height *= smooth(0.06, 0, up);
+    at.height += up * (top * (tilt + rough) + wave(at, 170, 10) * 90 + wave(at, 60, 11) * 18);
+    at.rubble = Math.max(at.rubble, smooth(0, 0.06, up) * smooth(0.5, 0.2, up));
+    at.color.lerp(color, smooth(0.01, 0.07, up) * (0.85 + wave(at, 260, 12) * 0.5));
+    at.color.lerp(snow, smooth(0.42, 0.6, up + rough * 0.6 + wave(at, 90, 13) * 0.2));
   };
 }
 

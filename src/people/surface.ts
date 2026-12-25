@@ -11,6 +11,7 @@ import { contactForward, cycleLength, footContact, gaitOf, type Motion } from '.
 import { DISMOUNT_SECONDS, MOUNT_SECONDS, mountFrame, PLANTS, STAND_X, STEP, type Stand } from './mount';
 import { setLamps, type Lamp } from '../core/lamps';
 import { headlightShadow } from '../core/lampShadow';
+import { hasHillShade } from './hill-shade';
 import { JetFlight, type Circle } from './jet-flight';
 import { MOON_IDS } from '../core/moons';
 import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
@@ -131,6 +132,9 @@ function guideFromSea(walker: Walker, flatRadius: number, dt: number) {
   const limit = coastline(walker.z, flatRadius) + 8;
   if (walker.x > limit) walker.vx = Math.min(walker.vx, walker.vx - (walker.x - limit) * 6 * dt);
 }
+
+/** No hill is higher than this in m above the ground near it. */
+const HIGHEST_HILL = 3500;
 
 /** The walk outside the landed ship. All positions are on the map of the site. Heights are in the frame of `groundFrame`. */
 export class Surface {
@@ -407,10 +411,10 @@ export class Surface {
   /** True when the ground hides the Sun from a point `height` m above a place. */
   private isDark(ctx: GameContext, frame: SiteFrame, place: Vector3, height: number, ground: (x: number, z: number) => number): boolean {
     const sun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(frame.origin).normalize().applyQuaternion(frame.orientation.clone().invert());
-    if (this.site?.body !== 'moon') return sun.y < 0;
+    if (!this.site || (this.site.body !== 'moon' && !hasHillShade(this.site.body))) return sun.y < 0;
     if (sun.y < 0.005) return true;
     const flat = Math.hypot(sun.x, sun.z);
-    for (let reach = 2; reach < 5000 && reach * sun.y < 900 * flat; reach *= 1.12) {
+    for (let reach = 2; reach < 8000 && reach * sun.y < HIGHEST_HILL * flat; reach *= 1.12) {
       const at = place.y + height + (reach * sun.y) / flat;
       if (ground(place.x + (sun.x / flat) * reach, place.z + (sun.z / flat) * reach) > at) return true;
     }
