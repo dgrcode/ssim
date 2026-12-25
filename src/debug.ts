@@ -10,8 +10,10 @@ const PLANETS = ['mercury', 'venus', 'mars'] as const;
 /** The planets without a ground. */
 const GIANTS = ['jupiter', 'saturn', 'uranus', 'neptune'] as const;
 
-/** The parts of a visit to a body with a ground. `surface` is in the morning. */
-const GROUND_PLACES = ['orbit', 'landing', 'surface', 'night'] as const;
+/** The parts of a visit to a body with a ground. `surface` is in the morning. `far` starts on foot at `FAR_PLACE`. */
+const GROUND_PLACES = ['orbit', 'landing', 'surface', 'far', 'night'] as const;
+/** The start of the walk for `far`, in m to the east and to the south of the site. */
+const FAR_PLACE = { x: -30_000, z: 8_000 };
 /** The parts of a visit to a giant planet. In `clouds` the ship falls through the cloud tops. In `floor` it is at the safety stop. */
 const GIANT_PLACES = ['orbit', 'clouds', 'floor'] as const;
 
@@ -120,7 +122,13 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   }
   bus.send('land');
   skip((s) => s.phase === 'landed');
-  if (place === 'surface') return morning();
+  if (place === 'surface' || place === 'far') morning();
+  if (place === 'surface') return;
+  if (place === 'far') {
+    bus.send('placeCaptain', FAR_PLACE);
+    bus.send('exitShip');
+    return;
+  }
   while (sunHeight(ctx, body) > NIGHT_HEIGHT) state.time += 3600;
   flight.update(ctx, { real: STEP, game: 0 });
 }

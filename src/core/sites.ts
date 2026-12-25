@@ -62,3 +62,32 @@ export function siteFrame(site: Site, body: BodyData, ephemeris: Ephemeris, time
   const origin = relative.add(ephemeris.position(site.body, time, new Vector3()));
   return { origin, orientation, velocity };
 }
+
+/** The frame of the ground at a place that is far from the center of the site. */
+export interface GroundFrame extends SiteFrame {
+  /** The point below which the ground is level, in the world frame. `origin` is the zero point of the map. */
+  center: Vector3;
+}
+
+/**
+ * The frame in which the ground is level at the map position (`x`, `z`), in m to the east and to the south of the site.
+ * The map keeps the distance and the direction from the site. The axes stay parallel to the site axes along the way.
+ * With (0, 0), it is the same as `siteFrame`.
+ */
+export function groundFrame(site: Site, body: BodyData, ephemeris: Ephemeris, time: number, x: number, z: number): GroundFrame {
+  const home = siteFrame(site, body, ephemeris, time);
+  const distance = Math.hypot(x, z);
+  if (distance === 0) return { ...home, center: home.origin.clone() };
+  const middle = ephemeris.position(site.body, time, new Vector3());
+  const axis = new Vector3(z / distance, 0, -x / distance).applyQuaternion(home.orientation);
+  const tilt = new Quaternion().setFromAxisAngle(axis, distance / body.radius);
+  const orientation = tilt.clone().multiply(home.orientation);
+  const placeAt = (t: number) => {
+    const spin = ephemeris.orientation(site.body, t, new Quaternion()).multiply(ephemeris.orientation(site.body, time, new Quaternion()).invert());
+    return home.origin.clone().sub(middle).applyQuaternion(tilt).applyQuaternion(spin);
+  };
+  const velocity = placeAt(time + 0.5).sub(placeAt(time - 0.5)).add(ephemeris.velocity(site.body, time, new Vector3()));
+  const center = placeAt(time).add(middle);
+  const origin = center.clone().sub(new Vector3(x, 0, z).applyQuaternion(orientation));
+  return { origin, center, orientation, velocity };
+}

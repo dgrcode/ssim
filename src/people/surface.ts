@@ -6,7 +6,7 @@ import { EARTH_LANDING_SPOT, SHIP_DOOR_LOCAL, TOWER_POSITION } from '../vehicle/
 import { Anchored } from './anchored';
 import { assignCarriers, holdBaby, type Actor } from './cast';
 import { lighting, shellMaterial } from './materials';
-import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
+import { avoidCircle, createWalker, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
 import { contactForward, cycleLength, footContact, gaitOf, type Motion } from './pose';
 import { DISMOUNT_SECONDS, MOUNT_SECONDS, mountFrame, PLANTS, STAND_X, STEP, type Stand } from './mount';
 import { setLamps, type Lamp } from '../core/lamps';
@@ -14,8 +14,8 @@ import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWor
 import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
 import type { Rock, RockField } from './rock-field';
 import { SOILS } from './soils';
-import { TRACK_LENGTH, type Regolith } from './terrain';
-import { coastline } from './terrain-height';
+import { TRACK_LENGTH, type GroundMove, type Regolith } from './terrain';
+import { coastline, type Place } from './terrain-height';
 
 const UP = new Vector3(0, 1, 0);
 const LIFT_SECONDS = 4;
@@ -25,8 +25,6 @@ const SHIP_CLEARANCE = 7;
 const QUAD_REACH = 2.7;
 /** The time in s after which the captain gets on from the place that they reached. */
 const APPROACH_SECONDS = 4;
-/** How far the captain can go from the site center, in m. */
-export const RANGE: Partial<Record<BodyId, number>> = { earth: 1900, moon: 4000, mars: 1900, mercury: 1900, venus: 1900 };
 /** The distance in m from the door to the lift. It keeps the walk camera out of the hull. */
 const BOOM = 6.2;
 /** The habitats and tanks of the base from `moonSite.ts`. */
@@ -120,7 +118,7 @@ function guideFromSea(walker: Walker, flatRadius: number, dt: number) {
   if (walker.x > limit) walker.vx = Math.min(walker.vx, walker.vx - (walker.x - limit) * 6 * dt);
 }
 
-/** The walk outside the landed ship. All positions are in the site frame. */
+/** The walk outside the landed ship. All positions are on the map of the site. Heights are in the frame of `groundFrame`. */
 export class Surface {
   readonly group = new Anchored();
   private lift = buildLift();
@@ -208,6 +206,34 @@ export class Surface {
     this.captain = this.members[0] ?? null;
     this.placeQuad(ctx, site, ground);
     this.group.visible = true;
+  }
+
+  /** The position of the captain on the map of the site. */
+  get place(): Place {
+    const { x, z } = this.captain?.walker ?? this.foot;
+    return { x, z };
+  }
+
+  /** Changes all heights when the ground gets a new center. */
+  move({ rise }: GroundMove): void {
+    for (const { walker, actor } of this.members) {
+      const up = rise(walker.x, walker.z);
+      walker.y += up;
+      if (actor.group.parent === this.group) actor.group.position.y += up;
+    }
+    if (this.quad) this.quad.body.position.y += rise(this.quad.body.position.x, this.quad.body.position.z);
+    const up = rise(this.foot.x, this.foot.z);
+    this.foot.y += up;
+    this.door.y += up;
+    this.lift.boom.position.y += up;
+  }
+
+  /** Puts the captain and the quad at a place on the map of the site. */
+  moveCaptain({ x, z }: Place, world: QuadWorld): void {
+    if (!this.captain) return;
+    this.time = Math.max(this.time, LIFT_SECONDS);
+    Object.assign(this.captain.walker, createWalker(x, world.ground(x, z), z));
+    this.quad?.body.place(x + 1.6, z - 1.4, this.yaw, world);
   }
 
   private add(actor: Actor) {
@@ -350,7 +376,6 @@ export class Surface {
       if (body.position.y > world.ground(rock.x, rock.z) + rock.top) this.below.add(rock);
       if (!this.below.has(rock)) avoidCircle(moving, rock.x, rock.z, rock.r + reach);
     }
-    guideBack(moving, 0, 0, RANGE[this.site.body] ?? 1900, dt);
     body.position.set(moving.x, body.position.y, moving.z);
     body.velocity.set(moving.vx, body.velocity.y, moving.vz);
     model.update(body, world.gravity);
@@ -520,7 +545,6 @@ export class Surface {
         const fall = walker.vy;
         const heightBefore = walker.y;
         stepWalker(walker, command, world, dt);
-        if (member === captain) guideBack(walker, 0, 0, RANGE[site.body] ?? 1900, dt);
         for (const o of this.obstacles) avoidCircle(walker, o.x, o.z, o.r);
         for (const rock of rocks?.solid(walker.x, walker.z) ?? []) avoidCircle(walker, rock.x, rock.z, rock.r + 0.2);
         const parked = this.quad?.model.group.visible ? this.quad.body.position : null;

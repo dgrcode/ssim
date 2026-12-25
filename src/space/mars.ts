@@ -1,7 +1,8 @@
-import { Vector3, type Data3DTexture } from 'three';
+import { type Data3DTexture } from 'three';
 import { clamp, dot, float, Fn, length, max, mix, normalize, positionLocal, smoothstep, texture3D, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial } from 'three/webgpu';
-import { directionFromLatLon, SITES } from '../core/sites';
+import { groundCenter } from '../core/groundCenter';
+import { SITES } from '../core/sites';
 import type { AirModel } from './air';
 import type { PlanetDefinition, PlanetParts } from './planets';
 import { marchAtmosphere, sphereUv, SUN_IRRADIANCE as E, transmittanceNode, type Float, type Vec3 } from './shading';
@@ -28,7 +29,7 @@ const SITE_COLOR = vec3(0.36, 0.18, 0.09);
 
 function createMaterial({ map, tables, noise, craters, frame, pixelAngle, steps }: PlanetParts): NodeMaterial {
   const site = SITES.mars!;
-  const siteDirection = vec3(directionFromLatLon(site.latitude, site.longitude, new Vector3()));
+  const siteDirection = groundCenter('mars');
   const material = new NodeMaterial();
   material.fragmentNode = Fn(() => {
     const view = positionLocal.sub(vec3(0, frame.height, 0));

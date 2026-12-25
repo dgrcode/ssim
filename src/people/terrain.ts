@@ -1,141 +1,30 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion,
-  CanvasTexture, Vector3, type Texture,
+  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Quaternion,
+  CanvasTexture, Vector3, type DataTexture, type Texture,
 } from 'three';
 import { MeshLambertNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { terrainShade } from '../core/terrainShade';
 import type { MoonField } from './moon-field';
+import type { MoonStart } from './moon-light.worker';
 import { moonRocks } from './moon-rocks';
 import type { RockField } from './rock-field';
 import type { Soil } from './soils';
 import { dustColor, dustLight, MoonGround, nightLight } from './moon-ground';
-import { attribute, cameraPosition, cameraViewMatrix, float, mix, modelWorldMatrixInverse, mx_noise_float, normalView, normalViewGeometry, normalWorld, positionLocal, positionView, positionViewDirection, positionWorld, smoothstep, texture, time, transformDirection, transformNormalToView, uniform, uv, varyingProperty, vec3, vec4, vertexColor } from 'three/tsl';
-import type { Site } from '../core/sites';
+import { attribute, cameraPosition, cameraViewMatrix, float, mix, modelWorldMatrixInverse, normalView, normalViewGeometry, normalWorld, positionLocal, positionView, positionViewDirection, positionWorld, smoothstep, texture, transformDirection, transformNormalToView, uniform, uv, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { Anchored } from './anchored';
 import { litMaterial } from './materials';
-import { seeded } from './look';
-import { createTerrain, noise, coastline, SEA_LEVEL, type Terrain } from './terrain-height';
-import { TerrainGrid } from './terrain-grid';
-import { EARTH_LANDING_SPOT, MOON_PAD_RADIUS, SHIP_LANDING_SPOT } from '../vehicle/layout';
+import { Scatter, shiftInstances } from './scatter';
+import { GROUND_STEP, type Place } from './terrain-height';
+import { MOON_PAD_RADIUS } from '../vehicle/layout';
 
 /** The flat ground is this far below the mean radius, so that pad structures at ground level stay above it. */
 export const SINK = 0.03;
-const FADE_START = 0.68;
 const UP = new Vector3(0, 1, 0);
-/** The height of the pad surfaces that the vehicle module draws, or -Infinity away from a pad. */
-function padHeight(moon: boolean, x: number, z: number): number {
-  if (moon) return Math.hypot(x, z) < MOON_PAD_RADIUS ? 0.1 : -Infinity;
-  if ([EARTH_LANDING_SPOT, SHIP_LANDING_SPOT].some((spot) => Math.hypot(x - spot.x, z - spot.z) < 30)) return 0.14;
-  return Math.hypot(x, z + 10) < 125 ? 0.1 : -Infinity;
-}
+/** The pattern of the grain starts again after this distance in m, because the numbers of the GPU have a limited precision. */
+const GRAIN_PERIOD = 16384;
+export const wrapGrain = (v: number) => ((v % GRAIN_PERIOD) + GRAIN_PERIOD) % GRAIN_PERIOD;
 
-function groundColor(terrain: Terrain, x: number, z: number, out: Color): Color {
-  const shore = coastline(z, terrain.flatRadius) - x;
-  const patch = noise(x / 38, z / 38, 91);
-  const fine = noise(x / 7, z / 7, 92);
-  const grass = out.setHex(0x5d7436).lerp(new Color(0x8b8f4e), patch).lerp(new Color(0x46602b), Math.max(0, fine - 0.55));
-  const dry = Math.max(0, noise(x / 130, z / 130, 93) - 0.62) * 1.8;
-  grass.lerp(new Color(0xb3a06a), Math.min(1, dry));
-  const sandiness = Math.min(1, Math.max(0, (260 + (patch - 0.5) * 120 + (fine - 0.5) * 40 - shore) / 70));
-  grass.lerp(new Color(0xd6c194).lerp(new Color(0xc2ab7c), fine), sandiness);
-  if (shore < 14) grass.lerp(new Color(0x8f7a55), Math.min(1, (14 - shore) / 10));
-  if (shore < -20) grass.lerp(new Color(0x2e5a5c), Math.min(1, (-20 - shore) / 120));
-  return grass;
-}
-
-/** Makes an opaque inner mesh and a fading outer mesh from the grid. */
-export function gridMeshes(grid: TerrainGrid, paint: (x: number, z: number, out: Color) => Color, height: (ring: number, seg: number) => number, keep: (x: number, z: number) => boolean) {
-  const { radii, segments } = grid;
-  const extent = grid.terrain.extent;
-  const count = radii.length * segments;
-  const positions = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const tint = new Color();
-  for (let i = 0; i < radii.length; i++) {
-    for (let j = 0; j < segments; j++) {
-      const n = i * segments + j;
-      const [x, z] = grid.point(i, j);
-      positions.set([x, height(i, j), z], n * 3);
-      paint(x, z, tint);
-      colors.set([tint.r, tint.g, tint.b], n * 3);
-      const t = Math.min(1, Math.max(0, (radii[i]! / extent - FADE_START) / (0.985 - FADE_START)));
-      alpha[n] = 1 - t * t * (3 - 2 * t);
-    }
-  }
-  const inner: number[] = [];
-  const outer: number[] = [];
-  for (let i = 0; i < radii.length - 1; i++) {
-    const list = radii[i]! / extent < FADE_START ? inner : outer;
-    for (let j = 0; j < segments; j++) {
-      const k = (j + 1) % segments;
-      const a = i * segments + j;
-      const b = i * segments + k;
-      const c = a + segments;
-      const d = b + segments;
-      const [x, z] = grid.point(i + 1, j);
-      if (!keep(x, z)) continue;
-      if (i > 0) list.push(a, b, c);
-      list.push(c, b, d);
-    }
-  }
-  const shared = { position: new BufferAttribute(positions, 3), color: new BufferAttribute(colors, 3), aAlpha: new BufferAttribute(alpha, 1) };
-  const whole = new BufferGeometry();
-  whole.setAttribute('position', shared.position);
-  whole.setIndex([...inner, ...outer]);
-  whole.computeVertexNormals();
-  return [inner, outer].map((index) => {
-    const g = new BufferGeometry();
-    for (const [name, value] of Object.entries(shared)) g.setAttribute(name, value);
-    g.setAttribute('normal', whole.getAttribute('normal'));
-    g.setIndex(index);
-    return g;
-  });
-}
-
-/** `presence` fades both meshes. All materials are transparent, so that a fade does not compile a new shader. */
-export function addFaded(group: Group, geometries: BufferGeometry[], presence: Node<'float'>, make: () => ReturnType<typeof litMaterial>) {
-  geometries.forEach((geometry, i) => {
-    const material = make();
-    material.transparent = true;
-    material.opacityNode = i === 1 ? attribute<'float'>('aAlpha', 'float').mul(presence) : presence;
-    const mesh = new Mesh(geometry, material);
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
-    mesh.renderOrder = -2;
-    group.add(mesh);
-  });
-}
-
-interface Instance {
-  x: number;
-  z: number;
-  size: number;
-  turn: number;
-  squash: number;
-  tint: number;
-}
-
-type HeightAt = (x: number, z: number) => number;
-
-function instanced(group: Group, height: HeightAt, geometry: BufferGeometry, items: Instance[], sink: number, castShadow = true) {
-  const mesh = new InstancedMesh(geometry, litMaterial(vec3(vertexColor()), float(0.95)), items.length);
-  const matrix = new Matrix4();
-  const turn = new Quaternion();
-  const tint = new Color();
-  items.forEach((item, i) => {
-    turn.setFromAxisAngle(UP, item.turn);
-    const y = height(item.x, item.z) - item.size * sink;
-    matrix.compose(new Vector3(item.x, y, item.z), turn, new Vector3(item.size, item.size * item.squash, item.size));
-    mesh.setMatrixAt(i, matrix);
-    mesh.setColorAt(i, tint.setScalar(item.tint));
-  });
-  mesh.frustumCulled = false;
-  mesh.castShadow = castShadow;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-}
-
+/** Colors the vertices of a geometry by their height. */
 export function paintGeometry(geometry: BufferGeometry, tint: (y: number) => Color) {
   const p = geometry.getAttribute('position');
   const colors = new Float32Array(p.count * 3);
@@ -145,90 +34,6 @@ export function paintGeometry(geometry: BufferGeometry, tint: (y: number) => Col
   }
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
   return geometry;
-}
-
-function rockGeometry(seed: number, base: number) {
-  const g = new IcosahedronGeometry(1, 1);
-  const p = g.getAttribute('position');
-  const v = new Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    v.multiplyScalar(0.7 + noise(v.x * 2 + v.y * 1.3, v.z * 2 - v.y, seed) * 0.65);
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  g.computeVertexNormals();
-  return paintGeometry(g, () => new Color(base));
-}
-
-function tuftGeometry() {
-  const random = seeded(5);
-  const positions: number[] = [];
-  const normals: number[] = [];
-  for (let blade = 0; blade < 9; blade++) {
-    const a = random() * Math.PI * 2;
-    const reach = random() * 0.8;
-    const bx = Math.cos(a) * reach * 0.6;
-    const bz = Math.sin(a) * reach * 0.6;
-    const side = 0.09;
-    const tip = [bx * 2.1, 0.7 + random() * 0.6, bz * 2.1] as const;
-    const left = [bx - Math.sin(a) * side, 0, bz + Math.cos(a) * side] as const;
-    const right = [bx + Math.sin(a) * side, 0, bz - Math.cos(a) * side] as const;
-    for (const tri of [[left, right, tip], [right, left, tip]]) {
-      for (const v of tri) {
-        positions.push(...v);
-        normals.push(0, 1, 0);
-      }
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
-  return paintGeometry(g, (y) => new Color(0x4c6128).lerp(new Color(0xaeb368), Math.min(1, y)));
-}
-
-function scatter(count: number, seed: number, make: (random: () => number) => Instance | null): Instance[] {
-  const random = seeded(seed);
-  const items: Instance[] = [];
-  for (let i = 0; i < count * 3 && items.length < count; i++) {
-    const item = make(random);
-    if (item) items.push(item);
-  }
-  return items;
-}
-
-const around = (random: () => number, cx: number, cz: number, radius: number, bias: number): [number, number] => {
-  const a = random() * Math.PI * 2;
-  const r = radius * random() ** bias;
-  return [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
-};
-
-function decorate(group: Group, grid: TerrainGrid, quality: number) {
-  const terrain = grid.terrain;
-  const height = (x: number, z: number) => grid.height(x, z) - SINK;
-  const inland = (x: number, z: number, margin: number) => coastline(z, terrain.flatRadius) - x > margin;
-  const clear = (x: number, z: number) => padHeight(false, x, z) < 0;
-  const tufts = (count: number, seed: number, cx: number, cz: number, radius: number, size: number) =>
-    scatter(count, seed, (random) => {
-      const [x, z] = around(random, cx, cz, radius, 0.6);
-      if (!clear(x, z) || !inland(x, z, 170) || noise(x / 22, z / 22, 95) < 0.42) return null;
-      return { x, z, size: size * (0.6 + random() * 0.8), turn: random() * 7, squash: 0.8 + random() * 0.6, tint: 0.85 + random() * 0.3 };
-    });
-  const tuft = tuftGeometry();
-  instanced(group, height, tuft, tufts(9000 * quality, 11, SHIP_LANDING_SPOT.x, SHIP_LANDING_SPOT.z, 190, 0.3), 0, false);
-  instanced(group, height, tuft, tufts(5000 * quality, 12, 0, 0, 600, 0.45), 0, false);
-  instanced(group, height, tuft, tufts(3500 * quality, 13, 1350, 0, 420, 0.55), 0, false);
-  const bushes = scatter(900 * quality, 14, (random) => {
-    const [x, z] = around(random, 0, 0, 2400, 0.55);
-    if (Math.hypot(x, z) < 260 || !inland(x, z, 230) || noise(x / 140, z / 140, 96) < 0.55) return null;
-    return { x, z, size: 0.5 + random() * 1.4, turn: random() * 7, squash: 0.55 + random() * 0.4, tint: 0.8 + random() * 0.4 };
-  });
-  instanced(group, height, rockGeometry(21, 0x6f8c42), bushes, 0.2);
-  const pebbles = scatter(2500 * quality, 15, (random) => {
-    const z = (random() - 0.5) * 900;
-    const x = coastline(z, terrain.flatRadius) - 3 - random() ** 2 * 200;
-    return { x, z, size: 0.03 + random() ** 3 * 0.12, turn: random() * 7, squash: 0.5, tint: 0.8 + random() * 0.6 };
-  });
-  instanced(group, height, rockGeometry(22, 0xc9b9a0), pebbles, 0.1);
 }
 
 /** The look of the ground of a body, for the marks that lie on it. */
@@ -241,9 +46,22 @@ export interface Skin {
   grip?: Node<'float'>;
 }
 
-/** The ground around a site. All positions are in the site frame. */
+export type HeightAt = (x: number, z: number) => number;
+
+/** A change of the center of the ground. `rise` gives the change of the height of all things at a map position. */
+export interface GroundMove {
+  old: Place;
+  center: Place;
+  rise: HeightAt;
+}
+
+/** The ground around the player. All positions are on the map of the site, and heights are above the plane that touches `center`. */
 export interface Ground {
+  /** Its zero point is `center`. */
   group: Anchored;
+  readonly center: Place;
+  /** Keeps the ground around the player. It returns the change when the ground gets a new center. */
+  follow(player: Place, dt: number): GroundMove | null;
   /** Fades the ground patch into the planet surface, and returns false when it is not visible. `height` is the height of the camera above the mean radius in m. */
   setViewHeight(height: number): boolean;
   /** The walking height. */
@@ -267,66 +85,48 @@ export function fader(details: Group, presence: { value: number }, start: number
   };
 }
 
-export function buildMoonTerrain(field: MoonField, worker: Worker, lowQuality: boolean) {
+/** Builds the visible ground of the Moon. `upload` sends a texture to the GPU. */
+export function buildMoonTerrain(field: MoonField, start: MoonStart, worker: Worker, lowQuality: boolean, upload: (map: DataTexture) => void) {
   const group = new Anchored();
   const details = new Group();
   const presence = uniform(1);
-  const surface = new MoonGround(field, presence, worker);
+  const offset = uniform(new Vector3());
+  const surface = new MoonGround(field, start, presence, worker);
   const height = (x: number, z: number) => surface.ground(x, z);
+  const scatter = new Scatter(moonRocks(field, positionLocal.add(offset), lowQuality), height, true);
+  details.add(scatter.group);
   group.add(surface.mesh, details);
-  const rocks = moonRocks(field, height, lowQuality);
-  details.add(...rocks.meshes);
   const fade = fader(details, presence, 10000, 28000);
+  const pad = (x: number, z: number) => (Math.hypot(x, z) < MOON_PAD_RADIUS ? 0.1 : -Infinity);
   return {
     group,
     surface,
-    rocks: rocks.field,
+    get center() {
+      return surface.center;
+    },
+    follow(player) {
+      const old = surface.center;
+      const changed = surface.follow(player, upload);
+      const { center } = surface;
+      const rise: HeightAt = (x, z) => field.curve(x - old.x, z - old.z) - field.curve(x - center.x, z - center.z);
+      if (changed) {
+        offset.value.set(wrapGrain(center.x), 0, wrapGrain(center.z));
+        scatter.move(center, rise);
+      }
+      const far = Math.hypot(player.x - old.x, player.z - old.z) > GROUND_STEP * 2;
+      if (changed && far) scatter.settle();
+      scatter.update(player, changed && far ? Infinity : undefined);
+      return changed ? { old, center, rise } : null;
+    },
+    rocks: scatter.field,
     setViewHeight(viewHeight: number) {
       const visible = fade(viewHeight);
       surface.setPresence(presence.value);
       return visible;
     },
-    ground: (x: number, z: number) => Math.max(height(x, z), padHeight(true, x, z)),
-    soft: (x: number, z: number) => padHeight(true, x, z) < 0,
-  } satisfies Ground & { surface: MoonGround; rocks: RockField };
-}
-
-/** Builds the visible ground around the Earth site. */
-export function buildTerrain(site: Site, radius: number, lowQuality: boolean): Ground {
-  const terrain = createTerrain(site, radius);
-  const grid = new TerrainGrid(terrain, lowQuality ? 224 : 384);
-  const group = new Anchored();
-  const presence = uniform(1);
-  const details = new Group();
-  group.add(details);
-
-  const grain = mx_noise_float(positionLocal.mul(3.1)).mul(0.14)
-    .add(mx_noise_float(positionLocal.mul(0.31)).mul(0.1))
-    .add(mx_noise_float(positionLocal.mul(11)).mul(0.07))
-    .add(1);
-  const ground = gridMeshes(grid, (x, z, out) => groundColor(terrain, x, z, out), (i, j) => grid.heights[i * grid.segments + j]! - SINK, () => true);
-  addFaded(group, ground, presence, () => litMaterial(vec3(vertexColor()).mul(grain), float(0.96)));
-
-  const level = (i: number, j: number) => {
-    const [x, z] = grid.point(i, j);
-    return SEA_LEVEL + terrain.height(x, z) - terrain.relief(x, z);
-  };
-  const water = gridMeshes(grid, (x, z, out) => {
-    const depth = Math.min(1, Math.max(0, (x - coastline(z, terrain.flatRadius)) / 260));
-    return out.setHex(0x3f8f94).lerp(new Color(0x14405e), depth);
-  }, level, (x, z) => x > coastline(z, terrain.flatRadius) - 60);
-  const waves = mx_noise_float(vec3(positionLocal.x.mul(0.21).add(time.mul(0.35)), positionLocal.z.mul(0.09), time.mul(0.2))).mul(0.16)
-    .add(mx_noise_float(vec3(positionLocal.x.mul(0.9).sub(time.mul(0.5)), positionLocal.z.mul(0.5), time.mul(0.3))).mul(0.08))
-    .add(1);
-  addFaded(group, water, presence, () => litMaterial(vec3(vertexColor()).mul(waves), float(0.22)));
-
-  decorate(details, grid, lowQuality ? 0.4 : 1);
-  return {
-    group,
-    setViewHeight: fader(details, presence, 2500, 5500),
-    ground: (x, z) => Math.max(grid.height(x, z) - SINK, padHeight(false, x, z)),
-    soft: (x, z) => padHeight(false, x, z) < 0,
-  };
+    ground: (x, z) => Math.max(height(x, z), pad(x, z) - field.curve(x - surface.center.x, z - surface.center.z)),
+    soft: (x, z) => pad(x, z) < 0,
+  } satisfies Ground & { surface: MoonGround };
 }
 
 const PRINTS = 1500;
@@ -478,24 +278,26 @@ function reliefNormal(map: Texture, depth: number): Node<'vec3'> {
   return area.abs().mul(normal).sub(area.sign().mul(sideX.mul(risesX).add(sideY.mul(risesY)))).normalize();
 }
 
-const CLOUDS = 500;
+const CLOUDS = 1000;
 const GRAINS_PER_CLOUD = 5;
 /** The time in s for which a cloud of dust exists. */
 const CLOUD_SECONDS = 2.4;
 
-/** Soft balls of fine dust. They grow and fade. */
+/** Soft balls of fine dust. In air they grow, float, and fade. In a vacuum they fly in arcs and end on the ground. */
 class Clouds {
   readonly mesh: InstancedMesh;
   private fade = new InstancedBufferAttribute(new Float32Array(CLOUDS), 1).setUsage(DynamicDrawUsage);
-  private items = Array.from({ length: CLOUDS }, () => ({ p: new Vector3(), v: new Vector3(), age: CLOUD_SECONDS, size: 0 }));
+  private items = Array.from({ length: CLOUDS }, () => ({ p: new Vector3(), v: new Vector3(), age: CLOUD_SECONDS, size: 0, floor: 0 }));
   private next = 0;
+  private center: Place = { x: 0, z: 0 };
 
-  constructor(private cloud: NonNullable<Soil['cloud']>, private drag: number) {
+  /** `light` is the view normal that gives the balls their light. */
+  constructor(private cloud: Soil['cloud'], private drag: number, light: Node<'vec3'>) {
     const geometry = new IcosahedronGeometry(1, 2);
     geometry.setAttribute('aFade', this.fade);
     const material = litMaterial(vec3(...cloud.color), float(1));
-    material.normalNode = transformNormalToView(vec3(0, 1, 0));
-    material.opacityNode = attribute<'float'>('aFade', 'float').mul(normalViewGeometry.dot(positionViewDirection).abs().pow(2));
+    material.normalNode = light;
+    material.opacityNode = attribute<'float'>('aFade', 'float').mul(normalViewGeometry.dot(positionViewDirection).abs().pow(3));
     material.transparent = true;
     material.depthWrite = false;
     this.mesh = new InstancedMesh(geometry, material, CLOUDS);
@@ -506,16 +308,28 @@ class Clouds {
   }
 
   /** `size` is a factor on the largest radius. */
-  put(position: Vector3, velocity: Vector3, size: number) {
+  put(position: Vector3, velocity: Vector3, size: number, floor: number) {
     const item = this.items[this.next]!;
     this.next = (this.next + 1) % CLOUDS;
     item.p.copy(position);
     item.v.copy(velocity);
     item.age = 0;
+    item.floor = floor;
     item.size = this.cloud.size * size;
   }
 
-  update(dt: number, wind: number) {
+  /** Keeps the clouds at their places when the ground gets a new center. */
+  move(old: Place, center: Place, rise: HeightAt) {
+    for (const item of this.items) {
+      const up = rise(item.p.x, item.p.z);
+      item.p.y += up;
+      item.floor += up;
+    }
+    shiftInstances(this.mesh, old, center, rise);
+    this.center = center;
+  }
+
+  update(dt: number, wind: number, gravity: number) {
     const matrix = new Matrix4();
     const rotation = new Quaternion();
     const slow = Math.exp(-this.drag * dt);
@@ -523,11 +337,13 @@ class Clouds {
       if (item.age >= CLOUD_SECONDS) return;
       item.age += dt;
       item.v.set(wind + (item.v.x - wind) * slow, item.v.y * slow, item.v.z * slow);
+      if (this.drag === 0) item.v.y -= gravity * dt;
       item.p.addScaledVector(item.v, dt);
+      if (this.drag === 0 && item.p.y < item.floor) item.age = CLOUD_SECONDS;
       const part = Math.min(1, item.age / CLOUD_SECONDS);
       const radius = part < 1 ? item.size * (0.3 + 0.7 * Math.sqrt(part)) : 0;
       this.fade.setX(i, this.cloud.opacity * (1 - part));
-      this.mesh.setMatrixAt(i, matrix.compose(item.p, rotation, new Vector3(radius, radius * 0.6, radius)));
+      this.mesh.setMatrixAt(i, matrix.compose(new Vector3(item.p.x - this.center.x, item.p.y, item.p.z - this.center.z), rotation, new Vector3(radius, radius * 0.6, radius)));
     });
     this.mesh.instanceMatrix.needsUpdate = true;
     this.fade.needsUpdate = true;
@@ -544,25 +360,40 @@ export class Regolith {
   private prints: Marks;
   private tracks: Marks;
   private dust: InstancedMesh;
-  private clouds: Clouds | null;
+  private clouds: Clouds;
   private particles = Array.from({ length: DUST }, () => ({ p: new Vector3(), v: new Vector3(), life: 0, floor: 0, size: 1 }));
   private nextParticle = 0;
   private cloudDue = 0;
+  /** The zero point of the instances. The grains have map positions. */
+  private center: Place = { x: 0, z: 0 };
 
   constructor(private terrain: Ground, private soil: Soil) {
     const { skin } = terrain;
     this.prints = new Marks(soleTexture(true), soleTexture(false), [1.25, 1.12], PRINTS, soil, skin);
     this.tracks = new Marks(trackTexture(true), trackTexture(false), [TRACK_WIDTH, TRACK_LENGTH * 1.02], TRACKS, soil, skin);
     const grain = litMaterial(vec3(...soil.grain), float(1));
-    grain.normalNode = skin ? transformNormalToView(vec3(0, 1, 0)) : transformDirection(terrainShade.sun, cameraViewMatrix);
+    const light = skin ? transformNormalToView(vec3(0, 1, 0)) : (transformDirection(terrainShade.sun, cameraViewMatrix) as unknown as Node<'vec3'>);
+    grain.normalNode = light;
     this.dust = new InstancedMesh(new IcosahedronGeometry(1, 0), grain, DUST);
     this.dust.instanceMatrix.setUsage(DynamicDrawUsage);
     this.dust.frustumCulled = false;
     const zero = new Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < DUST; i++) this.dust.setMatrixAt(i, zero);
-    this.group.add(this.prints.mesh, this.tracks.mesh, this.dust);
-    this.clouds = soil.cloud ? new Clouds(soil.cloud, soil.drag) : null;
-    if (this.clouds) this.group.add(this.clouds.mesh);
+    this.clouds = new Clouds(soil.cloud, soil.drag, light);
+    this.group.add(this.prints.mesh, this.tracks.mesh, this.dust, this.clouds.mesh);
+  }
+
+  /** Keeps all marks and grains at their places when the ground gets a new center. */
+  move({ old, center, rise }: GroundMove) {
+    for (const mesh of [this.prints.mesh, this.tracks.mesh, this.dust]) shiftInstances(mesh, old, center, rise);
+    for (const particle of this.particles) {
+      if (particle.life <= 0) continue;
+      const up = rise(particle.p.x, particle.p.z);
+      particle.p.y += up;
+      particle.floor += up;
+    }
+    this.clouds.move(old, center, rise);
+    this.center = center;
   }
 
   private lay(marks: Marks, x: number, z: number, yaw: number, size: Vector3) {
@@ -574,7 +405,7 @@ export class Regolith {
     const tint = new Color();
     if (skin) skin.tint(x, z, tint);
     else tint.setScalar((this.terrain as ReturnType<typeof buildMoonTerrain>).surface.field.albedo(x, z));
-    marks.put(new Matrix4().compose(new Vector3(x, ground(x, z), z), turn, size), tint);
+    marks.put(new Matrix4().compose(new Vector3(x - this.center.x, ground(x, z), z - this.center.z), turn, size), tint);
   }
 
   /** Leaves a footprint that lies on the slope. A pad does not take footprints. */
@@ -600,11 +431,11 @@ export class Regolith {
       particle.v.multiplyScalar(this.soil.kick);
       particle.life = this.soil.life * (this.soil.drag > 0 ? 0.5 + Math.random() * 0.5 : 1);
       particle.floor = y - 0.3;
-      particle.size = size;
+      particle.size = size * this.soil.coarse;
       this.cloudDue += 1 / GRAINS_PER_CLOUD;
       if (this.cloudDue < 1) continue;
       this.cloudDue -= 1;
-      this.clouds?.put(particle.p, particle.v, 0.6 + Math.random() * 0.4 + (size - 1) * 0.5);
+      this.clouds.put(particle.p, particle.v, 0.6 + Math.random() * 0.4 + (size - 1) * 0.5, y - 0.1);
     }
   }
 
@@ -638,16 +469,16 @@ export class Regolith {
       particle.p.addScaledVector(particle.v, dt);
       if (particle.p.y < particle.floor) particle.life = 0;
       const size = particle.life > 0 ? (0.0025 + (i % 5) * 0.0012) * particle.size : 0;
-      this.dust.setMatrixAt(i, matrix.compose(particle.p, rotation, new Vector3(size, size, size)));
+      this.dust.setMatrixAt(i, matrix.compose(new Vector3(particle.p.x - this.center.x, particle.p.y, particle.p.z - this.center.z), rotation, new Vector3(size, size, size)));
     });
     this.dust.instanceMatrix.needsUpdate = true;
-    this.clouds?.update(dt, wind);
+    this.clouds.update(dt, wind, gravity);
   }
 
   clear() {
     this.prints.clear();
     this.tracks.clear();
-    this.clouds?.clear();
+    this.clouds.clear();
     for (const particle of this.particles) particle.life = Math.min(particle.life, 0.0001);
   }
 }

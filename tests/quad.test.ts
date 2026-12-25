@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Quad, QUAD_REVERSE, QUAD_SPEED, type QuadCommand, type QuadWorld } from '../src/people/quad';
 import { RockField } from '../src/people/rock-field';
-import { RANGE, STRUCTURES } from '../src/people/surface';
+import { STRUCTURES } from '../src/people/surface';
 import { SOILS } from '../src/people/soils';
 import { mercuryRelief } from '../src/people/mercury-terrain';
-import { EXTENT } from '../src/people/terrain-height';
 import { SITES } from '../src/core/sites';
 import { BODIES } from '../src/space/bodies';
 import type { BodyId } from '../src/core/types';
@@ -159,8 +158,7 @@ describe.each(Object.keys(SOILS) as BodyId[])('quad on %s', (body) => {
     expect(from - quad.position.z).toBeLessThan(30);
   });
 
-  it('has a range inside the ground, and the structures of its base', () => {
-    expect(RANGE[body]).toBeLessThan(EXTENT * 0.75);
+  it('has the structures of its base', () => {
     expect(STRUCTURES[body]!.length).toBeGreaterThan(0);
   });
 });

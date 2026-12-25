@@ -1,37 +1,22 @@
-import { BufferAttribute, Data3DTexture, FrontSide, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LinearFilter, Matrix4, Quaternion, RepeatWrapping, RGBAFormat, Vector3 } from 'three';
+import { BufferAttribute, Data3DTexture, FrontSide, IcosahedronGeometry, LinearFilter, RepeatWrapping, RGBAFormat, Vector3 } from 'three';
 import { MeshLambertNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cameraPosition, clamp, float, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, smoothstep, texture3D, transformNormalToView, vec3, vec4 } from 'three/tsl';
 import { terrainShade, terrainSunlight } from '../core/terrainShade';
 import { MOON_PAD_RADIUS } from '../vehicle/layout';
-import { seeded } from './look';
 import type { MoonField } from './moon-field';
 import { dustColor, dustLight, nightLight } from './moon-ground';
-import { RockField, type Rock } from './rock-field';
 import { ROCK_SLOPE, ROCK_TILE, rockShape } from './rock-shape';
+import { rockKind, type Kind } from './scatter';
 
 /** The light that the sunlit ground reflects to a surface that points down, relative to the color of the surface. */
 const GROUND_LIGHT = 0.14;
-const UP = new Vector3(0, 1, 0);
 
-/** A group of rocks. Sizes are half of the width in m. */
-interface RockClass {
-  count: number;
-  /** The rocks are in a circle with this radius in m. */
-  radius: number;
-  /** A larger value puts more rocks near the center. */
-  bias: number;
-  min: number;
-  max: number;
-  /** The number of cuts in each edge of the base shape. */
-  detail: number;
-  seeds: number[];
-}
-
-const CLASSES: RockClass[] = [
-  { count: 5000, radius: 320, bias: 0.75, min: 0.02, max: 0.2, detail: 1, seeds: [101, 102] },
-  { count: 1400, radius: 900, bias: 0.65, min: 0.1, max: 0.55, detail: 2, seeds: [201, 202, 203] },
-  { count: 500, radius: 3200, bias: 0.7, min: 0.5, max: 4, detail: 6, seeds: [301, 302, 303, 304, 305] },
-];
+/** Kinds of rocks. Sizes are half of the width in m. See `Kind` for `count` and `reach`. */
+const ROCKS = [
+  { count: 5600, reach: 240, min: 0.02, max: 0.2, detail: 1, seeds: [101, 102] },
+  { count: 1550, reach: 700, min: 0.1, max: 0.55, detail: 2, seeds: [201, 202, 203] },
+  { count: 550, reach: 2400, min: 0.5, max: 4, detail: 6, seeds: [301, 302, 303, 304, 305] },
+] as const;
 
 /** A smooth mesh of one rock with a radius of about 1 m. */
 export function rockGeometry(seed: number, detail: number): IcosahedronGeometry {
@@ -64,7 +49,7 @@ export function rockGeometry(seed: number, detail: number): IcosahedronGeometry 
   return geometry;
 }
 
-function rockMaterial(tile: Uint8Array<ArrayBuffer>) {
+function rockMaterial(tile: Uint8Array<ArrayBuffer>, place: Node<'vec3'>) {
   const map = new Data3DTexture(tile, ROCK_TILE, ROCK_TILE, ROCK_TILE);
   map.format = RGBAFormat;
   map.minFilter = map.magFilter = LinearFilter;
@@ -79,7 +64,7 @@ function rockMaterial(tile: Uint8Array<ArrayBuffer>) {
   let relief: Node<'float'> = float(0);
   for (const [width, strength, shade] of [[2.9, 0.55, 0.5], [0.71, 0.6, 0.6], [0.16, 0.5, 0.5]] as const) {
     const fade = clamp(float((width / ROCK_TILE) * 900).div(distance), 0, 1);
-    const sample = texture3D(map, positionLocal.div(width).add(width)).level(float(0));
+    const sample = texture3D(map, place.div(width).add(width)).level(float(0));
     slope = slope.add(sample.rgb.mul(2).sub(1).mul(ROCK_SLOPE * strength).mul(fade));
     relief = relief.add(sample.a.sub(0.5).mul(fade).mul(shade));
   }
@@ -100,40 +85,17 @@ function rockMaterial(tile: Uint8Array<ArrayBuffer>) {
   return material;
 }
 
-/** The rocks of the Moon site. `height` gives the ground in the site frame. */
-export function moonRocks(field: MoonField, height: (x: number, z: number) => number, lowQuality: boolean): { meshes: InstancedMesh[]; field: RockField } {
-  const rocks: Rock[] = [];
-  const material = rockMaterial(field.rock);
-  const turn = new Quaternion();
-  const meshes = CLASSES.flatMap(({ count, radius, bias, min, max, detail, seeds }) =>
-    seeds.map((seed) => {
-      const random = seeded(seed);
-      const total = Math.round((count * (lowQuality ? 0.4 : 1)) / seeds.length);
-      const geometry = rockGeometry(seed, lowQuality ? Math.ceil(detail / 2) : detail);
-      const look = new Float32Array(total * 2);
-      const mesh = new InstancedMesh(geometry, material, total);
-      const matrix = new Matrix4();
-      for (let n = 0; n < total; n++) {
-        const angle = random() * Math.PI * 2;
-        const size = min + (max - min) * random() ** 3;
-        const clear = MOON_PAD_RADIUS + 4 + size;
-        const reach = clear + (radius - clear) * random() ** bias;
-        const x = Math.cos(angle) * reach;
-        const z = Math.sin(angle) * reach;
-        const squash = 0.55 + random() * 0.4;
-        turn.setFromAxisAngle(UP, random() * Math.PI * 2);
-        const rise = size * squash * (random() * 0.35 - 0.1);
-        const depth = size * (0.7 + random() * 0.3);
-        matrix.compose(new Vector3(x, height(x, z) + rise, z), turn, new Vector3(size, size * squash, depth));
-        if (size > 0.06) rocks.push({ x, z, r: ((size + depth) / 2) * 0.86, top: rise + size * squash * 0.86 });
-        mesh.setMatrixAt(n, matrix);
-        look.set([field.albedo(x, z), 0.1 + random() * 0.09], n * 2);
-      }
-      geometry.setAttribute('look', new InstancedBufferAttribute(look, 2));
-      mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
-      return mesh;
-    }),
+/** The rocks of the Moon. `place` moves the position on a rock to the map of the site, for its pattern. */
+export function moonRocks(field: MoonField, place: Node<'vec3'>, lowQuality: boolean): Kind[] {
+  const material = rockMaterial(field.rock, place);
+  return ROCKS.flatMap(({ count, reach, min, max, detail, seeds }) =>
+    seeds.map((seed) =>
+      rockKind({
+        count: (count * (lowQuality ? 0.4 : 1)) / seeds.length, reach, seed, min, max, flat: [0.55, 0.95], depth: [0.7, 1], rise: [-0.1, 0.25], material,
+        geometry: rockGeometry(seed, lowQuality ? Math.ceil(detail / 2) : detail),
+        free: (x, z, size) => Math.hypot(x, z) > MOON_PAD_RADIUS + 4 + size,
+        look: (x, z, random) => [field.albedo(x, z), 0.1 + random() * 0.09],
+      }),
+    ),
   );
-  return { meshes, field: new RockField(rocks) };
 }

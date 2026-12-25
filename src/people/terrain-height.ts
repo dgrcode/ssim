@@ -5,12 +5,27 @@ export interface Terrain {
   /** Planet radius in m. */
   radius: number;
   flatRadius: number;
-  /** Radius in m of the terrain patch. */
+  /** Radius in m of the visible ground around the player. */
   extent: number;
   /** Height of the ground above the mean radius. */
   relief(x: number, z: number): number;
-  /** Height of the ground above the plane that touches the site, with the curve of the body. */
-  height(x: number, z: number): number;
+  /** The part of a height that the curve of the body takes at a horizontal distance from the point where the ground is level. */
+  curve(dx: number, dz: number): number;
+}
+
+/** A position on the map of a site: `x` is in m to the east, and `z` is in m to the south. */
+export interface Place {
+  x: number;
+  z: number;
+}
+
+/** The ground moves with the player in steps of this length in m. It is a multiple of the cells of the Moon maps and of `MICRO_WIDTH`. */
+export const GROUND_STEP = 288;
+
+/** The center of the ground for a player at (`x`, `z`). The present center stays while the player is near it. */
+export function nextCenter(center: Place, x: number, z: number, step = GROUND_STEP): Place {
+  if (Math.max(Math.abs(x - center.x), Math.abs(z - center.z)) <= step * 0.75) return center;
+  return { x: Math.round(x / step) * step, z: Math.round(z / step) * step };
 }
 
 export const EXTENT = 9000;
@@ -47,7 +62,8 @@ export function coastline(z: number, flatRadius: number): number {
   return flatRadius + 140 + (noise(z / 420, 0.5, 7) - 0.5) * 170 + (noise(z / 90, 3.5, 8) - 0.5) * 30;
 }
 
-function earthRelief(x: number, z: number, flat: number): number {
+/** The height of the Earth ground above the mean radius. It is negative in the sea. */
+export function earthRelief(x: number, z: number, flat: number): number {
   const d = Math.hypot(x, z);
   const natural = smooth(flat, flat + 500, d);
   const shore = coastline(z, flat) - x;
@@ -59,15 +75,14 @@ function earthRelief(x: number, z: number, flat: number): number {
 
 /** `shape` gives the height above the mean radius. */
 export function createTerrain(site: Site, radius: number, shape: (x: number, z: number, flatRadius: number) => number = earthRelief): Terrain {
-  const relief = (x: number, z: number) => shape(x, z, site.flatRadius) * (1 - smooth(EXTENT * 0.75, EXTENT * 0.98, Math.hypot(x, z)));
   return {
     radius,
     flatRadius: site.flatRadius,
     extent: EXTENT,
-    relief,
-    height(x, z) {
-      const d2 = x * x + z * z;
-      return relief(x, z) - d2 / (radius + Math.sqrt(Math.max(0, radius * radius - d2)));
+    relief: (x, z) => shape(x, z, site.flatRadius),
+    curve(dx, dz) {
+      const d2 = dx * dx + dz * dz;
+      return d2 / (radius + Math.sqrt(Math.max(0, radius * radius - d2)));
     },
   };
 }

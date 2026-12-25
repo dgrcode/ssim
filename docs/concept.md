@@ -130,7 +130,7 @@ The ship without the booster can accelerate at 1 g or more. A special button sta
 
 ## 14. Arrival
 
-The captain walks and explores an area around the launchpad that shows the local environment. There are no buildings to visit and no vehicles. Vehicles can come later.
+The captain walks and explores the ground around the launchpad. The ground has no end in any direction. On the Earth, only the sea stops the captain. The mark of the ship shows the way back, and the player can board the ship from each place. There are no buildings to visit and no vehicles. Vehicles can come later.
 
 - **Proposed:** a "return to ship" button.
 
@@ -206,11 +206,11 @@ Code: MIT. Original models: Creative Commons with attribution (CC BY 4.0). Third
 
 ## 25. Quad
 
-An electric quad stands near the ship on the Moon, Mercury, Venus, and Mars. The captain walks to it and gets on. It makes long distances easy: the captain can go up to 4 km from the landing site on the Moon, and 1.9 km on the planets. Boots and wheels leave marks and throw dust on all four: in the thin air of Mars the dust hangs and drifts, and on the hard rock of Venus the marks are weak and the puffs are short.
+An electric quad stands near the ship on the Moon, Mercury, Venus, and Mars. The captain walks to it and gets on. It makes long distances easy. There is no limit to the distance from the ship. Boots and wheels leave marks and throw dust on all four: in the thin air of Mars the dust hangs and drifts, and on the hard rock of Venus the marks are weak and the puffs are short.
 
 - The design is original and made for airless ground: wheels of woven wire, large dust fenders, a battery, headlights, and an antenna. It has no logos.
 - The gravity is real. The quad brakes slowly, slides in fast turns, and flies far from the edge of a crater. It does not turn over, so that a small child can drive it.
-- The wheels leave tracks and throw dust. Without air, the dust falls in arcs.
+- The wheels leave tracks and throw dust. Without air, the fine dust does not float: it flies in arcs and falls as fast as a stone. This is the same on the Moon and on Mercury.
 - Large rocks stop the quad and the people. The wheels go over small rocks.
 - The headlights become bright in a shadow and at night.
 - The temperature on the Moon follows the Sun: about 117 °C at noon, and about -170 °C at midnight. In the shadow of a hill, it falls to about -100 °C. In orbit, the ship becomes cold in the shadow of a planet or a moon.

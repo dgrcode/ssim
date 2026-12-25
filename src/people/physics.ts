@@ -90,21 +90,3 @@ export function avoidCircle(w: Pick<Walker, 'x' | 'z' | 'vx' | 'vz'>, x: number,
     w.vz -= inward * nz;
   }
 }
-
-/** Gently turns a walker back that is farther than `limit` from a point. It returns true while it does that. */
-export function guideBack(w: Pick<Walker, 'x' | 'z' | 'vx' | 'vz'>, x: number, z: number, limit: number, dt: number): boolean {
-  const dx = x - w.x;
-  const dz = z - w.z;
-  const d = Math.hypot(dx, dz);
-  if (d <= limit) return false;
-  const excess = d - limit;
-  const pull = Math.min(1, excess / 15);
-  const along = (w.vx * dx + w.vz * dz) / d;
-  const wanted = pull * 2.5;
-  if (along < wanted) {
-    const gain = Math.min(wanted - along, (2 + excess * 0.5) * dt);
-    w.vx += (dx / d) * gain;
-    w.vz += (dz / d) * gain;
-  }
-  return true;
-}

@@ -254,6 +254,8 @@ export interface Commands {
   land: void;
   takeOff: void;
   exitShip: void;
+  /** Selects where the captain starts the next walk, in m to the east and to the south of the site. Only the debug starts use it. */
+  placeCaptain: { x: number; z: number };
   enterShip: void;
   /** Gets on or off the quad. */
   toggleQuad: void;

@@ -17,7 +17,7 @@ import { stageLayout } from '../src/people/layout2d';
 import { EYE_HEX, HAIR_HEX, SKIN_HEX } from '../src/core/appearance';
 import { beardArea, moustacheArea } from '../src/people/facial-hair';
 import { lookOf } from '../src/people/look';
-import { avoidCircle, createWalker, guideBack, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
+import { avoidCircle, createWalker, JUMP_SPEED, stepWalker, traction, type WalkWorld } from '../src/people/physics';
 import { BONE_NAMES, blink, computePose, createPose, cycleLength, footContact, footPath, gaitOf, type BoneName, type Motion } from '../src/people/pose';
 import { marsRelief } from '../src/people/mars-terrain';
 import { mercuryRelief } from '../src/people/mercury-terrain';
@@ -86,18 +86,6 @@ describe('walking physics', () => {
     avoidCircle(w, 0, 0, 3);
     expect(w.x).toBe(3);
     expect(w.vx).toBeCloseTo(0);
-  });
-
-  it('turns a walker back gradually beyond the limit', () => {
-    const w = createWalker(120, 0, 0);
-    expect(guideBack(w, 0, 0, 100, 1 / 60)).toBe(true);
-    expect(w.vx).toBeLessThan(0);
-    expect(w.vx).toBeGreaterThan(-0.5);
-    for (let i = 0; i < 600; i++) {
-      guideBack(w, 0, 0, 100, 1 / 60);
-      w.x += w.vx / 60;
-    }
-    expect(w.x).toBeLessThan(110);
   });
 });
 
@@ -232,7 +220,7 @@ describe('terrain', () => {
   });
 
   it('follows the curve of the body', () => {
-    expect(earth.height(1000, 0)).toBeCloseTo(-(1000 ** 2) / (2 * EARTH), 4);
+    expect(earth.curve(1000, 0)).toBeCloseTo(1000 ** 2 / (2 * EARTH), 4);
   });
 
   it('has the sea to the east of the Earth site and land to the west', () => {
@@ -258,11 +246,12 @@ describe('terrain', () => {
   it('gives the walking height of the mesh triangles', () => {
     const grid = new TerrainGrid(earth);
     const [x, z] = grid.point(150, 7);
-    expect(grid.height(x, z)).toBeCloseTo(earth.height(x, z), 2);
+    const at = (px: number, pz: number) => earth.relief(px, pz) - earth.curve(px, pz);
+    expect(grid.height(x, z)).toBeCloseTo(at(x, z), 2);
     for (let i = 0; i < 200; i++) {
       const px = Math.cos(i) * (i * 6);
       const pz = Math.sin(i * 1.3) * (i * 4);
-      expect(Math.abs(grid.height(px, pz) - earth.height(px, pz))).toBeLessThan(6);
+      expect(Math.abs(grid.height(px, pz) - at(px, pz))).toBeLessThan(6);
     }
     const a = grid.height(700, 300);
     expect(Math.abs(grid.height(700.01, 300) - a)).toBeLessThan(0.05);
@@ -430,8 +419,8 @@ describe('loose ground', () => {
     for (const [body, soil] of Object.entries(SOILS)) expect(soil.drag > 0, body).toBe(BODIES[body as BodyId].atmosphere !== null);
   });
 
-  it('has soft clouds of dust only in air, and weak prints only on the rock of Venus', () => {
-    for (const soil of Object.values(SOILS)) expect(soil.cloud !== undefined).toBe(soil.drag > 0);
+  it('has fine dust on each body, finer grains in a vacuum, and weak prints only on the rock of Venus', () => {
+    for (const soil of Object.values(SOILS)) expect(soil.coarse < 1).toBe(soil.drag === 0);
     for (const body of ['moon', 'mercury', 'mars'] as const) expect(SOILS.venus!.printStrength).toBeLessThan(SOILS[body]!.printStrength);
     for (const body of ['moon', 'mercury', 'mars'] as const) expect(SOILS.venus!.printDepth).toBeLessThan(SOILS[body]!.printDepth);
   });

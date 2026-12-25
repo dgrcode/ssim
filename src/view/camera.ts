@@ -32,6 +32,8 @@ const CLIMB_DROP = 0.3;
 /** The highest speed in rad/s of the pilot seat, when it turns to a different object. */
 const SEAT_SPEED = 0.45;
 const BLEND_SECONDS = 1.4;
+/** Between the ship and a captain who is farther away than this in m, the camera cuts. */
+const CUT_DISTANCE = 300;
 const AROUND_SECONDS = 2.6;
 /** The camera that looks back, relative to the nose of the ship in m. */
 const STERN_CAMERA = { ahead: 58, side: 38, above: 24 };
@@ -155,14 +157,18 @@ export class CameraRig {
 
     const key = `${state.view}:${shot ?? ''}:${kind}`;
     if (key !== this.shotKey) {
-      const cut = shot !== this.shot && LAUNCH_SHOTS.has(shot) && LAUNCH_SHOTS.has(this.shot);
+      const away = this.anchor(ctx, this.anchorKind).distanceTo(this.anchor(ctx, kind)) > CUT_DISTANCE;
+      const cut = away || (shot !== this.shot && LAUNCH_SHOTS.has(shot) && LAUNCH_SHOTS.has(this.shot));
       this.around = kind === 'ship' && state.view !== 'first-person' && (shot === 'stern' || this.shot === 'stern');
       if (this.last && !cut) {
         const offset = this.last.offset.clone().add(this.anchor(ctx, this.anchorKind)).sub(this.anchor(ctx, kind));
         this.from = { offset, quaternion: this.last.quaternion.clone(), fov: this.last.fov };
         this.blend = 0;
       }
-      if (cut) this.from = null;
+      if (cut) {
+        this.from = null;
+        this.blend = 1;
+      }
       if (kind === 'ship' && !shot && this.shot && this.last) {
         if (this.shot === 'landing') this.outside.continueFrom(this.last.quaternion);
         else this.outside.reset();

@@ -3,7 +3,7 @@ import { diffuseColor, float, Fn, Loop, materialEmissive, max, normalize, normal
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { terrainShade } from './terrainShade';
 
-/** A lamp at a site. All values are in the site frame. */
+/** A lamp at a site. The position is on the map of the site. */
 export interface Lamp {
   position: Vector3;
   /** Unit vector. */
@@ -25,11 +25,13 @@ const count = uniform(0, 'int');
 
 let moving: readonly Lamp[] = [];
 let fixed: readonly Lamp[] = [];
+/** The center of the ground around the player, on the map of the site. */
+let center = { x: 0, z: 0 };
 
 function apply(): void {
   const lit = [moving, fixed].flatMap((lamps) => lamps.filter((lamp) => lamp.power > 0.001).slice(0, MAX_LAMPS));
   lit.forEach(({ position, direction, power, reach }, i) => {
-    spots[i]!.set(position.x, position.y, position.z, power);
+    spots[i]!.set(position.x - center.x, position.y, position.z - center.z, power);
     beams[i]!.set(direction.x, direction.y, direction.z, reach);
   });
   count.value = lit.length;
@@ -47,7 +49,13 @@ export function setSiteLamps(lamps: readonly Lamp[]): void {
   apply();
 }
 
-/** The light of all lamps at a surface point, for a position and a unit normal in the site frame. The lamps make no shadows. */
+/** Tells the lamps where the ground has its center. See `terrainShade.toSite`. */
+export function setLampCenter(place: { x: number; z: number }): void {
+  center = place;
+  apply();
+}
+
+/** The light of all lamps at a surface point, for a position and a unit normal in the frame of the ground. The lamps make no shadows. */
 export function lampLight(point: Node<'vec3'>, normal: Node<'vec3'>): Node<'float'> {
   return Fn(() => {
     const sum = float(0).toVar();

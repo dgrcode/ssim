@@ -1,8 +1,9 @@
 import { buildRockTile } from './rock-shape';
-import { hash2 } from './terrain-height';
+import { hash2, type Place } from './terrain-height';
 
-/** A square height map in the site frame. Texel (i, j) is at x = (i - size / 2) * cell and z = (j - size / 2) * cell. */
+/** A square height map. Texel (i, j) is at x = center.x + (i - size / 2) * cell and z = center.z + (j - size / 2) * cell on the map of the site. */
 export interface Layer {
+  center: Place;
   size: number;
   /** Distance in m between two texels. */
   cell: number;
@@ -12,7 +13,7 @@ export interface Layer {
   albedo: Float32Array<ArrayBuffer>;
 }
 
-/** Radius in m of the modeled ground. */
+/** Radius in m of the visible ground around the player. */
 export const MOON_EXTENT = 9000;
 /** Width in m of the tile with small craters. The tile repeats. */
 export const MICRO_WIDTH = 32;
@@ -30,19 +31,21 @@ const smooth = (a: number, b: number, v: number) => {
 /** Keeps a height above zero with a smooth floor. The Moon sphere is just below the mean radius, so it hides lower ground. */
 const aboveZero = (h: number, soft: number) => (h > soft ? h : soft * Math.exp((h - soft) / soft));
 
+const ORIGIN: Place = { x: 0, z: 0 };
+
 /** Adds value noise from -0.5 to 0.5, times `amplitude`. `period` is the size of one noise cell in m. */
-function addNoise(out: Float32Array, size: number, cell: number, period: number, amplitude: number, seed: number, wrap = 0) {
+function addNoise(out: Float32Array, size: number, cell: number, period: number, amplitude: number, seed: number, wrap = 0, center = ORIGIN) {
   const at = (ix: number, iz: number) => hash2(wrap ? ((ix % wrap) + wrap) % wrap : ix, wrap ? ((iz % wrap) + wrap) % wrap : iz, seed) - 0.5;
   const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
   for (let j = 0; j < size; j++) {
-    const z = ((j - size / 2) * cell) / period;
+    const z = (center.z + (j - size / 2) * cell) / period;
     const iz = Math.floor(z);
     const v = ease(z - iz);
     let last = NaN;
     let left = 0;
     let right = 0;
     for (let i = 0; i < size; i++) {
-      const x = ((i - size / 2) * cell) / period;
+      const x = (center.x + (i - size / 2) * cell) / period;
       const ix = Math.floor(x);
       if (ix !== last) {
         left = at(ix, iz) * (1 - v) + at(ix, iz + 1) * v;
@@ -89,54 +92,55 @@ function stamp(out: Float32Array, size: number, cell: number, crater: Crater, wr
 }
 
 /** Puts craters of one size class in random places. `spacing` is the size in m of the square that has at most one of them. */
-function addCraters(out: Float32Array, size: number, cell: number, spacing: number, chance: number, seed: number, albedo?: Float32Array) {
-  const half = Math.ceil((size * cell) / 2 / spacing) + 1;
-  for (let j = -half; j <= half; j++) {
-    for (let i = -half; i <= half; i++) {
+function addCraters(out: Float32Array, size: number, cell: number, center: Place, spacing: number, chance: number, seed: number, albedo?: Float32Array) {
+  const half = Math.ceil((size * cell) / 2 / spacing) + 2;
+  const ci = Math.round(center.x / spacing);
+  const cj = Math.round(center.z / spacing);
+  for (let j = cj - half; j <= cj + half; j++) {
+    for (let i = ci - half; i <= ci + half; i++) {
       if (hash2(i, j, seed) > chance) continue;
       const r = spacing * (0.14 + 0.3 * hash2(i, j, seed + 3) ** 2);
       if (r < cell * 1.3) continue;
-      stamp(out, size, cell, { x: (i + hash2(i, j, seed + 1)) * spacing, z: (j + hash2(i, j, seed + 2)) * spacing, r, fresh: hash2(i, j, seed + 4) ** 2 }, false, albedo);
+      stamp(out, size, cell, { x: (i + hash2(i, j, seed + 1)) * spacing - center.x, z: (j + hash2(i, j, seed + 2)) * spacing - center.z, r, fresh: hash2(i, j, seed + 4) ** 2 }, false, albedo);
     }
   }
 }
 
-function buildLayer(size: number, cell: number, flat: number): Layer {
+export function buildLayer(size: number, cell: number, flat: number, center: Place): Layer {
   const count = size * size;
   const hills = new Float32Array(count).fill(45);
   const plain = new Float32Array(count).fill(3.2);
   const albedo = new Float32Array(count).fill(0.137);
   const far = new Float32Array(count).fill(80);
 
-  addNoise(hills, size, cell, 900, 90, 21);
-  addNoise(hills, size, cell, 260, 18, 22);
-  addNoise(hills, size, cell, 75, 3.5, 24);
-  addNoise(far, size, cell, 1800, 160, 23);
-  addNoise(plain, size, cell, 60, 1.6, 25);
-  addNoise(plain, size, cell, 17, 0.35, 26);
-  for (const [spacing, chance, seed] of [[900, 0.5, 31], [260, 0.6, 41], [80, 0.55, 51]] as const) addCraters(hills, size, cell, spacing, chance, seed, albedo);
-  for (const [spacing, chance, seed] of [[34, 0.55, 61], [14, 0.6, 71], [6, 0.55, 81]] as const) addCraters(plain, size, cell, spacing, chance, seed, albedo);
-  addNoise(albedo, size, cell, 420, 0.05, 72);
-  addNoise(albedo, size, cell, 45, 0.02, 71);
-  addNoise(albedo, size, cell, 9, 0.01, 73);
+  addNoise(hills, size, cell, 900, 90, 21, 0, center);
+  addNoise(hills, size, cell, 260, 18, 22, 0, center);
+  addNoise(hills, size, cell, 75, 3.5, 24, 0, center);
+  addNoise(far, size, cell, 1800, 160, 23, 0, center);
+  addNoise(plain, size, cell, 60, 1.6, 25, 0, center);
+  addNoise(plain, size, cell, 17, 0.35, 26, 0, center);
+  for (const [spacing, chance, seed] of [[900, 0.5, 31], [260, 0.6, 41], [80, 0.55, 51]] as const) addCraters(hills, size, cell, center, spacing, chance, seed, albedo);
+  for (const [spacing, chance, seed] of [[34, 0.55, 61], [14, 0.6, 71], [6, 0.55, 81]] as const) addCraters(plain, size, cell, center, spacing, chance, seed, albedo);
+  addNoise(albedo, size, cell, 420, 0.05, 72, 0, center);
+  addNoise(albedo, size, cell, 45, 0.02, 71, 0, center);
+  addNoise(albedo, size, cell, 9, 0.01, 73, 0, center);
 
   const heights = new Float32Array(count);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const n = j * size + i;
-      const d = Math.hypot((i - size / 2) * cell, (j - size / 2) * cell);
+      const d = Math.hypot(center.x + (i - size / 2) * cell, center.z + (j - size / 2) * cell);
       const near = smooth(110, 260, d);
+      albedo[n] = Math.min(0.26, Math.max(0.07, albedo[n]!)) * (1 + 0.1 * smooth(900, 5500, d));
       if (near === 0) continue;
       const natural = smooth(flat, flat + 260, d);
-      const outer = 1 - smooth(MOON_EXTENT * 0.35, MOON_EXTENT * 0.96, d);
       const mountains = natural > 0 ? natural * aboveZero(hills[n]! + smooth(1500, 4000, d) * far[n]!, 8) : 0;
       const local = plain[n]!;
-      heights[n] = outer * near * (natural > 0 ? mountains + aboveZero(local, 1.2) * (1 - natural) + local * natural * (mountains > 10 ? 1 : mountains / 10) : aboveZero(local, 1.2));
+      heights[n] = near * (natural > 0 ? mountains + aboveZero(local, 1.2) * (1 - natural) + local * natural * (mountains > 10 ? 1 : mountains / 10) : aboveZero(local, 1.2));
       if (heights[n]! < 0) heights[n] = 0;
-      albedo[n] = Math.min(0.26, Math.max(0.07, albedo[n]!)) * (1 + 0.1 * smooth(900, 5500, d));
     }
   }
-  return { size, cell, heights, albedo };
+  return { center, size, cell, heights, albedo };
 }
 
 /** A tile of `MICRO_WIDTH` with craters from 8 cm to 1.3 m and soft dust. */
@@ -160,10 +164,10 @@ function buildMicro(size: number): Float32Array<ArrayBuffer> {
   return out.map((h) => h - mean);
 }
 
-/** The height of a layer between its texels. It clamps at the border. */
-export function sampleLayer({ size, cell }: Layer, values: Float32Array, x: number, z: number): number {
-  const u = Math.min(size - 1.001, Math.max(0, x / cell + size / 2));
-  const v = Math.min(size - 1.001, Math.max(0, z / cell + size / 2));
+/** The height of a layer between its texels, at a map position. It clamps at the border. */
+export function sampleLayer({ center, size, cell }: Layer, values: Float32Array, x: number, z: number): number {
+  const u = Math.min(size - 1.001, Math.max(0, (x - center.x) / cell + size / 2));
+  const v = Math.min(size - 1.001, Math.max(0, (z - center.z) / cell + size / 2));
   const i = Math.floor(u);
   const j = Math.floor(v);
   const n = j * size + i;
@@ -184,10 +188,13 @@ export interface MoonMaps {
   rock: Uint8Array<ArrayBuffer>;
 }
 
+export const buildNear = (flatRadius: number, low: boolean, center: Place) => buildLayer(low ? 1024 : 2048, low ? 2 : 1, flatRadius, center);
+export const buildFar = (flatRadius: number, low: boolean, center: Place) => buildLayer(low ? 1024 : 2048, low ? 18 : 9, flatRadius, center);
+
 export function buildMoonMaps(flatRadius: number, low: boolean): MoonMaps {
   return {
-    near: buildLayer(low ? 1024 : 2048, low ? 2 : 1, flatRadius),
-    far: buildLayer(low ? 1024 : 2048, low ? 18 : 9, flatRadius),
+    near: buildNear(flatRadius, low, ORIGIN),
+    far: buildFar(flatRadius, low, ORIGIN),
     micro: buildMicro(low ? 512 : 1024),
     rock: buildRockTile(),
   };
@@ -195,8 +202,9 @@ export function buildMoonMaps(flatRadius: number, low: boolean): MoonMaps {
 
 /** The ground of the Moon site: the only source for the mesh, the walking height, the shadows, and the color. */
 export class MoonField {
-  readonly near: Layer;
-  readonly far: Layer;
+  /** The ground is level at the center of this layer. */
+  near: Layer;
+  far: Layer;
   readonly micro: Float32Array<ArrayBuffer>;
   readonly microSize: number;
   readonly rock: Uint8Array<ArrayBuffer>;
@@ -211,7 +219,8 @@ export class MoonField {
 
   private blend(x: number, z: number, near: Float32Array, far: Float32Array): number {
     const half = (this.near.size * this.near.cell) / 2;
-    const t = smooth(half * NEAR_BLEND[0], half * NEAR_BLEND[1], Math.max(Math.abs(x), Math.abs(z)));
+    const { center } = this.near;
+    const t = smooth(half * NEAR_BLEND[0], half * NEAR_BLEND[1], Math.max(Math.abs(x - center.x), Math.abs(z - center.z)));
     const a = t < 1 ? sampleLayer(this.near, near, x, z) : 0;
     const b = t > 0 ? sampleLayer(this.far, far, x, z) : 0;
     return a + (b - a) * t;
@@ -222,14 +231,19 @@ export class MoonField {
     return this.blend(x, z, this.near.heights, this.far.heights);
   }
 
-  /** Height above the plane that touches the site, with the curve of the Moon, at a vertex of the finest mesh. */
+  /** The part of a height that the curve of the Moon takes. */
+  curve(dx: number, dz: number): number {
+    return (dx * dx + dz * dz) / (2 * this.radius);
+  }
+
+  /** Height above the plane that touches the center of the near layer, at a vertex of the finest mesh. */
   private vertex(x: number, z: number): number {
     const mask = this.microSize - 1;
     const scale = this.microSize / MICRO_WIDTH;
     const i = Math.round(x * scale + this.microSize / 2) & mask;
     const j = Math.round(z * scale + this.microSize / 2) & mask;
     const micro = this.micro[j * this.microSize + i]! * smooth(SMOOTH_RADIUS, SMOOTH_RADIUS + 14, Math.hypot(x, z));
-    return this.relief(x, z) + micro - (x * x + z * z) / (2 * this.radius);
+    return this.relief(x, z) + micro - this.curve(x - this.near.center.x, z - this.near.center.z);
   }
 
   /** The height of the visible ground near the player. */

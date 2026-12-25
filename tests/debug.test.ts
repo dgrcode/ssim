@@ -35,7 +35,7 @@ const EXPECTED: Partial<Record<Start, object>> = {
 for (const body of GROUND_BODIES) {
   EXPECTED[`${body}-orbit`] = { ...EXPECTED[`${body}-orbit`], phase: 'space', ship: { referenceBody: body, autopilot: 'orbit' } };
   EXPECTED[`${body}-landing`] = { phase: 'landing', ship: { referenceBody: body } };
-  for (const place of ['surface', 'night'] as const) EXPECTED[`${body}-${place}`] = { ...EXPECTED[`${body}-${place}`], phase: 'landed', ship: { landedOn: body, crashIndicator: false } };
+  for (const place of ['surface', 'far', 'night'] as const) EXPECTED[`${body}-${place}`] = { ...EXPECTED[`${body}-${place}`], phase: 'landed', ship: { landedOn: body, crashIndicator: false } };
 }
 for (const body of GIANTS) {
   EXPECTED[`${body}-orbit`] = { phase: 'space', ship: { referenceBody: body, autopilot: 'orbit', crashIndicator: false } };
