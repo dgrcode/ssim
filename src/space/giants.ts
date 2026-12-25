@@ -1,8 +1,9 @@
-import { BackSide, CustomBlending, Matrix4, Mesh, OneFactor, SphereGeometry, SrcAlphaFactor, ZeroFactor } from 'three';
+import { BackSide, CustomBlending, Matrix4, Mesh, OneFactor, SphereGeometry, SrcAlphaFactor, Vector3, ZeroFactor } from 'three';
 import { abs, clamp, cross, Discard, dot, exp, float, Fn, If, length, max, min, mix, normalize, positionLocal, select, smoothstep, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial } from 'three/webgpu';
 import { BODIES } from './bodies';
 import { cloudBanks } from './cloud-banks';
+import { cloudLight, seenLight } from './cloud-light';
 import type { PlanetDefinition, PlanetParts } from './planets';
 import { createRings, ringShadow } from './saturn-rings';
 import { sphereUv, SUN_IRRADIANCE as E, type Float, type Vec3 } from './shading';
@@ -27,7 +28,7 @@ interface Look {
   /** The thin haze above the clouds, and its optical depth in a vertical direction. */
   haze: Rgb;
   hazeDepth: number;
-  /** The fog below the reference level, near the top and deep down. */
+  /** The fog below the reference level, and the parts of it with much cloud above them. */
   fog: Rgb;
   deep: Rgb;
 }
@@ -61,16 +62,6 @@ function cloudCover(altitude: number, scaleHeight: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** How fast the light decreases with the depth, for each scale height. */
-const DIMMING = 0.32;
-/** The same for the light of the fog that the camera sees. It is smaller, so that the clouds stay visible at the safety stop. */
-const FOG_DIMMING = 0.2;
-
-/** The part of the sunlight that reaches an altitude in the clouds. It is 1 above the reference level. */
-export function cloudLight(altitude: number, scaleHeight: number): number {
-  return Math.exp((DIMMING * Math.min(altitude, 0)) / scaleHeight);
-}
-
 /**
  * The optical depth of the haze is the depth in a vertical direction times these factors.
  * `toSpace` is for a ray from a point to space, at the cosine `up` to the vertical. `through` is for a ray that only touches that height.
@@ -89,12 +80,11 @@ function hazeLight(look: Look, up: Vec3, direction: Vec3, sun: Vec3): Vec3 {
 
 const coverNode = (parts: PlanetParts, H: number) => smoothstep(H * FOG_START, H * FOG_FULL, parts.altitude);
 
-/** The radiance of the fog in a body-fixed direction. The cloud shapes become clear as the fog covers more of the view. */
-function fogNode(look: Look, H: number, parts: PlanetParts, direction: Vec3): Vec3 {
+/** The radiance of the fog in a body-fixed direction. `light` is the light that reaches the camera, see `cloud-light.ts`. The cloud shapes become clear as the fog covers more of the view. */
+function fogNode(look: Look, H: number, parts: PlanetParts, light: Vec3, direction: Vec3): Vec3 {
   const { frame, noise, altitude } = parts;
   const depth = max(altitude.div(-H), 0);
-  const light = exp(depth.mul(-FOG_DIMMING));
-  const base = mix(vec3(...look.fog), vec3(...look.deep), smoothstep(0, 4, depth));
+  const base = vec3(...look.fog);
   const up = dot(direction, frame.nadir);
   const shape = mix(float(0.35), float(1.3), smoothstep(-0.8, 0.9, up));
   const day = smoothstep(-0.15, 0.45, dot(frame.nadir, frame.sun));
@@ -102,10 +92,10 @@ function fogNode(look: Look, H: number, parts: PlanetParts, direction: Vec3): Ve
   const dark = mix(base, vec3(...look.deep), 0.7).mul(shape.mul(0.55));
   const banks = mix(base.mul(shape), cloudBanks(noise, frame, altitude, direction, base.mul(shape), bright, dark), coverNode(parts, H));
   const glow = max(dot(direction, frame.sun), 0).pow(12).mul(exp(depth.mul(-1.5))).mul(0.5);
-  return banks.mul(light.mul(glow.add(1)).mul(day).mul(0.95).add(light.mul(0.008).add(0.006)));
+  return banks.mul(light.mul(glow.add(1)).mul(day).mul(0.95).add(light.mul(0.014)));
 }
 
-function createMaterial(id: Giant, look: Look, parts: PlanetParts): NodeMaterial {
+function createMaterial(id: Giant, look: Look, parts: PlanetParts, light: Vec3): NodeMaterial {
   const { map, noise, frame, pixelAngle } = parts;
   const { radius, atmosphere } = BODIES[id];
   const H = atmosphere!.scaleHeight;
@@ -150,7 +140,7 @@ function createMaterial(id: Giant, look: Look, parts: PlanetParts): NodeMaterial
     const cover = coverNode(parts, H).toVar();
     const result = clear.toVar();
     If(cover.greaterThan(0), () => {
-      result.assign(mix(clear, fogNode(look, H, parts, direction), cover));
+      result.assign(mix(clear, fogNode(look, H, parts, light, direction), cover));
     });
     return vec4(result, 1);
   })();
@@ -158,7 +148,7 @@ function createMaterial(id: Giant, look: Look, parts: PlanetParts): NodeMaterial
 }
 
 /** The sky around the planet: a thin haze above the limb from space, and the fog inside the clouds. */
-function createSky(id: Giant, look: Look, parts: PlanetParts) {
+function createSky(id: Giant, look: Look, parts: PlanetParts, light: Vec3) {
   const { frame } = parts;
   const { radius, atmosphere } = BODIES[id];
   const H = atmosphere!.scaleHeight;
@@ -183,10 +173,10 @@ function createSky(id: Giant, look: Look, parts: PlanetParts) {
     const full = exp(max(closest.sub(R), 0).div(-hazeHeight)).mul(paths.through);
     const alpha = exp(select(away, behind, max(full.sub(behind), 0)).mul(-look.hazeDepth)).oneMinus().toVar();
     const point = normalize(origin.sub(direction.mul(min(along, 0))));
-    const light = hazeLight(look, point, direction, frame.sun).mul(alpha);
-    const result = light.toVar();
+    const haze = hazeLight(look, point, direction, frame.sun).mul(alpha);
+    const result = haze.toVar();
     If(cover.greaterThan(0), () => {
-      result.assign(mix(light, fogNode(look, H, parts, direction), cover));
+      result.assign(mix(haze, fogNode(look, H, parts, light, direction), cover));
     });
     return vec4(result, alpha.oneMinus().mul(cover.oneMinus()));
   })();
@@ -218,6 +208,7 @@ function createSky(id: Giant, look: Look, parts: PlanetParts) {
 function define(id: Giant): PlanetDefinition {
   const look = LOOKS[id];
   const H = BODIES[id].atmosphere!.scaleHeight;
+  const light = uniform(new Vector3(1, 1, 1));
   return {
     id,
     map: id,
@@ -225,13 +216,14 @@ function define(id: Giant): PlanetDefinition {
     air: null,
     onlySmallMap: look.onlySmallMap,
     cover: (altitude) => cloudCover(altitude, H),
-    createMaterial: (parts) => createMaterial(id, look, parts),
+    createMaterial: (parts) => createMaterial(id, look, parts, light),
     createExtras(parts, ctx) {
-      const sky = createSky(id, look, parts);
+      const sky = createSky(id, look, parts, light);
       const rings = id === 'saturn' ? createRings(ctx, parts, coverNode(parts, H).oneMinus()) : null;
       return {
         meshes: rings ? [sky.mesh, rings.mesh] : [sky.mesh],
         update() {
+          light.value.set(...seenLight(cloudLight(BODIES[id], parts.altitude.value)));
           sky.update();
           rings?.update();
         },

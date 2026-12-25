@@ -6,7 +6,7 @@ import { terrainSunlight } from '../core/terrainShade';
 import { SHADOW_LAYER } from '../core/layers';
 import type { BodyId, GameContext } from '../core/types';
 import type { AirTables } from './air';
-import { cloudLight } from './giants';
+import { cloudLight, directLight, seenLight, type Rgb } from './cloud-light';
 import { SUN_IRRADIANCE as E } from './shading';
 import { SURROUNDINGS } from './surroundings';
 
@@ -151,8 +151,10 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
     }
     const host = bodies[nearest];
     const thick = !host.hasSolidSurface && host.atmosphere !== null;
-    const depth = thick ? cloudLight(focus.distanceTo(ephemeris.position(nearest, state.time, body)) - host.radius, host.atmosphere!.scaleHeight) : 1;
-    visible *= depth;
+    const altitude = thick ? focus.distanceTo(ephemeris.position(nearest, state.time, body)) - host.radius : 0;
+    const light: Rgb = thick ? seenLight(cloudLight(host, altitude)) : [1, 1, 1];
+    const direct = thick ? directLight(altitude, host.atmosphere!.scaleHeight) : 1;
+    visible *= direct;
     const peak = Math.max(sunColor[0]!, sunColor[1]!, sunColor[2]!, 1e-6);
     sun.color.setRGB(sunColor[0]! / peak, sunColor[1]! / peak, sunColor[2]! / peak);
     sun.intensity = E * peak * visible;
@@ -180,11 +182,11 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
     }
 
     const air = airs.has(nearest) || thick ? 1 - smooth(around.fade[0], around.fade[1], distance - bodies[nearest].radius) : 0;
-    const day = smooth(-0.12, 0.35, muSun) * others * depth;
+    const day = smooth(-0.12, 0.35, muSun) * others * (1 + (1 - direct) * 0.8);
 
     wait -= real;
     const radiusRatio = bodies[nearest].radius / distance;
-    const key = [nearest, ...[up.x, up.y, up.z, toSun.x, toSun.y, toSun.z, air, radiusRatio, visible].map((v) => v.toFixed(2))].join();
+    const key = [nearest, ...[up.x, up.y, up.z, toSun.x, toSun.y, toSun.z, air, radiusRatio, visible, ...light].map((v) => v.toFixed(2))].join();
     if (key === last || (wait > 0 && last !== '')) return;
     last = key;
     wait = 0.25;
@@ -202,7 +204,7 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
         const space = below * (around.albedo[c]! * bounce) + [night, night, night * 1.4][c]!;
         const skyColor = around.sky[c]! * (1 - 0.35 * Math.max(h, 0)) + around.haze[c]! * (1 - Math.abs(h));
         const sky = h > 0 ? skyColor * day * 0.9 : around.ground[c]! * day * 0.6 * E * 0.2;
-        return space * (1 - air) + (sky + around.nightSky[c]!) * air;
+        return space * (1 - air) + (sky + around.nightSky[c]!) * air * light[c]!;
       });
       data[i * 4] = DataUtils.toHalfFloat(rgb[0]!);
       data[i * 4 + 1] = DataUtils.toHalfFloat(rgb[1]!);
