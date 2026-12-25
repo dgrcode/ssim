@@ -454,6 +454,7 @@ describe('flight signs', () => {
     const free = { ...booster, attached: false };
     expect(shot(0, { launch: separated, booster: free })).toBe('stern');
     expect(shot(0, { launch: separated, booster: { ...free, returning: true } })).toBe(null);
+    expect(shot(0, { launch: separated, booster: { ...free, landed: true } })).toBe(null);
     expect(shot(0, { phase: 'landing' })).toBe('landing');
     expect(shot(0, { phase: 'landing', environment: { ...environment, altitude: 5000 } })).toBe(null);
     expect(shot(0, { phase: 'space' })).toBe(null);

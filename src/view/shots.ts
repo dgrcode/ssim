@@ -23,7 +23,7 @@ export function selectShot(state: Pick<GameState, 'phase' | 'launch' | 'environm
   const { phase, launch, environment, booster } = state;
   if (phase === 'launchpad') return 'pad';
   const separated = launch.events.some((e) => e.id === 'separation' && e.done);
-  if (separated && !booster.returning && (phase === 'ascent' || phase === 'space')) return 'stern';
+  if (separated && !booster.returning && !booster.landed && (phase === 'ascent' || phase === 'space')) return 'stern';
   if (phase === 'ascent') {
     if (launch.waitingFor === 'separation') return 'separation';
     if (separated) return null;
