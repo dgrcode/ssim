@@ -7,7 +7,7 @@ export type MoonId =
 
 /** The look that the globe and the ground of a body share. */
 export interface MoonLook {
-  /** The mean color of the surface in sRGB, from 0 to 255. */
+  /** The color of the surface at the site in sRGB, from 0 to 255. It agrees with the map there. */
   color: readonly [number, number, number];
   /** The color of the large regions of a different material, in sRGB from 0 to 255. */
   second: readonly [number, number, number];
@@ -20,30 +20,30 @@ export interface MoonLook {
 }
 
 type Rgb = MoonLook['color'];
-const look = (color: Rgb, second: Rgb, craters: number, patches: number): MoonLook => ({ color, second, craters, patches, mapped: false });
+const look = (color: Rgb, second: Rgb, craters: number, patches: number): MoonLook => ({ color, second, craters, patches, mapped: true });
 
 export const MOON_LOOKS: Record<MoonId, MoonLook> = {
-  pluto: look([188, 160, 134], [120, 88, 68], 0.5, 0.7),
-  phobos: look([105, 96, 90], [84, 74, 70], 1.0, 0.3),
-  deimos: look([128, 116, 104], [146, 132, 116], 0.5, 0.3),
-  io: look([196, 170, 92], [168, 96, 48], 0.05, 0.8),
-  europa: look([188, 176, 156], [140, 104, 80], 0.08, 0.6),
-  ganymede: look([140, 130, 118], [96, 86, 76], 0.7, 0.8),
-  callisto: look([102, 92, 82], [150, 142, 132], 1.0, 0.3),
-  mimas: look([166, 164, 160], [146, 144, 140], 1.0, 0.2),
-  enceladus: look([228, 232, 236], [206, 218, 228], 0.3, 0.3),
-  tethys: look([196, 194, 190], [170, 166, 160], 0.8, 0.3),
-  dione: look([170, 168, 164], [214, 214, 212], 0.8, 0.4),
-  rhea: look([166, 162, 156], [188, 186, 182], 0.9, 0.3),
-  titan: look([122, 92, 58], [62, 46, 32], 0.0, 0.7),
-  iapetus: look([176, 166, 150], [52, 40, 30], 0.8, 0.2),
-  miranda: look([142, 142, 144], [108, 108, 112], 0.6, 0.7),
-  ariel: look([160, 156, 150], [128, 122, 116], 0.6, 0.4),
-  umbriel: look([98, 96, 96], [82, 80, 82], 0.9, 0.3),
-  titania: look([138, 128, 120], [116, 106, 100], 0.7, 0.3),
-  oberon: look([128, 112, 102], [96, 80, 72], 0.9, 0.3),
-  triton: look([188, 170, 164], [152, 158, 160], 0.1, 0.6),
-  charon: look([140, 134, 130], [116, 100, 94], 0.7, 0.3),
+  pluto: look([104, 72, 67], [66, 40, 34], 0.5, 0.7),
+  phobos: look([136, 132, 120], [109, 102, 93], 1.0, 0.3),
+  deimos: look([132, 128, 119], [151, 146, 133], 0.5, 0.3),
+  io: look([184, 170, 122], [158, 96, 64], 0.05, 0.8),
+  europa: look([151, 142, 123], [112, 84, 63], 0.08, 0.6),
+  ganymede: look([173, 167, 147], [119, 110, 95], 0.7, 0.8),
+  callisto: look([138, 134, 123], [203, 207, 198], 1.0, 0.3),
+  mimas: look([188, 187, 180], [165, 164, 158], 1.0, 0.2),
+  enceladus: look([186, 187, 184], [168, 176, 178], 0.3, 0.3),
+  tethys: look([158, 160, 155], [137, 137, 131], 0.8, 0.3),
+  dione: look([166, 169, 162], [209, 215, 209], 0.8, 0.4),
+  rhea: look([196, 189, 179], [222, 217, 209], 0.9, 0.3),
+  titan: look([91, 86, 75], [46, 43, 41], 0.0, 0.7),
+  iapetus: look([203, 203, 195], [60, 49, 39], 0.8, 0.2),
+  miranda: look([169, 171, 170], [129, 130, 132], 0.6, 0.7),
+  ariel: look([173, 175, 174], [138, 137, 135], 0.6, 0.4),
+  umbriel: look([158, 160, 159], [132, 133, 136], 0.9, 0.3),
+  titania: look([168, 168, 170], [141, 139, 142], 0.7, 0.3),
+  oberon: look([162, 164, 164], [122, 117, 116], 0.9, 0.3),
+  triton: look([173, 167, 148], [140, 155, 144], 0.1, 0.6),
+  charon: look([176, 177, 172], [146, 132, 124], 0.7, 0.3),
 };
 
 export const MOON_IDS = Object.keys(MOON_LOOKS) as MoonId[];

@@ -35,6 +35,8 @@ function smallBody(id: MoonId): PlanetDefinition {
     const color = uniform(linear(look.color));
     const second = uniform(linear(look.second));
     const cratered = uniform(look.craters);
+    // A map shows the real craters and regions.
+    const invented = hasMap.oneMinus();
     const patches = uniform(look.patches);
     // Iapetus has a dark leading side.
     const leading = uniform(id === 'iapetus' ? 1 : 0);
@@ -74,10 +76,10 @@ function smallBody(id: MoonId): PlanetDefinition {
       const spot = smoothstep(0.55, -0.15, region.add(0.6).sub(patches)).mul(smoothstep(0, 0.2, patches));
       const dark = smoothstep(-0.25, 0.25, n.z.add(region.mul(0.25))).mul(leading);
       const pattern = mix(color, second, max(spot.mul(leading.oneMinus()), dark));
-      const relief = large.a.mul(0.12).add(middle.a.mul(0.08)).add(small.a.mul(0.05)).mul(cratered);
+      const relief = large.a.mul(0.12).add(middle.a.mul(0.08)).add(small.a.mul(0.05)).mul(cratered).mul(invented);
       const painted = pattern.mul(relief.add(1));
       const picture = mix(painted, map.sample(uv.uv).grad(uv.dx, uv.dy).rgb, hasMap);
-      gradient = gradient.add(large.rgb.mul(2).sub(1).mul(0.3).add(middle.rgb.mul(2).sub(1).mul(0.22)).add(small.rgb.mul(2).sub(1).mul(0.12)).mul(cratered));
+      gradient = gradient.add(large.rgb.mul(2).sub(1).mul(0.3).add(middle.rgb.mul(2).sub(1).mul(0.22)).add(small.rgb.mul(2).sub(1).mul(0.12)).mul(cratered).mul(invented));
 
       const siteDistance = length(n.sub(siteDirection)).mul(size);
       // Near the site, the globe has the mean color of the ground that a person walks on.

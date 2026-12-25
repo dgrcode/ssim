@@ -9,7 +9,7 @@ import { MOON_LOOKS } from '../core/moons';
 import type { AirModel } from './air';
 import { BODIES } from './bodies';
 import type { PlanetDefinition, PlanetParts } from './planets';
-import { sphereDistance, SUN_IRRADIANCE as E, transmittanceNode, type Float, type Vec3 } from './shading';
+import { sphereDistance, sphereUv, SUN_IRRADIANCE as E, transmittanceNode, type Float, type Vec3 } from './shading';
 
 const RADIUS = BODIES.titan.radius;
 /** The altitude in m of the top of the main haze layer. */
@@ -33,8 +33,6 @@ const TITAN_AIR: AirModel = {
   ozoneWidth: 100,
 };
 
-/** The color of the ground, in linear RGB. */
-const GROUND_COLOR = vec3(...MOON_LOOKS.titan.color.map((c) => (c / 255) ** 2.2) as [number, number, number]);
 /** The radiance of the sky below the haze top, at the horizon and at the zenith. */
 const HORIZON = vec3(0.46, 0.22, 0.045);
 const ZENITH = vec3(0.3, 0.13, 0.025);
@@ -62,7 +60,7 @@ function lowSky({ frame }: PlanetParts, direction: Vec3): Vec3 {
 
 /** The ground: dark sand with long dunes, in the dim light of the sky. */
 function createMaterial(parts: PlanetParts): NodeMaterial {
-  const { tables, noise, craters, frame, pixelAngle } = parts;
+  const { map, tables, noise, craters, frame, pixelAngle } = parts;
   const material = new NodeMaterial();
   material.fragmentNode = Fn(() => {
     const view = positionLocal.sub(vec3(0, frame.height, 0));
@@ -82,12 +80,13 @@ function createMaterial(parts: PlanetParts): NodeMaterial {
     add(noise, 256, 0.12);
     add(craters, 32, 0.08);
     add(noise, 4, 0.1);
-    tone = tone.add(texture3D(noise, n.mul(2.2)).level(float(0)).a.mul(0.5));
+    const uv = sphereUv(n);
+    const albedo = map.sample(uv.uv).grad(uv.dx, uv.dy).rgb;
 
     const muSun = dot(n, frame.sun).toVar();
     const sunLight = transmittanceNode(tables!, float(TITAN_AIR.ground + 0.02), muSun);
     const sky = mix(HORIZON, ZENITH, 0.7).mul(daylight(muSun));
-    const surface = GROUND_COLOR.mul(max(tone, 0.4)).mul(sunLight.mul(max(muSun, 0).mul(E / Math.PI)).add(sky.mul(2)));
+    const surface = albedo.mul(max(tone, 0.4)).mul(sunLight.mul(max(muSun, 0).mul(E / Math.PI)).add(sky.mul(2)));
     const altitude = altitudeOf(parts);
     const hidden = max(exp(distance.div(-VISIBILITY)).oneMinus(), smoothstep(20000, 90000, altitude));
     return vec4(mix(surface, lowSky(parts, direction), hidden), 1);
@@ -155,7 +154,7 @@ function createSky(parts: PlanetParts, toBody: ReturnType<typeof uniform<'mat4',
 }
 
 export const TITAN: PlanetDefinition = {
-  id: 'titan', map: 'titan', tint: MOON_LOOKS.titan.color, maps: null, air: TITAN_AIR, createMaterial,
+  id: 'titan', map: 'titan', tint: MOON_LOOKS.titan.color, maps: MOON_LOOKS.titan.mapped ? ['1k', '4k'] : null, air: TITAN_AIR, createMaterial,
   clouds: { altitude: HAZE_TOP, createMaterial: createHaze },
   createSky,
   overcast: HAZE_TOP,

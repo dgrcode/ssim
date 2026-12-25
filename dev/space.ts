@@ -1,7 +1,7 @@
 /**
  * Development page of the space module.
  * `?view=` selects a preset. `&hud=0` hides the text. Drag to look, W/S to change the altitude, and T to run time faster. `&altitude=`, `&heading=`, and `&pitch=` replace the values of the preset.
- * `?body=<id>` shows the whole of a body with the Sun from the side. `&date=` sets the time.
+ * `?body=<id>` shows the whole of a body with the Sun from the side. `&date=` sets the time, and `&latitude=` with `&longitude=` the point below the camera.
  */
 import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { startEngine } from '../src/core/engine';
@@ -84,7 +84,7 @@ if (only) {
   const view = sun.applyAxisAngle(new Vector3(0, 1, 0), 0.7).applyQuaternion(ephemeris.orientation(only, time, new Quaternion()).invert());
   Object.assign(preset, {
     date, body: only, altitude: BODIES[only].radius * 2.6, pitch: -89.9, heading: 0, lookAt: only,
-    latitude: (Math.asin(view.y) * 180) / Math.PI, longitude: (Math.atan2(-view.z, view.x) * 180) / Math.PI,
+    latitude: Number(query.get('latitude') ?? (Math.asin(view.y) * 180) / Math.PI), longitude: Number(query.get('longitude') ?? (Math.atan2(-view.z, view.x) * 180) / Math.PI),
   });
 }
 let { heading, pitch, altitude } = preset;
