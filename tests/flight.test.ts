@@ -502,6 +502,9 @@ describe('manual flight and safety', () => {
       expect(sim.record.lowest).toBeGreaterThan(150);
       expect(sim.state().ship.autopilot).toBe('hold');
       expect(sim.state().environment.speed).toBeLessThan(5);
+      const { ship, time } = sim.state();
+      const radial = ship.position.clone().sub(sim.ctx.ephemeris.position(body, time, new Vector3()));
+      expect(radial.angleTo(new Vector3(0, 1, 0).applyQuaternion(ship.orientation))).toBeLessThan(0.02);
 
       const up = () => {
         const { ship, time } = sim.state();
