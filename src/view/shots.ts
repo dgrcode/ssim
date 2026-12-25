@@ -1,4 +1,5 @@
 import type { BodyData, BodyId, GameState } from '../core/types';
+import { systemOf } from './targets';
 
 /**
  * The wide special views. `null` means that the normal third-person view applies.
@@ -50,6 +51,5 @@ export function canFlyManually(state: Pick<GameState, 'phase' | 'ship'>): boolea
 
 /** True when fast travel applies: the target and the reference body are in different planet systems. */
 export function canFastTravel(target: BodyId | null, reference: BodyId, bodies: Record<BodyId, BodyData>): boolean {
-  const system = (id: BodyId) => (bodies[id].kind === 'moon' ? bodies[id].parent : id);
-  return target !== null && system(target) !== system(reference);
+  return target !== null && systemOf(target, bodies) !== systemOf(reference, bodies);
 }

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import type { AlertLevel, BodyId, GameContext, TimeLimitReason } from '../core/types';
+import type { AlertLevel, BodyData, BodyId, GameContext, TimeLimitReason } from '../core/types';
 import { el, setHtml } from './dom';
 import { formatFarDistance } from './format';
 import { icon, type IconName } from './icons';
@@ -7,9 +7,10 @@ import type { InputController } from './input';
 import { FlightPanel } from './flightPanel';
 import { TIME_SCALES } from './mapping';
 import type { Rect } from './markers';
-import { OrbitMap } from './orbitMap';
+import { COLORS, OrbitMap } from './orbitMap';
 import { buildReadouts, outsideGases, type Readout, type ReadoutId } from './readouts';
 import { canFastTravel, canFlyManually, showsAutopilot } from './shots';
+import { bodySystems, openSystem, systemOf } from './targets';
 import { textSvg } from './strokeFont';
 
 export type Menu = 'target' | 'time' | null;
@@ -24,7 +25,11 @@ interface Action {
   on?: boolean;
 }
 
-const BODY_ICONS: Record<string, IconName> = { sun: 'sun', earth: 'earth', moon: 'moon', mars: 'planet', mercury: 'mercury', venus: 'planet', jupiter: 'jupiter', saturn: 'planet', uranus: 'icegiant', neptune: 'icegiant' };
+export const BODY_ICONS: Partial<Record<string, IconName>> = {
+  sun: 'sun', earth: 'earth', moon: 'moon', mars: 'mars', mercury: 'mercury', venus: 'venus', jupiter: 'jupiter', saturn: 'planet', uranus: 'icegiant', neptune: 'icegiant',
+  phobos: 'phobos', deimos: 'deimos', io: 'io', europa: 'europa', ganymede: 'ganymede', callisto: 'callisto', mimas: 'mimas', enceladus: 'enceladus', tethys: 'tethys', dione: 'dione', rhea: 'rhea', titan: 'titan', iapetus: 'iapetus', miranda: 'miranda', ariel: 'ariel', umbriel: 'umbriel', titania: 'titania', oberon: 'oberon', triton: 'triton', pluto: 'pluto', charon: 'charon',
+};
+const bodyIcon = ({ id, kind }: BodyData): IconName => BODY_ICONS[id] ?? (kind === 'moon' ? 'moon' : 'planet');
 const ALERTS = [
   ['pressure', 'pressure', 'External pressure'],
   ['temperature', 'temperature', 'Thermal'],
@@ -47,6 +52,8 @@ const KEYS = [[['W', 'A', 'S', 'D'], 'Turn'], [['Q', 'E'], 'Roll'], [['SHIFT'], 
 export class Hud {
   readonly root: HTMLElement;
   menu: Menu = null;
+  /** The system whose moons the target list shows. */
+  private system: BodyId | null = null;
   readonly popup: HTMLElement;
   private left: HTMLElement;
   private right: HTMLElement;
@@ -137,7 +144,19 @@ export class Hud {
   openMenu(menu: Menu): void {
     this.menu = this.menu === menu ? null : menu;
     this.popup.hidden = this.menu === null;
-    if (this.menu) this.drawMenu();
+    if (!this.menu) return;
+    if (this.menu === 'target') {
+      const { state, bodies } = this.ctx;
+      this.system = openSystem(this.systems(), bodies, state.target, state.ship.referenceBody);
+    }
+    this.drawMenu();
+    this.popup.querySelector('[data-primary]')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private systems() {
+    const { state, bodies, ephemeris } = this.ctx;
+    const at = (id: BodyId) => ephemeris.position(id, state.time, new Vector3());
+    return bodySystems(bodies, (from, to) => at(from).distanceTo(at(to)));
   }
 
   /** True when the view is from the eyes of a person. The controls then look like light on a glass. */
@@ -152,23 +171,14 @@ export class Hud {
     return `<button class="btn nav${action.primary ? ' primary' : ''}${action.on ? ' on' : ''} ${extra}" data-run="${action.key}" data-key="${action.key}" ${action.primary ? ' data-primary' : ''}${action.disabled ? ' disabled' : ''}>${icon(action.icon)}${this.label(action.label)}</button>`;
   }
 
-  private drawMenu(): void {
-    const { state, bus, bodies, ephemeris } = this.ctx;
+  private drawMenu(opened = false): void {
+    const { state, bus } = this.ctx;
     const close = () => this.openMenu(this.menu);
     const closeButton = this.button({ key: 'menu-close', icon: 'close', label: 'Close', run: close }, 'close');
+    this.popup.classList.toggle('targets', this.menu === 'target');
     if (this.menu === 'target') {
-      const all = Object.values(bodies);
-      const preferred = state.target ?? all.find((b) => b.id !== state.ship.referenceBody && b.kind !== 'star')?.id;
-      const cards = all.map((body) => {
-        const distance = ephemeris.position(body.id, state.time, new Vector3()).distanceTo(state.ship.position) - body.radius;
-        const here = state.ship.referenceBody === body.id;
-        const key = `target-${body.id}`;
-        this.actions.set(key, { key, icon: 'target', label: body.name, run: () => { bus.send('setTarget', { body: body.id as BodyId }); close(); } });
-        return `<button class="card nav${state.target === body.id ? ' on' : ''}" data-run="${key}" data-key="${key}"${preferred === body.id ? ' data-primary' : ''}>
-          ${icon(BODY_ICONS[body.id] ?? 'planet')}<b>${body.name}</b><span>${here && distance < body.radius ? 'CURRENT BODY' : formatFarDistance(Math.max(0, distance))}</span></button>`;
-      });
-      const none = this.button({ key: 'target-none', icon: 'close', label: 'Clear target', run: () => { bus.send('setTarget', { body: null }); close(); } });
-      setHtml(this.popup, `<div class="popup-head">${icon('target')}<span>Select target</span>${closeButton}</div><div class="cards">${cards.join('')}</div>${none}`);
+      const none = this.button({ key: 'target-none', icon: 'trash', label: 'Clear', disabled: state.target === null, run: () => { bus.send('setTarget', { body: null }); close(); } }, 'close');
+      setHtml(this.popup, `<div class="popup-head">${icon('target')}<span>Select target</span>${none}${closeButton}</div>${this.targetList(close, opened)}`);
     } else if (this.menu === 'time') {
       const speeds = TIME_SCALES.map((scale) => {
         const key = `time-${scale}`;
@@ -178,6 +188,45 @@ export class Hud {
       });
       setHtml(this.popup, `<div class="popup-head">${icon('time')}<span>Time acceleration</span>${closeButton}</div><div class="cards speeds">${speeds.join('')}</div>`);
     }
+  }
+
+  /** The Sun and the planets in a row, and below it the planet and the moons of the open system. */
+  private targetList(close: () => void, opened: boolean): string {
+    const { state, bus, bodies, ephemeris } = this.ctx;
+    const { target } = state;
+    const ship = state.ship.referenceBody;
+    const systems = this.systems();
+    const open = systems.find((s) => s.head.id === this.system && s.moons.length > 0);
+    const row = open ? [open.head, ...open.moons] : [];
+    const primary = row.find((b) => b.id === target) ?? (target ? bodies[target] : row.find((b) => b.id !== ship));
+    const primaryKey = primary ? `${row.includes(primary) || !systems.some((s) => s.head.id === primary.id && s.moons.length) ? 'target' : 'system'}-${primary.id}` : `system-${systemOf(ship, bodies)}`;
+    const select = (body: BodyData) => () => { bus.send('setTarget', { body: body.id }); close(); };
+    const card = (key: string, body: BodyData, run: () => void, className: string, below: string) => {
+      this.actions.set(key, { key, icon: 'target', label: body.name, run });
+      return `<button class="card nav ${className}" data-run="${key}" data-key="${key}" aria-label="${body.name}" style="--body:${COLORS[body.id] ?? 'currentColor'}"${key === primaryKey ? ' data-primary' : ''}>
+        ${icon(bodyIcon(body), 'ico body')}<b>${body.name}</b>${below}</button>`;
+    };
+    const here = (there: boolean) => (there ? icon('rocket', 'ico here') : '');
+    const aimed = (there: boolean) => (there ? icon('target', 'ico aimed') : '');
+    const heads = systems.map(({ head, moons }) => {
+      const isOpen = open?.head.id === head.id;
+      const isTarget = target !== null && (target === head.id || (!isOpen && systemOf(target, bodies) === head.id));
+      const home = systemOf(ship, bodies) === head.id;
+      const below = `<i class="dots">${'<u></u>'.repeat(moons.length)}</i>${here(home)}${aimed(isTarget)}`;
+      const className = `head${isTarget ? ' on' : ''}${isOpen ? ' open' : ''}`;
+      if (moons.length === 0) return card(`target-${head.id}`, head, select(head), className, below);
+      return card(`system-${head.id}`, head, () => {
+        this.system = head.id;
+        this.drawMenu(true);
+      }, className, below);
+    });
+    const cards = row.map((body) => {
+      const distance = ephemeris.position(body.id, state.time, new Vector3()).distanceTo(state.ship.position) - body.radius;
+      const at = ship === body.id && distance < body.radius;
+      const below = `<span>${at ? 'HERE' : formatFarDistance(Math.max(0, distance))}</span>${here(ship === body.id)}${aimed(target === body.id)}`;
+      return card(`target-${body.id}`, body, select(body), target === body.id ? 'on' : '', below);
+    });
+    return `<div class="systems">${heads.join('')}</div>${cards.length ? `<div class="cards system${opened ? ' opened' : ''}">${cards.join('')}</div>` : ''}`;
   }
 
   private dockActions(): Action[] {

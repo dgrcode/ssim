@@ -109,7 +109,8 @@ Launch to orbit is automatic. In space, the player has three options at any time
 - Select "land". The ship lands on the target.
 - Fly manually with WASD or the arrow keys, for example to leave an orbit. The Q and E keys roll the ship, and the Shift key starts the engines. A gamepad does the same.
 - To leave an orbit, the player points the ship along the flight direction, and holds Shift until the ship has the escape speed. This takes 160 s at 1x. The screen shows the keys, the flight direction, and the escape speed.
-- A round map on the right side shows the nearest body and the orbit of the ship. The map is visible up to 30 radii from the body. A green orbit is stable without engines. A red orbit that blinks ends on the surface, and the map shows the time until the impact. A yellow orbit goes through the atmosphere. A white orbit leaves the body, or the autopilot changes it.
+- The target list shows the Sun and the planets. A tap on a planet with moons shows that planet and its moons, and a second tap selects one of them. The moons of the system where the ship is show when the list opens. A dot below a planet is one moon.
+- A round map on the right side shows the nearest body and the orbit of the ship. The map is visible up to 30 radii from the body. A green orbit is stable without engines. A red orbit that blinks ends on the surface, and the map shows the time until the impact. A yellow orbit goes through the atmosphere. A white orbit leaves the body, or the autopilot changes it. At a very small moon, the autopilot holds the orbit with the gas jets, and the map shows a white circle.
 - Jets of cold gas start and stop each rotation in space, in manual flight and under the autopilot.
 - Change the time speed with the `.` key (faster) and the `,` key (slower). The keys 1 to 7 select a speed directly.
 
@@ -230,6 +231,7 @@ The view from inside the helmet shows what a person in a suit sees. The data is 
 - The data follows the round shape of the glass. The scales for the temperature and the gravity are arcs along the rim.
 - An arrow on the glass shows the direction to an object out of view. For an object behind the person, the arrow points to the bottom.
 - Marks on the glass show the Sun, the planets, the moons, and the ship. The cabin uses the same marks.
+- Only the moons of the system where the ship is have marks, and the target. When moons are close together on the screen, only the most important mark shows.
 - The glass is darker on a body with an atmosphere, so that the data is clear in front of a bright sky.
 
 ## 27. Saved astronauts and crews

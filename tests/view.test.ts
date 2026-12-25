@@ -1,20 +1,26 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { textRun, textWidth } from '../src/view/strokeFont';
-import { formatElapsed, visorAreas } from '../src/view/visorHud';
+import { formatElapsed, TEMPERATURE_SCALE, visorAreas } from '../src/view/visorHud';
+import { BODY_ICONS } from '../src/view/hud';
+import { icon } from '../src/view/icons';
+import { COLORS } from '../src/view/orbitMap';
 import { rimAt, rimLine } from '../src/view/visorShape';
 import { BODIES } from '../src/space/bodies';
 import { keepOutsideCylinder } from '../src/view/clearance';
 import { createState } from '../src/core/state';
-import type { PersonType } from '../src/core/types';
+import type { BodyData, BodyId, PersonType } from '../src/core/types';
 import { addCrew, assign, captainOf, changeAstronaut, defaultRoster, deleteAstronaut, deleteCrew, makeCaptain, MAX_CREW, parseRoster, peopleOf, recruit, unassign, type Roster } from '../src/view/roster';
-import { formatClock, formatDistance, formatDuration, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
+import { formatClock, formatDistance, formatDuration, formatGravity, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
+import { isHeldOrbit, orbitOf } from '../src/view/orbit';
 import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES, timeStepKey } from '../src/view/mapping';
 import { ARROW_GAP, isOccluded, layoutLabels, placeArrows, projectMarker, type LabelMemory, type Rect } from '../src/view/markers';
 import { gasFormula } from '../src/view/readouts';
 import { nextFocus } from '../src/view/nav';
 import { cabinShake, outsideShake, shakeAngles } from '../src/view/shake';
 import { canFastTravel, selectShot, showsAutopilot } from '../src/view/shots';
+import { bodySystems, openSystem, systemOf } from '../src/view/targets';
+import { canHaveMark, chooseMarks, importantMarks } from '../src/view/markRank';
 import { outline, projectLocal, runningEngines } from '../src/view/gauges';
 import { arcPoint, eventAngle, flatArc, panelLayout, placeLabels, spreadAngles, timelineSpan } from '../src/view/timeline';
 
@@ -510,6 +516,125 @@ describe('helmet projection', () => {
       const [left, right] = visorAreas(width, height);
       expect(left!.x).toBe(0);
       expect(right!.x - left!.width).toBeGreaterThan(width * 0.08);
+    }
+  });
+});
+
+/** Bodies with made-up distances, in the order of the ids, to test the rules for moons. */
+function fakeBodies() {
+  const body = (id: string, kind: 'star' | 'planet' | 'moon', parent: string | null, far: number) => ({ id, name: id, kind, parent, radius: 1000, far });
+  const list = [
+    body('sun', 'star', null, 0), body('jupiter', 'planet', 'sun', 5), body('earth', 'planet', 'sun', 1), body('moon', 'moon', 'earth', 1),
+    body('europa', 'moon', 'jupiter', 2), body('io', 'moon', 'jupiter', 1), body('pluto', 'planet', 'sun', 40), body('charon', 'moon', 'pluto', 1),
+    body('mercury', 'planet', 'sun', 0.4),
+  ];
+  const bodies = Object.fromEntries(list.map((b) => [b.id, b])) as unknown as Record<BodyId, BodyData>;
+  const far = (id: BodyId) => list.find((b) => b.id === id)!.far;
+  return { bodies, distance: (_from: BodyId, to: BodyId) => far(to), id: (name: string) => name as BodyId };
+}
+
+describe('target list', () => {
+  const { bodies, distance, id } = fakeBodies();
+  const systems = bodySystems(bodies, distance);
+
+  it('puts the Sun and the planets first, each with its moons, in the order of distance', () => {
+    expect(systems.map((s) => [s.head.id, ...s.moons.map((m) => m.id)].join(' '))).toEqual(['sun', 'mercury', 'earth moon', 'jupiter io europa', 'pluto charon']);
+  });
+
+  it('opens the system of the ship, or the system of a target moon', () => {
+    expect(openSystem(systems, bodies, null, id('io'))).toBe('jupiter');
+    expect(openSystem(systems, bodies, id('jupiter'), id('earth'))).toBe('earth');
+    expect(openSystem(systems, bodies, id('europa'), id('earth'))).toBe('jupiter');
+    expect(openSystem(systems, bodies, id('pluto'), id('mercury'))).toBe('pluto');
+    expect(openSystem(systems, bodies, id('mercury'), id('sun'))).toBeNull();
+  });
+
+  it('counts a moon as part of the system of its planet', () => {
+    expect(systemOf(id('charon'), bodies)).toBe('pluto');
+    expect(canFastTravel(id('io'), id('europa'), bodies)).toBe(false);
+    expect(canFastTravel(id('io'), id('earth'), bodies)).toBe(true);
+  });
+});
+
+describe('marks of moons', () => {
+  const { bodies, id } = fakeBodies();
+
+  it('gives a moon of a far planet a mark only as the target', () => {
+    expect(canHaveMark(id('io'), bodies, null, id('earth'))).toBe(false);
+    expect(canHaveMark(id('io'), bodies, id('io'), id('earth'))).toBe(true);
+    expect(canHaveMark(id('io'), bodies, null, id('europa'))).toBe(true);
+    expect(canHaveMark(id('jupiter'), bodies, null, id('earth'))).toBe(true);
+    expect(canHaveMark(id('moon'), bodies, null, id('sun'))).toBe(false);
+  });
+
+  it('puts the target, the reference body, its parent, the Sun, and Earth first', () => {
+    expect(importantMarks(bodies, id('europa'), id('io'))).toEqual(['europa', 'direction', 'ship', 'booster', 'io', 'jupiter', 'sun', 'earth']);
+    expect(importantMarks(bodies, null, id('earth'))).toContain('moon');
+  });
+
+  const place = (name: string, x: number, apparent = 0.01, onScreen = true) => ({ id: name, x, y: 100, onScreen, apparent, distance: 1 });
+  const ids = (marks: { id: string }[]) => marks.map((m) => m.id);
+
+  it('hides a minor mark that is close to a more important one', () => {
+    const marks = [place('a', 100, 0.001), place('b', 105, 0.02), place('jupiter', 110, 0.0001), place('c', 300)];
+    expect(ids(chooseMarks(marks, ['jupiter'], new Set()))).toEqual(['jupiter', 'c']);
+    expect(ids(chooseMarks([marks[0]!, marks[1]!], [], new Set()))).toEqual(['b']);
+    expect(ids(chooseMarks([place('jupiter', 0), place('earth', 1)], ['jupiter', 'earth'], new Set()))).toEqual(['jupiter', 'earth']);
+  });
+
+  it('does not let a mark flicker between shown and hidden', () => {
+    const pair = (gap: number) => [place('jupiter', 100), place('io', 100 + gap)];
+    let last = new Set<string>();
+    const seen = [40, 31, 25, 21, 19, 25, 29, 31].map((gap) => {
+      last = new Set(ids(chooseMarks(pair(gap), ['jupiter'], last)));
+      return last.has('io');
+    });
+    expect(seen).toEqual([true, true, true, true, false, false, false, true]);
+  });
+
+  it('keeps the order of two moons of a similar size', () => {
+    let last = new Set<string>(['io']);
+    for (const step of [0, 1, 2, 3, 4, 5]) {
+      const marks = [place('io', 100, 0.01), place('europa', 110, step % 2 ? 0.0101 : 0.0099)];
+      last = new Set(ids(chooseMarks(marks, [], last)));
+      expect([...last]).toEqual(['io']);
+    }
+  });
+});
+
+describe('very small and very cold moons', () => {
+  it('shows a small gravity with more digits', () => {
+    expect(formatGravity(9.80665)).toEqual({ value: '1.00', unit: 'g' });
+    expect(formatGravity(1.62).value).toBe('0.17');
+    expect(formatGravity(0.62).value).toBe('0.063');
+    expect(formatGravity(0.0057).value).toBe('0.0006');
+    expect(formatGravity(0).value).toBe('0.00');
+  });
+
+  it('shows a temperature of 40 K, on the helmet scale too', () => {
+    expect(formatTemperature(40).value).toBe('-233');
+    expect(TEMPERATURE_SCALE.cold).toBeLessThan(38);
+  });
+
+  // Phobos: a radius of 11.08 km, and GM = 7.087e5 m³/s². An orbit of 1500 s at 5 km is faster than the escape speed.
+  it('knows that the autopilot holds an orbit that the gravity cannot hold', () => {
+    const radius = 16_080;
+    const at = (speed: number) => orbitOf(new Vector3(radius, 0, 0), new Vector3(0, 0, -speed), 7.087e5);
+    const held = at((2 * Math.PI * radius) / 1500);
+    expect(isHeldOrbit('orbit', held)).toBe(true);
+    expect(isHeldOrbit('manual', held)).toBe(false);
+    expect(isHeldOrbit('orbit', at(Math.sqrt(7.087e5 / radius)))).toBe(false);
+  });
+});
+
+describe('icons and colors of the moons, Pluto, and Charon', () => {
+  const ids = ['phobos', 'deimos', 'io', 'europa', 'ganymede', 'callisto', 'mimas', 'enceladus', 'tethys', 'dione', 'rhea', 'titan', 'iapetus', 'miranda', 'ariel', 'umbriel', 'titania', 'oberon', 'triton', 'pluto', 'charon'];
+
+  it('gives each body its own icon and a color', () => {
+    expect(new Set(ids.map((id) => icon(BODY_ICONS[id]!))).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(icon(BODY_ICONS[id]!)).not.toContain('undefined');
+      expect(COLORS[id]).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 });
