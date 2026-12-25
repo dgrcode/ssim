@@ -55,7 +55,7 @@ export const BOOSTER_LANDING_OFFSET: readonly [number, number, number] = [110, 0
 /** The times in s after ignition of the stage separation and of the orbit, for each body with a booster. */
 export const LAUNCH_TIMES: Partial<Record<BodyId, { separation: number; orbit: number }>> = {
   earth: { separation: 150, orbit: 500 },
-  venus: { separation: 835, orbit: 1345 },
+  venus: { separation: 670, orbit: 900 },
 };
 
 /** The seconds between the slowdown to 1x and a key moment. */
