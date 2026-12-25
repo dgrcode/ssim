@@ -23,7 +23,7 @@ type Rgb = MoonLook['color'];
 const look = (color: Rgb, second: Rgb, craters: number, patches: number): MoonLook => ({ color, second, craters, patches, mapped: true });
 
 export const MOON_LOOKS: Record<MoonId, MoonLook> = {
-  pluto: look([104, 72, 67], [66, 40, 34], 0.5, 0.7),
+  pluto: look([232, 212, 196], [66, 40, 34], 0.5, 0.7),
   phobos: look([136, 132, 120], [109, 102, 93], 1.0, 0.3),
   deimos: look([132, 128, 119], [151, 146, 133], 0.5, 0.3),
   io: look([184, 170, 122], [158, 96, 64], 0.05, 0.8),

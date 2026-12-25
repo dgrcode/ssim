@@ -27,7 +27,7 @@ export const SITES: Partial<Record<BodyId, Site>> = {
   mercury: { body: 'mercury', name: 'Mercury launch site', latitude: 19, longitude: 167, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 150e3 },
   venus: { body: 'venus', name: 'Venus launch site', latitude: -7.5, longitude: -57, flatRadius: 600, usesBooster: true, mountHeight: 6, orbitAltitude: 250e3 },
   mars: { body: 'mars', name: 'Mars launch site', latitude: 18.4, longitude: 77.5, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 250e3 },
-  pluto: smallSite('pluto', 'Pluto', 6, 62, 100e3),
+  pluto: smallSite('pluto', 'Pluto', 10, 172, 100e3),
   phobos: smallSite('phobos', 'Phobos', 8, 55, 5e3),
   deimos: smallSite('deimos', 'Deimos', -6, 58, 4e3),
   io: smallSite('io', 'Io', 12, 66, 100e3),

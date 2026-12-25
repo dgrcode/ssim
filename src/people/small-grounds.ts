@@ -3,7 +3,7 @@
  */
 import { Color } from 'three';
 import { MOON_LOOKS, type MoonId } from '../core/moons';
-import { cliff, craters, hills, knobs, lines, mottle, patches, peak, plates, valleys, type Feature } from './ground-features';
+import { cliff, craters, dimples, hills, knobs, lines, mottle, mountains, northTint, patches, peak, plates, valleys, type Feature } from './ground-features';
 import type { Detail } from './ground-tile';
 
 /**
@@ -73,7 +73,6 @@ function cratered({ amount = 1, depth = 1, rim, floor, seed = 161 }: Cratering =
 const far = (height: number, period = 850) => hills(period, height, 167, [600, 1500]);
 const near = (height: number) => hills(120, height, 164, [70, 320]);
 
-const ICY: Detail = { pits: 90, lumps: 0.01, cracks: 0.0015, stones: 260 };
 const LUMPY: Detail = { pits: 420, lumps: 0.012, cracks: 0, stones: 500 };
 
 const rocks = (body: MoonId, amount = 1, extra: Partial<Stones> = {}): Stones => ({ shape: 'block', color: shade(body, 0.82), amount, gather: 0.5, ...extra });
@@ -294,7 +293,48 @@ export const SMALL_GROUNDS: Record<MoonId, SmallGround> = {
       peak(-2100, -3500, 1400, 620, 332, rgb(196, 196, 196)),
     ],
   }),
-  triton: frozen('triton', { craters: { amount: 0.1 }, detail: ICY }),
-  pluto: frozen('pluto'),
-  charon: frozen('charon'),
+  // Voyager 2 saw "cantaloupe" ground on Triton, double ridges, and dark streaks from its geysers.
+  triton: {
+    lift: 14,
+    features: [
+      near(1.5),
+      patches({ color: rgb(194, 164, 150), period: 900, cover: 0.45, seed: 341, soft: 0.12 }),
+      patches({ color: rgb(148, 164, 150), period: 600, cover: 0.3, seed: 342, soft: 0.1, amount: 0.8 }),
+      dimples({ cell: 330, height: 19, seed: 343, start: [70, 200], edge: rgb(222, 212, 188) }),
+      dimples({ cell: 70, height: 2.2, seed: 344, start: [55, 130], edge: rgb(198, 190, 170), cover: 0.6, region: 700 }),
+      lines({ profile: 'double', angle: 0.6, spacing: 1700, width: 120, height: 17, seed: 345, shift: 0.5, start: [150, 400], wander: 200, bend: 1600, tint: { color: rgb(208, 198, 180), reach: 1.2, amount: 0.7 } }),
+      patches({ color: rgb(84, 74, 66), period: 130, cover: 0.14, seed: 346, soft: 0.05, stretch: 7, angle: 0.25, amount: 0.85 }),
+      mottle(0.12, 347),
+    ],
+    stones: [ice('triton', 0.35, { color: rgb(204, 194, 180) })],
+    detail: { pits: 60, lumps: 0.01, cracks: 0.0015, stones: 200 },
+    grit: 0.7,
+    roughness: 0.65,
+  },
+  // Sputnik Planitia on Pluto is a plain of nitrogen ice in cells that turn over slowly. Mountains of water ice stand at its west edge.
+  pluto: {
+    lift: 10,
+    features: [
+      near(0.8),
+      patches({ color: rgb(214, 190, 172), period: 700, cover: 0.3, seed: 351, soft: 0.12 }),
+      dimples({ cell: 460, height: -6, seed: 352, start: [60, 180], edge: rgb(176, 148, 132) }),
+      lines({ profile: 'round', angle: 0.2, spacing: 38, width: 11, height: 0.6, seed: 353, start: [50, 100], wander: 14, bend: 70, length: 130 }),
+      mountains({ period: 1700, height: 950, seed: 354, west: 1900, color: rgb(132, 104, 94), snow: rgb(232, 222, 218) }),
+      mottle(0.07, 355),
+    ],
+    stones: [ice('pluto', 0.3, { color: rgb(196, 178, 168), big: 2.4, gather: 0.95 })],
+    detail: { pits: 70, lumps: 0.006, cracks: 0, stones: 40 },
+    grit: 0.45,
+    roughness: 0.6,
+  },
+  // Charon has gray craters, a belt of chasms, and a red-brown north.
+  charon: frozen('charon', {
+    craters: { amount: 0.7, rim: rgb(214, 214, 210), floor: rgb(132, 130, 128) },
+    features: [
+      valleys({ angle: Math.PI / 2 - 0.15, spacing: 4200, width: 700, height: 190, seed: 361, wander: 380, bend: 2300, start: [120, 340], tint: { color: rgb(206, 208, 206), reach: 1, amount: 0.7 } }),
+      lines({ profile: 'crack', angle: 1.35, spacing: 560, width: 24, height: 9, seed: 362, start: [80, 200], wander: 90, bend: 600, length: 1400, tint: { color: rgb(112, 108, 106), reach: 1.4, amount: 0.7 } }),
+      northTint(rgb(146, 96, 80), 300, 6500, 363),
+    ],
+    stones: [ice('charon', 0.7)],
+  }),
 };
