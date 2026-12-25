@@ -182,15 +182,18 @@ export function valleys({ angle, spacing, width, height, seed, wander, bend, sta
     const fade = smooth(from, to, at.d);
     if (fade === 0) return;
     const v = at.z * cos - at.x * sin;
-    const u = at.x * cos + at.z * sin + bent(v) - home + (noise(at.x / 270, at.z / 270, seed + 1) - 0.5) * width * 0.12;
-    const k = Math.round(u / spacing);
-    const off = k === 0 ? 0 : (hash2(k, 0, seed) - 0.5) * 0.4 * spacing;
-    const t = Math.abs(u - k * spacing - off) / (width * (k === 0 ? 1 : 0.6 + hash2(k, 1, seed)));
-    const wall = smooth(0.75, 1.25, t) * 0.75 + smooth(1.2, 1.4, t) * 0.25;
+    const u = at.x * cos + at.z * sin + bent(v) - home + (noise(at.x / 620, at.z / 620, seed + 1) - 0.5) * width * 0.16;
+    const middle = Math.round(u / spacing);
+    let t = Infinity;
+    for (let k = middle - 1; k <= middle + 1; k++) {
+      const off = k === 0 ? 0 : (hash2(k, 0, seed) - 0.5) * 0.4 * spacing;
+      t = Math.min(t, Math.abs(u - k * spacing - off) / (width * (k === 0 ? 1 : 0.6 + hash2(k, 1, seed))));
+    }
+    const wall = smooth(0.7, 1.25, t) * 0.75 + smooth(1.15, 1.55, t) * 0.25;
     at.height += wall * height * fade * (0.85 + 0.3 * noise(at.x / 700, at.z / 700, seed + 2));
     const face = smooth(0.7, 0.95, t) * smooth(1.5, 1.15, t) * fade;
     at.rubble = Math.max(at.rubble, smooth(0.45, 0.8, t) * smooth(1.05, 0.85, t) * fade);
-    if (tint) at.color.lerp(tint.color, face * tint.amount * (0.65 + 0.35 * Math.sin(at.height * 0.16)));
+    if (tint) at.color.lerp(tint.color, face * tint.amount * (0.6 + 0.4 * noise(at.x / 260, at.z / 260, seed + 4)));
   };
 }
 
@@ -206,8 +209,8 @@ function cellsAt(x: number, z: number, cell: number, seed: number) {
   let second = Infinity;
   for (let i = cx - 1; i <= cx + 1; i++) {
     for (let j = cz - 1; j <= cz + 1; j++) {
-      const dx = px - i - hash2(i, j, seed);
-      const dz = pz - j - hash2(i, j, seed + 1);
+      const dx = px - i - 0.15 - 0.7 * hash2(i, j, seed);
+      const dz = pz - j - 0.15 - 0.7 * hash2(i, j, seed + 1);
       const d = dx * dx + dz * dz;
       if (d < first) {
         second = first;
@@ -250,7 +253,7 @@ export function plates({ cell, height, seed, start: [from, to], edge, top: cap, 
     const z = at.z + (noise(at.x / 37, at.z / 37, seed + 5) - 0.5) * cell * 0.25;
     const c = cellsAt(x, z, cell, seed);
     const gap = c.second - c.first;
-    const top = smooth(cell * 0.04, cell * 0.16, gap);
+    const top = smooth(cell * 0.02, cell * 0.34, gap);
     const lift = 0.35 + 0.65 * hash2(c.i, c.j, seed + 2);
     const tilt = (c.dx * (hash2(c.i, c.j, seed + 3) - 0.5) + c.dz * (hash2(c.i, c.j, seed + 6) - 0.5)) / cell;
     at.height += fade * top * height * Math.max(0.1, lift + tilt);
@@ -293,7 +296,7 @@ export function knobs({ cell, radius: [min, max], rise, chance, seed, start: [fr
   return (at) => {
     const fade = smooth(from, to, at.d);
     if (fade === 0) return;
-    const rough = noise(at.x / (min * 0.45), at.z / (min * 0.45), seed + 5) - 0.5;
+    const rough = noise(at.x / (min * 1.4), at.z / (min * 1.4), seed + 5) - 0.5;
     const cx = Math.floor(at.x / cell);
     const cz = Math.floor(at.z / cell);
     for (let i = cx - 1; i <= cx + 1; i++) {
@@ -302,7 +305,7 @@ export function knobs({ cell, radius: [min, max], rise, chance, seed, start: [fr
         const r = min + (max - min) * hash2(i, j, seed + 1) ** 2;
         const dx = at.x - (i + hash2(i, j, seed + 2)) * cell;
         const dz = at.z - (j + hash2(i, j, seed + 3)) * cell;
-        const q = Math.sqrt(dx * dx + dz * dz) / r + rough * 0.45;
+        const q = Math.sqrt(dx * dx + dz * dz) / r + rough * 0.4;
         if (q >= 1.25) continue;
         const up = smooth(1, 0, q);
         at.height += fade * r * rise * up * (1 + rough * 0.6);
@@ -318,6 +321,40 @@ export function hills(period: number, height: number, seed: number, [from, to]: 
   return (at) => {
     const fade = smooth(from, to, at.d);
     if (fade > 0) at.height += fade * fbm(at.x / period, at.z / period, seed) * height;
+  };
+}
+
+/** One very high cliff that goes from north to south, `west` m west of the site. The ground is high behind it. */
+export function cliff(west: number, height: number, seed: number, color: Color): Feature {
+  return (at) => {
+    const edge = -at.x - west + (fbm(at.z / 2300, 0.5, seed) - 0.5) * 2200 + (noise(at.z / 230, at.x / 610, seed + 3) - 0.5) * 190;
+    if (edge <= 0) return;
+    const rib = noise(at.z / 170, 0.5, seed + 4) - 0.5;
+    const up = smooth(0, height * 1.1, edge + rib * 90);
+    at.height += up * height * (0.85 + 0.3 * noise(at.z / 1400, 7.5, seed + 5));
+    at.rubble = Math.max(at.rubble, smooth(0, 60, edge) * smooth(height * 0.5, 80, edge));
+    at.color.lerp(color, 4 * up * (1 - up) * (0.7 + rib * 0.6));
+  };
+}
+
+/** One high mountain at a place on the map. `x` and `z` are its position, and `radius` is the radius at its foot. */
+export function peak(x: number, z: number, radius: number, height: number, seed: number, color: Color): Feature {
+  return (at) => {
+    const rough = fbm(at.x / (radius * 0.3), at.z / (radius * 0.3), seed) - 0.5;
+    const q = Math.hypot(at.x - x, at.z - z) / radius + rough * 0.5;
+    if (q >= 1) return;
+    const up = (1 - q) ** 1.6;
+    at.height += up * height * (1 + rough * 0.5);
+    at.color.lerp(color, smooth(0.15, 0.5, up + rough));
+    at.rubble = Math.max(at.rubble, smooth(0.5, 0.9, q) * smooth(1, 0.9, q));
+  };
+}
+
+/** A color that increases to the north of the site, with an irregular border. */
+export function northTint(color: Color, from: number, to: number, seed: number): Feature {
+  return (at) => {
+    const part = smooth(from, to, -at.z + (fbm(at.x / 900, at.z / 900, seed) - 0.5) * (to - from) * 1.6);
+    if (part > 0) at.color.lerp(color, part * 0.85);
   };
 }
 
@@ -386,7 +423,7 @@ export function patches({ color, period, cover, seed, soft = 0.04, amount = 1, s
     const value = fbm(u + warp, v - warp, seed) + (noise(u * 11, v * 11, seed + 6) - 0.5) * 0.09;
     const inside = smooth(limit - soft, limit + soft, value);
     if (step) {
-      const rise = smooth(limit - 0.012, limit + 0.012, value);
+      const rise = smooth(limit - 0.035, limit + 0.035, value);
       const fade = smooth(start[0], start[1], at.d);
       at.height += rise * step * fade;
       at.rubble = Math.max(at.rubble, 4 * rise * (1 - rise) * fade);

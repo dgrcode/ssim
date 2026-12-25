@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOON_IDS } from '../src/core/moons';
 import { createWalker, JUMP_SPEED, quadGravity, stepWalker, walkGravity } from '../src/people/physics';
-import { smallExtent, smallRelief } from '../src/people/small-terrain';
+import { smallExtent, smallRelief, smallSurface } from '../src/people/small-terrain';
 import { SOILS } from '../src/people/soils';
 import { STRUCTURES } from '../src/people/surface';
 import { BODIES } from '../src/space/bodies';
@@ -36,6 +36,31 @@ describe('the ground of the moons and of Pluto', () => {
     expect(top).toBeLessThan(JUMP_SPEED ** 2 / (2 * 0.5) + 0.1);
     expect(time).toBeLessThan(11);
     expect(SOILS[body]!.drag > 0).toBe(BODIES[body].atmosphere !== null);
+  });
+
+  it.each(MOON_IDS)('%s: ground without steps, so that a walker and the quad can go everywhere', (body) => {
+    const relief = smallRelief(body);
+    let steepest = 0;
+    for (const [x, z, dx, dz] of [[-4000, 300, 1, 0], [700, -4000, 0, 1], [-30000, 8000, 0.6, 0.8], [2000, 2000, 0.8, -0.6]] as const) {
+      let before = relief(x, z);
+      for (let m = 1; m <= 8000; m++) {
+        const height = relief(x + dx * m, z + dz * m);
+        steepest = Math.max(steepest, Math.abs(height - before));
+        before = height;
+      }
+    }
+    expect(steepest).toBeLessThan(2.5);
+  });
+
+  it.each(MOON_IDS)('%s: the same ground each time that the player comes back', (body) => {
+    const [first, second] = [smallSurface(body), smallSurface(body)];
+    const places = [[120, 50], [-30000, 8000], [412345, -98765]] as const;
+    const read = (point: ReturnType<typeof smallSurface>, x: number, z: number) => {
+      const at = point(x, z);
+      return [at.height, at.color.r, at.color.g, at.color.b];
+    };
+    const earlier = places.map(([x, z]) => read(first, x, z));
+    for (const [i, [x, z]] of [...places.entries()].reverse()) expect(read(second, x, z)).toEqual(earlier[i]);
   });
 
   it('adds jets only to a weak gravity', () => {
