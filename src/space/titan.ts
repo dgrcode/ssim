@@ -9,6 +9,7 @@ import { MOON_LOOKS } from '../core/moons';
 import type { AirModel } from './air';
 import { BODIES } from './bodies';
 import type { PlanetDefinition, PlanetParts } from './planets';
+import { createTitanRain } from './titan-rain';
 import { sphereDistance, sphereUv, SUN_IRRADIANCE as E, transmittanceNode, type Float, type Vec3 } from './shading';
 
 const RADIUS = BODIES.titan.radius;
@@ -40,6 +41,10 @@ const ZENITH = vec3(0.3, 0.13, 0.025);
 const HAZE_DECK = vec3(0.62, 0.36, 0.1);
 /** The thin upper haze is more gray and blue than the main layer. */
 const UPPER_HAZE = vec3(0.32, 0.29, 0.3);
+/** The thin haze layer that is apart from the main haze. It is blue-violet, because its grains are very small. */
+const DETACHED_HAZE = vec3(0.17, 0.19, 0.44);
+/** The altitude in m of the detached layer, and its half thickness. */
+const DETACHED = { altitude: 420000, width: 16000 };
 /** The light that stays on the night side, relative to the day. */
 const NIGHT = 0.02;
 /** The distance in m at which the air near the ground hides about two thirds of the ground. */
@@ -88,7 +93,7 @@ function createMaterial(parts: PlanetParts): NodeMaterial {
     const sky = mix(HORIZON, ZENITH, 0.7).mul(daylight(muSun));
     const surface = albedo.mul(max(tone, 0.4)).mul(sunLight.mul(max(muSun, 0).mul(E / Math.PI)).add(sky.mul(2)));
     const altitude = altitudeOf(parts);
-    const hidden = max(exp(distance.div(-VISIBILITY)).oneMinus(), smoothstep(20000, 90000, altitude));
+    const hidden = max(exp(distance.div(-VISIBILITY)).oneMinus(), smoothstep(25000, 50000, altitude));
     return vec4(mix(surface, lowSky(parts, direction), hidden), 1);
   })();
   return material;
@@ -135,11 +140,20 @@ function createSky(parts: PlanetParts, toBody: ReturnType<typeof uniform<'mat4',
     const nearest = normalize(frame.camera.add(direction.mul(along)));
     const closest = asin(clamp(rise, -1, 0)).cos().mul(length(frame.camera));
     const above = max(closest.sub(deck), 0);
-    const thin = clamp(exp(above.div(-45)).mul(exp(max(rise, 0).mul(-14))), 0, 1).mul(0.9);
-    const haze = mix(HAZE_DECK, UPPER_HAZE, smoothstep(10, 90, above)).mul(smoothstep(-0.25, 0.3, dot(nearest, frame.sun)));
+    const thin = clamp(exp(above.div(-32)).mul(exp(max(rise, 0).mul(-14))), 0, 1).mul(0.9);
+    const lit = smoothstep(-0.25, 0.3, dot(nearest, frame.sun));
+    const haze = mix(HAZE_DECK, UPPER_HAZE, smoothstep(10, 90, above)).mul(lit);
 
-    const alpha = mix(thin, float(1), inside);
-    return vec4(mix(haze.mul(thin), lowSky(parts, direction), inside), alpha.oneMinus());
+    // The detached layer. A ray that looks up from below goes through it only once, so it is weaker there.
+    const level = (RADIUS + DETACHED.altitude) / 1000;
+    const off = closest.sub(level).div(DETACHED.width / 1000);
+    const under = smoothstep(level, level - DETACHED.width / 500, length(frame.camera));
+    const grazing = Math.sqrt((2 * DETACHED.width) / (RADIUS + DETACHED.altitude));
+    const layer = mix(exp(off.mul(off).negate()), float(grazing / 2).div(max(rise, 0).add(grazing)), under).mul(0.42);
+
+    const alpha = mix(thin.add(layer.mul(thin.oneMinus())), float(1), inside);
+    const upper = haze.mul(thin).add(DETACHED_HAZE.mul(lit).mul(layer).mul(thin.oneMinus()));
+    return vec4(mix(upper, lowSky(parts, direction), inside), alpha.oneMinus());
   })();
   material.side = BackSide;
   material.transparent = true;
@@ -158,4 +172,8 @@ export const TITAN: PlanetDefinition = {
   clouds: { altitude: HAZE_TOP, createMaterial: createHaze },
   createSky,
   overcast: HAZE_TOP,
+  createExtras(parts, ctx) {
+    const rain = createTitanRain(ctx, parts, lowSky(parts, parts.frame.nadir.negate()));
+    return { meshes: [rain.mesh], update: rain.update };
+  },
 };

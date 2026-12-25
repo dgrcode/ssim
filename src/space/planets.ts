@@ -177,6 +177,8 @@ export function createPlanets(ctx: GameContext, noise: Data3DTexture, craters: D
     const toBody = uniform(new Matrix4().identity());
     const sky = definition.createSky?.(parts, toBody) ?? (tables && createAirSky(tables, frame, toBody, steps));
     const dome = tables && sky && createDome(id, sky, toBody, tables, frame);
+    // A sky that hides all must also be in front of the rings of a planet.
+    if (dome && definition.overcast !== undefined) dome.mesh.renderOrder = -8;
     const { clouds } = definition;
     const cloudFrame = createBodyFrame();
     const deck = clouds && createGlobe(id, quality, cloudFrame, clouds.createMaterial({ ...parts, frame: cloudFrame }), radius + clouds.altitude);

@@ -35,7 +35,7 @@ export const SITES: Partial<Record<BodyId, Site>> = {
   ganymede: smallSite('ganymede', 'Ganymede', 14, -64, 100e3),
   callisto: smallSite('callisto', 'Callisto', 8, 60, 100e3),
   mimas: smallSite('mimas', 'Mimas', 16, 63, 30e3),
-  enceladus: smallSite('enceladus', 'Enceladus', 8, 66, 50e3),
+  enceladus: smallSite('enceladus', 'Enceladus', -42, 40, 50e3),
   tethys: smallSite('tethys', 'Tethys', 14, -62, 60e3),
   dione: smallSite('dione', 'Dione', 18, 60, 60e3),
   rhea: smallSite('rhea', 'Rhea', 12, -66, 80e3),

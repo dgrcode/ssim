@@ -1,7 +1,7 @@
 /**
  * Development page of the space module.
  * `?view=` selects a preset. `&hud=0` hides the text. Drag to look, W/S to change the altitude, and T to run time faster. `&altitude=`, `&heading=`, and `&pitch=` replace the values of the preset.
- * `?body=<id>` shows the whole of a body with the Sun from the side. `&date=` sets the time, and `&latitude=` with `&longitude=` the point below the camera.
+ * `?body=<id>` shows the whole of a body with the Sun from the side. `&date=` sets the time, and `&latitude=` with `&longitude=` the point below the camera. With `&heading=` or `&pitch=`, the camera does not look at the body. `&look=<id>` turns the camera to a body.
  */
 import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { startEngine } from '../src/core/engine';
@@ -87,7 +87,12 @@ if (only) {
     latitude: Number(query.get('latitude') ?? (Math.asin(view.y) * 180) / Math.PI), longitude: Number(query.get('longitude') ?? (Math.atan2(-view.z, view.x) * 180) / Math.PI),
   });
 }
+if (query.has('look')) Object.assign(preset, { lookAt: query.get('look'), pitch: 0 });
 let { heading, pitch, altitude } = preset;
+if (query.has('heading') || query.has('pitch')) {
+  preset.lookAt = undefined;
+  preset.pitch = Number(query.get('pitch') ?? 0);
+}
 for (const [name, set] of [['heading', (v: number) => (heading = v)], ['pitch', (v: number) => (pitch = v)], ['altitude', (v: number) => (altitude = v)]] as const) if (query.has(name)) set(Number(query.get(name)));
 
 /** A stand-in for the ship, to see the lights, the reflections, and the shadows. */
