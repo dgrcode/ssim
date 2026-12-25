@@ -9,24 +9,9 @@ import { createPlanetGround } from './planet-ground';
 import { rockKind } from './scatter';
 import { paintGeometry, type Ground } from './terrain';
 import type { Paint } from './terrain-grid';
+import { smooth } from './ground-features';
+import { marsRelief } from './planet-relief';
 import { noise } from './terrain-height';
-
-const smooth = (a: number, b: number, v: number) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-/** Dunes near the site, and worn hills with flat tops farther away. The height is never below zero. */
-export function marsRelief(x: number, z: number, flat: number): number {
-  const d = Math.hypot(x, z);
-  const bend = noise(x / 90, z / 90, 41) * 5;
-  const ripples = (0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.35) / 9 + bend)) * 0.45 * noise(x / 60, z / 60, 42);
-  const dunes = smooth(90, 260, d) * (ripples + noise(x / 130, z / 130, 43) * 2.4);
-  const swell = smooth(flat, flat + 900, d) * noise(x / 700, z / 700, 44) * 28;
-  const shape = noise(x / 1500, z / 1500, 45) * 0.7 + noise(x / 420, z / 420, 46) * 0.3;
-  const mesa = smooth(0.5, 0.66, shape) * (170 + 60 * noise(x / 300, z / 300, 47)) * smooth(1700, 3400, d);
-  return dunes + swell + mesa;
-}
 
 /** The mean of these colors must agree with `SITE_COLOR` in `src/space/mars.ts`. */
 const MARS_COLORS = { sand: new Color(0xa87856), dark: new Color(0x855a42), bright: new Color(0xbd8f69), cliff: new Color(0x8c543a) };

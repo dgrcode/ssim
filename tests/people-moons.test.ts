@@ -2,7 +2,7 @@ import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { MOON_IDS, MOON_LOOKS } from '../src/core/moons';
 import { createWalker, JUMP_SPEED, quadGravity, stepWalker, walkGravity } from '../src/people/physics';
-import { smallExtent, smallRelief, smallSurface } from '../src/people/small-terrain';
+import { smallExtent, smallRelief, smallSurface } from '../src/people/small-surface';
 import { SOILS } from '../src/people/soils';
 import { STRUCTURES } from '../src/people/surface';
 import { BODIES } from '../src/space/bodies';

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DataTexture, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NearestFilter, RedFormat, RepeatWrapping, RGBAFormat, RGFormat, Vector2, Vector3, type PixelFormat } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, RGBAFormat, RGFormat, Vector2, Vector3, type DataTexture } from 'three';
 import { MeshLambertNodeMaterial, type Node } from 'three/webgpu';
 import {
   cameraPosition, clamp, float, Fn, If, interleavedGradientNoise, ivec2, max, mix, normalize, positionGeometry, positionLocal, positionWorld,
@@ -7,6 +7,7 @@ import {
 import { farWeight, mapUv, nearHeightAt, ON_TERRAIN, terrainShade } from '../core/terrainShade';
 import { lampLight } from '../core/lamps';
 import { lighting } from './materials';
+import { halfTexture, heightTexture } from './map-texture';
 import { FINE_STEP, MICRO_WIDTH, MOON_EXTENT, SMOOTH_RADIUS, type Layer, type MoonField } from './moon-field';
 import type { MoonAnswer, MoonStart, MoonTask, SlopedLayer } from './moon-light.worker';
 import type { SunDirection } from './moon-horizon';
@@ -48,24 +49,6 @@ const viewOf = ({ layer, slope }: SlopedLayer): View => ({ layer, height: height
 const samePlace = (a: Place, b: Place) => a.x === b.x && a.z === b.z;
 
 const wrap = (v: number, period: number) => ((v % period) + period) % period;
-
-function halfTexture(data: Uint16Array<ArrayBuffer>, size: number, format: PixelFormat, repeat = false) {
-  const map = new DataTexture(data, size, size, format, HalfFloatType);
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  if (repeat) map.wrapS = map.wrapT = RepeatWrapping;
-  map.anisotropy = 8;
-  map.needsUpdate = true;
-  return map;
-}
-
-function heightTexture(heights: Float32Array<ArrayBuffer>, size: number) {
-  const map = new DataTexture(heights, size, size, RedFormat, FloatType);
-  map.minFilter = map.magFilter = NearestFilter;
-  map.needsUpdate = true;
-  return map;
-}
 
 /** Square rings of cells around the player. Each level has cells of twice the size. A vertex has its cell numbers and the cell size. */
 function ringGeometry() {
@@ -145,6 +128,8 @@ export class MoonGround {
   private farHeight: ReturnType<typeof textureLoad>;
   private nearSlope: ReturnType<typeof texture>;
   private farSlope: ReturnType<typeof texture>;
+  /** The light maps of the last answer. */
+  private light: { near: DataTexture; far: DataTexture } | null = null;
   /** An answer of the worker, with the textures that must go to the GPU before the picture can use them. */
   private arrival: { sheet: Sheet; light: { near: DataTexture; far: DataTexture }; waiting: DataTexture[] } | null = null;
 
@@ -157,10 +142,6 @@ export class MoonGround {
     const farSlope = (this.farSlope = texture(this.home.far.slope));
     const fine = texture(halfTexture(slopeData(micro, microSize, MICRO_WIDTH / microSize, micro, true), microSize, RGBAFormat, true));
     const farWidth = far.size * far.cell;
-    terrainShade.nearHeight.value = this.home.near.height;
-    terrainShade.nearSize.value = near.size;
-    terrainShade.nearWidth.value = near.size * near.cell;
-    terrainShade.farWidth.value = farWidth;
     const inFar = (p: Node<'vec2'>) => p.add(terrainShade.farShift);
     /** The hills far from the player go down to the mean radius, so that the edge of the ground meets the planet. */
     const lowered = (p: Node<'vec2'>) => smoothstep(0.35, 0.96, p.sub(this.focus).length().div(MOON_EXTENT)).oneMinus();
@@ -267,11 +248,11 @@ export class MoonGround {
       upload(map);
       return false;
     }
-    const { nearLight, farLight } = terrainShade;
-    const old = [nearLight.value, farLight.value];
-    nearLight.value = arrival.light.near;
-    farLight.value = arrival.light.far;
-    if (this.lit) for (const light of old) light.dispose();
+    const old = this.light;
+    this.light = arrival.light;
+    this.applyShade();
+    old?.near.dispose();
+    old?.far.dispose();
     this.lit = this.shaded = true;
     this.waiting = false;
     this.arrival = null;
@@ -284,14 +265,12 @@ export class MoonGround {
     if (sheet.near === old.near && sheet.far === old.far) return false;
     this.sheet = sheet;
     const { near, far } = sheet;
-    terrainShade.nearHeight.value = near.height;
     this.farHeight.value = far.height;
     this.nearSlope.value = near.slope;
     this.farSlope.value = far.slope;
     this.field.near = near.layer;
     this.field.far = far.layer;
     const { x, z } = near.layer.center;
-    terrainShade.farShift.value.set(x - far.layer.center.x, z - far.layer.center.z);
     this.origin.value.set(x, z);
     this.align.value.set(wrap(x, VERTEX_PERIOD), wrap(z, VERTEX_PERIOD));
     const c = Math.cos(GRAIN_TURN);
@@ -299,10 +278,27 @@ export class MoonGround {
     this.grainShift.value.set(wrap(((x * c - z * s) * GRAIN) / MICRO_WIDTH, 1), wrap(((x * s + z * c) * GRAIN) / MICRO_WIDTH, 1));
     for (const part of ['near', 'far'] as const) {
       if (old[part] === sheet[part] || old[part] === this.home[part]) continue;
+      if (part === 'near') this.applyShade();
       old[part].height.dispose();
       old[part].slope.dispose();
     }
     return true;
+  }
+
+  /** Gives the maps of the Moon to `terrainShade`, which another body can use before. */
+  private applyShade(): void {
+    const { light, sheet: { near, far } } = this;
+    if (light) {
+      terrainShade.nearLight.value = light.near;
+      terrainShade.farLight.value = light.far;
+    }
+    terrainShade.nearHeight.value = near.height;
+    terrainShade.nearSize.value = near.layer.size;
+    terrainShade.nearWidth.value = near.layer.size * near.layer.cell;
+    terrainShade.farWidth.value = far.layer.size * far.layer.cell;
+    terrainShade.nearShift.value.set(0, 0);
+    terrainShade.farShift.value.set(near.layer.center.x - far.layer.center.x, near.layer.center.z - far.layer.center.z);
+    terrainShade.radius.value = this.field.radius;
   }
 
   get center(): Place {
@@ -339,6 +335,7 @@ export class MoonGround {
 
   /** `detail` is the point with the finest mesh, and `middle` is the middle of the visible ground, on the map of the site. `sun` is the direction to the Sun in the frame of the ground. */
   update(detail: Place, middle: Place, sun: SunDirection) {
+    this.applyShade();
     const { center } = this;
     this.detail.value.set(detail.x - center.x, detail.z - center.z);
     this.focus.value.set(middle.x - center.x, middle.z - center.z);

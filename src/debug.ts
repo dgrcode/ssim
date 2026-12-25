@@ -12,8 +12,8 @@ const PLANETS = ['mercury', 'venus', 'mars'] as const;
 /** The planets without a ground. */
 const GIANTS = ['jupiter', 'saturn', 'uranus', 'neptune'] as const;
 
-/** The parts of a visit to a body with a ground. `surface` is in the morning. `far` starts on foot at `FAR_PLACE`. */
-const GROUND_PLACES = ['orbit', 'landing', 'surface', 'far', 'night'] as const;
+/** The parts of a visit to a body with a ground. `surface` is in the morning. `far` starts on foot at `FAR_PLACE`, and `dawn` is `far` with a low Sun and long shadows. */
+const GROUND_PLACES = ['orbit', 'landing', 'surface', 'far', 'dawn', 'night'] as const;
 /** The start of the walk for `far`, in m to the east and to the south of the site. */
 const FAR_PLACE = { x: -30_000, z: 8_000 };
 /** On a body with a radius in m below this value, the walk for `far` is shorter in proportion. */
@@ -42,6 +42,8 @@ const MAX_STEPS = 60_000;
 const NIGHT_HOURS = 24 * 400;
 /** The longest search for the end of an eclipse, in steps of 10 minutes. */
 const ECLIPSE_STEPS = 144;
+/** The height of the Sun at the `dawn` starts. */
+const DAWN_DEGREES = 8;
 /** The altitude in m of the ship at the `clouds` starts. */
 const CLOUD_ALTITUDE = 20_000;
 
@@ -142,10 +144,10 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
     });
   }
 
-  const morning = () => {
-    const time = nextMorning(SITES[body]!, data, ctx.ephemeris, state.time);
-    // At some sites, the Sun does not rise 30° above the horizon in this part of the year of the planet.
-    state.time = time === state.time ? sunExtreme(ctx, body, true) : time;
+  const morning = (degrees?: number) => {
+    const time = nextMorning(SITES[body]!, data, ctx.ephemeris, state.time, degrees);
+    // At some sites, the Sun does not pass this height in this part of the year of the planet.
+    state.time = time === state.time ? sunExtreme(ctx, body, degrees === undefined) : time;
     skipEclipse(ctx, body);
     flight.update(ctx, { real: STEP, game: 0 });
   };
@@ -157,8 +159,9 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   bus.send('land');
   skip((s) => s.phase === 'landed');
   if (place === 'surface' || place === 'far') morning();
+  if (place === 'dawn') morning(DAWN_DEGREES);
   if (place === 'surface') return;
-  if (place === 'far') {
+  if (place === 'far' || place === 'dawn') {
     const part = Math.min(1, data.radius / FAR_RADIUS);
     bus.send('placeCaptain', { x: FAR_PLACE.x * part, z: FAR_PLACE.z * part });
     bus.send('exitShip');

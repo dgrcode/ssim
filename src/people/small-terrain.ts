@@ -1,4 +1,4 @@
-import { Color, IcosahedronGeometry, type BufferGeometry } from 'three';
+import { IcosahedronGeometry, type BufferGeometry } from 'three';
 import type { Node } from 'three/webgpu';
 import { exp, float, mix, modelViewMatrix, mx_noise_float, normalViewGeometry, output, positionView, smoothstep, texture, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import type { MoonId } from '../core/moons';
@@ -13,42 +13,8 @@ import { rockKind } from './scatter';
 import { SMALL_GROUNDS, soilColor, type Stones, type StoneShape } from './small-grounds';
 import { paintGeometry, type Ground } from './terrain';
 import type { Paint } from './terrain-grid';
-import { EXTENT, hash2 } from './terrain-height';
-
-/** The height in m below which the ground is bent up, so that it stays above zero. */
-const SOFT_FLOOR = 2;
-
-/**
- * The relief and the color of the ground of a body. Both come from one calculation of the features,
- * so `paint` at the position of the last call of `relief` costs almost nothing.
- */
-export function smallSurface(body: MoonId) {
-  const { features, lift } = SMALL_GROUNDS[body];
-  const soil = soilColor(body);
-  const at: Surface = { x: NaN, z: NaN, d: 0, height: 0, color: new Color(), rubble: 0, grooved: 0 };
-  const point = (x: number, z: number): Surface => {
-    if (x === at.x && z === at.z) return at;
-    at.x = x;
-    at.z = z;
-    at.d = Math.hypot(x, z);
-    at.height = smooth(90, 200, at.d) * 2 + smooth(160, 500, at.d) * 9 + smooth(500, 1500, at.d) * lift;
-    at.rubble = 0;
-    at.grooved = 0;
-    at.color.copy(soil);
-    for (const feature of features) feature(at);
-    const fade = smooth(40, 90, at.d);
-    if (at.height < SOFT_FLOOR) at.height = SOFT_FLOOR * Math.exp((at.height - SOFT_FLOOR) / SOFT_FLOOR);
-    at.height *= fade;
-    return at;
-  };
-  return point;
-}
-
-/** The height of the ground of a body above its mean radius. It is zero near the site and never below zero. */
-export function smallRelief(body: MoonId) {
-  const point = smallSurface(body);
-  return (x: number, z: number): number => point(x, z).height;
-}
+import { hash2 } from './terrain-height';
+import { smallExtent, smallSurface } from './small-surface';
 
 /** The loose objects of one shape, in three sizes. Sizes are half of the width in m. See `Kind` for `count` and `reach`. */
 const SIZES = [
@@ -134,9 +100,6 @@ function details(body: MoonId, place: Node<'vec3'>) {
 const TITAN_HAZE = vec3(0.46, 0.22, 0.045);
 /** The distance in m at which the haze of Titan hides about two thirds of the ground. */
 const TITAN_VISIBILITY = 30000;
-
-/** The radius in m of the ground on a body. A small body has a near horizon, so its ground is smaller. */
-export const smallExtent = (radius: number) => Math.min(EXTENT, Math.max(2500, radius * 0.35));
 
 /** Builds the visible ground of a moon or of Pluto. */
 export function buildSmallTerrain(body: MoonId, site: Site, radius: number, lowQuality: boolean): Ground {

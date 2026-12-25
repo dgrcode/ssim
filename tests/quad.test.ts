@@ -4,7 +4,7 @@ import { quadGravity } from '../src/people/physics';
 import { RockField } from '../src/people/rock-field';
 import { STRUCTURES } from '../src/people/surface';
 import { SOILS } from '../src/people/soils';
-import { mercuryRelief } from '../src/people/mercury-terrain';
+import { mercuryRelief } from '../src/people/planet-relief';
 import { SITES } from '../src/core/sites';
 import { BODIES } from '../src/space/bodies';
 import type { BodyId } from '../src/core/types';

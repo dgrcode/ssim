@@ -64,6 +64,8 @@ export interface Ground {
   follow(player: Place, dt: number): GroundMove | null;
   /** Fades the ground patch into the planet surface, and returns false when it is not visible. `height` is the height of the camera above the mean radius in m. */
   setViewHeight(height: number): boolean;
+  /** How much of the ground is visible, from 0 to 1. See `setViewHeight`. */
+  readonly presence: number;
   /** The walking height. */
   ground: HeightAt;
   /** True where the ground has no pad. */
@@ -119,6 +121,9 @@ export function buildMoonTerrain(field: MoonField, start: MoonStart, worker: Wor
       return changed ? { old, center, rise } : null;
     },
     rocks: scatter.field,
+    get presence() {
+      return presence.value;
+    },
     setViewHeight(viewHeight: number) {
       const visible = fade(viewHeight);
       surface.setPresence(presence.value);

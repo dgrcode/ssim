@@ -2,13 +2,17 @@ import { buildRockTile } from './rock-shape';
 import { hash2, type Place } from './terrain-height';
 
 /** A square height map. Texel (i, j) is at x = center.x + (i - size / 2) * cell and z = center.z + (j - size / 2) * cell on the map of the site. */
-export interface Layer {
+export interface HeightLayer {
   center: Place;
   size: number;
   /** Distance in m between two texels. */
   cell: number;
-  /** Height in m above the mean radius. It does not include the curve of the Moon. */
+  /** Height in m above the mean radius. It does not include the curve of the body. */
   heights: Float32Array<ArrayBuffer>;
+}
+
+/** A height map of the Moon. */
+export interface Layer extends HeightLayer {
   /** The part of the light that the dust reflects. */
   albedo: Float32Array<ArrayBuffer>;
 }
@@ -165,7 +169,7 @@ function buildMicro(size: number): Float32Array<ArrayBuffer> {
 }
 
 /** The height of a layer between its texels, at a map position. It clamps at the border. */
-export function sampleLayer({ center, size, cell }: Layer, values: Float32Array, x: number, z: number): number {
+export function sampleLayer({ center, size, cell }: Omit<HeightLayer, 'heights'>, values: Float32Array, x: number, z: number): number {
   const u = Math.min(size - 1.001, Math.max(0, (x - center.x) / cell + size / 2));
   const v = Math.min(size - 1.001, Math.max(0, (z - center.z) / cell + size / 2));
   const i = Math.floor(u);

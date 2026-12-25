@@ -30,8 +30,12 @@ export const terrainShade = {
   nearWidth: uniform(2048),
   farWidth: uniform(18432),
   nearSize: uniform(2048),
+  /** The position of the ground center relative to the center of the near map, in m. */
+  nearShift: uniform(new Vector2()),
   /** The position of the ground center relative to the center of the far map, in m. */
   farShift: uniform(new Vector2()),
+  /** The radius of the body in m. */
+  radius: uniform(1737400),
 };
 
 /** The texture coordinates of a position relative to the center of a square map. Texel (0, 0) is at the corner. */
@@ -39,13 +43,13 @@ export function mapUv(position: Node<'vec2'>, width: Node<'float'>, size: Node<'
   return position.div(width).add(0.5).add(float(0.5).div(size));
 }
 
-/** How much a position in the frame of the ground uses the far map. */
+/** How much a position relative to the center of the near map uses the far map. */
 export function farWeight(position: Node<'vec2'>): Node<'float'> {
   const half = terrainShade.nearWidth.mul(0.5);
   return smoothstep(half.mul(0.9), half.mul(0.97), max(position.x.abs(), position.y.abs()));
 }
 
-/** The height of the near map between four texels. */
+/** The height of the near map between four texels. The position is relative to the center of the map. */
 export function nearHeightAt(position: Node<'vec2'>): Node<'float'> {
   const { nearHeight, nearSize, nearWidth } = terrainShade;
   const at = clamp(position.div(nearWidth).add(0.5).mul(nearSize), 0, nearSize.sub(1.001)).toVar();
@@ -62,17 +66,18 @@ const offTerrain = uniform(1).onObjectUpdate(({ material }) => (material?.userDa
 
 /** The visible part of the Sun, from 0 to 1, at the current surface point. */
 export const terrainSunlight = Fn(() => {
-  const { weight, toSite, nearLight, farLight, nearWidth, farWidth, nearSize, farShift } = terrainShade;
+  const { weight, toSite, nearLight, farLight, nearWidth, farWidth, nearSize, nearShift, farShift, radius } = terrainShade;
   const lit = float(1).toVar();
   If(weight.greaterThan(0), () => {
     const point = (toSite.mul(vec4(positionWorld, 1)) as unknown as Node<'vec4'>).xyz.toVar();
     const distance = positionWorld.distance(cameraPosition).toVar();
-    const far = farWeight(point.xz).toVar();
+    const inNear = point.xz.add(nearShift).toVar();
+    const far = farWeight(inNear).toVar();
     const level = distance.mul(0.0015).max(0.01).log2();
-    const near = nearLight.sample(mapUv(point.xz, nearWidth, nearSize)).level(max(level.sub(nearWidth.div(nearSize).log2()), 0)).rg;
+    const near = nearLight.sample(mapUv(inNear, nearWidth, nearSize)).level(max(level.sub(nearWidth.div(nearSize).log2()), 0)).rg;
     const wide = farLight.sample(mapUv(point.xz.add(farShift), farWidth, nearSize)).level(max(level.sub(farWidth.div(nearSize).log2()), 0)).rg;
     const light = mix(near, wide, far).toVar();
-    const above = offTerrain.mul(max(point.y.add(point.xz.dot(point.xz).div(2 * 1737400)).sub(nearHeightAt(point.xz)).sub(distance.mul(0.006)).sub(0.12), 0)).mul(far.oneMinus());
+    const above = offTerrain.mul(max(point.y.add(point.xz.dot(point.xz).div(radius.mul(2))).sub(nearHeightAt(inNear)).sub(distance.mul(0.006)).sub(0.12), 0)).mul(far.oneMinus());
     lit.assign(smoothstep(-0.5, 0.5, above.sub(light.x).div(max(light.y, 0.01))));
   });
   return mix(1, lit, weight);

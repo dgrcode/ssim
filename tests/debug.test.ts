@@ -39,7 +39,7 @@ const EXPECTED: Partial<Record<Start, object>> = {
 for (const body of GROUND_BODIES) {
   EXPECTED[`${body}-orbit`] = { ...EXPECTED[`${body}-orbit`], phase: 'space', ship: { referenceBody: body, autopilot: 'orbit' } };
   EXPECTED[`${body}-landing`] = { phase: 'landing', ship: { referenceBody: body } };
-  for (const place of ['surface', 'far', 'night'] as const) EXPECTED[`${body}-${place}`] = { ...EXPECTED[`${body}-${place}`], phase: 'landed', ship: { landedOn: body, crashIndicator: false } };
+  for (const place of ['surface', 'far', 'dawn', 'night'] as const) EXPECTED[`${body}-${place}`] = { ...EXPECTED[`${body}-${place}`], phase: 'landed', ship: { landedOn: body, crashIndicator: false } };
 }
 for (const body of GIANTS) {
   EXPECTED[`${body}-orbit`] = { phase: 'space', ship: { referenceBody: body, autopilot: 'orbit', crashIndicator: false } };
@@ -58,6 +58,10 @@ test.each(tested)('the debug start %s gives the correct state', (start) => {
   expect(ctx.state).toMatchObject(EXPECTED[start]!);
   const [body, place] = start.split('-') as [BodyId, string];
   if (place === 'landing' || place === 'surface') expect(sunHeight(ctx.state, ctx, body)).toBeGreaterThan(0.4);
+  if (place === 'dawn') {
+    expect(sunHeight(ctx.state, ctx, body)).toBeGreaterThan(0.05);
+    expect(sunHeight(ctx.state, ctx, body)).toBeLessThan(0.25);
+  }
   if (place === 'night') expect(sunHeight(ctx.state, ctx, body)).toBeLessThan(body === 'miranda' ? 0.2 : -0.29);
   if (place === 'clouds') expect(Math.abs(ctx.state.environment.altitude)).toBeLessThan(25_000);
 }, 15_000);
@@ -69,7 +73,7 @@ test.each(['ganymede', 'tethys'] as const)('the surface start of %s is not in an
 }, 15_000);
 
 test('each moon has the starts of a visit', () => {
-  for (const body of MOON_IDS) expect(STARTS.filter((start) => start.startsWith(`${body}-`))).toHaveLength(5);
+  for (const body of MOON_IDS) expect(STARTS.filter((start) => start.startsWith(`${body}-`))).toHaveLength(6);
 });
 
 test.each<[Start, BodyId, number, number]>([

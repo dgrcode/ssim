@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, Vector2, Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
 import { attribute, Fn, mix, normalize, normalLocal, positionGeometry, positionLocal, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { ON_TERRAIN } from '../core/terrainShade';
 import type { Site } from '../core/sites';
 import { Anchored } from './anchored';
 import type { litMaterial } from './materials';
@@ -110,6 +111,7 @@ class SheetMesh {
       material.positionNode = position;
       // All materials are transparent, so that a fade does not compile a new shader.
       material.transparent = true;
+      material.userData[ON_TERRAIN] = true;
       material.opacityNode = i === 1 ? edge.mul(presence) : presence;
       const mesh = new Mesh(geometry, material);
       mesh.frustumCulled = false;
@@ -189,6 +191,9 @@ export function createPlanetGround(site: Site, radius: number, lowQuality: boole
     },
     rocks: scatter.field,
     ...(skin && { skin: { ...skin(place), tint: (x, z, out) => look.ground.paint(x, z, terrain.relief(x, z), out) } }),
+    get presence() {
+      return presence.value;
+    },
     setViewHeight: fader(details, presence, ...look.fade),
     ...(look.setSunHeight && { setSunHeight: look.setSunHeight }),
     ground: (x, z) => Math.max(land(x, z), look.pad(x, z) - terrain.curve(x - grid.center.x, z - grid.center.z)),

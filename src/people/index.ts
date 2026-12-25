@@ -20,6 +20,8 @@ import { buildEarthTerrain } from './earth-terrain';
 import type { MoonBuild, MoonStart } from './moon-light.worker';
 import type { Place } from './terrain-height';
 import { buildMoonTerrain, Regolith, type Ground as GroundPatch } from './terrain';
+import { GroundShade } from './ground-shade';
+import { hasHillShade } from './hill-shade';
 import { terrainShade } from '../core/terrainShade';
 
 /** The light of the Earth during the night on the Moon, relative to the weak light in the shadows of the day. */
@@ -40,6 +42,8 @@ interface Ground {
   site: Site;
   terrain: GroundPatch;
   regolith: Regolith | null;
+  /** The hill shadows. The Moon makes its own, and some bodies have none. */
+  shade: GroundShade | null;
 }
 
 export function createPeopleModule(): GameModule {
@@ -55,6 +59,9 @@ export function createPeopleModule(): GameModule {
   let enterRequested = false;
   let skipRequested = false;
 
+  /** The real time in s of the present frame, for `lateUpdate`. */
+  let frameTime = 0;
+  let shadeWorker: Worker | null = null;
   let moon: { field: MoonField; start: MoonStart; worker: Worker } | null = null;
   /** The place for the captain after the next step out of the ship. */
   let captainPlace: Place | null = null;
@@ -74,6 +81,7 @@ export function createPeopleModule(): GameModule {
     if (!ground) {
       let terrain: GroundPatch;
       let regolith: Regolith | null = null;
+      let shade: GroundShade | null = null;
       if (site.body === 'moon') {
         if (!moon) return null;
         const patch = buildMoonTerrain(moon.field, moon.start, moon.worker, ctx.quality === 'low', (map) => ctx.renderer.initTexture(map));
@@ -82,7 +90,13 @@ export function createPeopleModule(): GameModule {
       } else {
         const build = BUILDERS[site.body];
         if (!build) return null;
-        terrain = build(site, ctx.bodies[site.body].radius, ctx.quality === 'low');
+        const { radius } = ctx.bodies[site.body];
+        const low = ctx.quality === 'low';
+        terrain = build(site, radius, low);
+        if (hasHillShade(site.body)) {
+          shadeWorker ??= new Worker(new URL('./hill-shade.worker.ts', import.meta.url), { type: 'module' });
+          shade = new GroundShade(site.body, radius, site.flatRadius, low, shadeWorker, (map) => ctx.renderer.initTexture(map));
+        }
       }
       const soil = SOILS[site.body];
       if (soil) {
@@ -90,7 +104,7 @@ export function createPeopleModule(): GameModule {
         terrain.group.add(regolith.group);
       }
       ctx.scene.add(terrain.group);
-      ground = { site, terrain, regolith };
+      ground = { site, terrain, regolith, shade };
       grounds.set(site.body, ground);
     }
     return ground;
@@ -116,13 +130,13 @@ export function createPeopleModule(): GameModule {
   };
 
   /** Places the terrain of each site near the camera. */
-  const updateTerrain = (ctx: GameContext) => {
+  const updateTerrain = (ctx: GameContext, step: number) => {
+    terrainShade.weight.value = 0;
     for (const site of Object.values(SITES)) {
       const body = ctx.bodies[site.body];
       // Most sites are far away and have no ground. Their frames are not necessary.
       if (site.body !== 'moon' && !grounds.has(site.body) && ctx.ephemeris.position(site.body, ctx.state.time, new Vector3()).distanceTo(ctx.cameraPosition) > body.radius + LOAD_DISTANCE) continue;
       const { origin, center, orientation } = frameOf(ctx, site);
-      if (site.body === 'moon') terrainShade.weight.value = 0;
       const near = ctx.state.phase !== 'crew' && center.distanceTo(ctx.cameraPosition) < LOAD_DISTANCE;
       const ground = near ? groundOf(ctx, site) : grounds.get(site.body);
       if (!ground) continue;
@@ -138,9 +152,12 @@ export function createPeopleModule(): GameModule {
       setLampCenter(terrain.center);
       setGroundCenter(site.body, center.clone().sub(ctx.ephemeris.position(site.body, ctx.state.time, new Vector3())).applyQuaternion(ctx.ephemeris.orientation(site.body, ctx.state.time, new Quaternion()).invert()).normalize());
       const inverse = orientation.clone().invert();
-      const toSun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(center).normalize();
+      const toSun = ctx.ephemeris.position('sun', ctx.state.time, new Vector3()).sub(center);
+      const sunWidth = (2 * ctx.bodies.sun.radius) / toSun.length();
+      toSun.normalize();
       const sunHere = toSun.clone().applyQuaternion(inverse);
       terrain.setSunHeight?.(sunHere.y);
+      ground.shade?.update(onSurface(ctx, site) ? surface.place : { x: 0, z: 0 }, terrain.center, sunHere, sunWidth, terrain.presence, step);
       if (terrain === moonPatch) {
         terrainShade.sun.value.copy(toSun);
         const earth = ctx.ephemeris.position('earth', ctx.state.time, new Vector3());
@@ -223,6 +240,7 @@ export function createPeopleModule(): GameModule {
     update(ctx, dt) {
       const { state } = ctx;
       const step = dt.real;
+      frameTime = step;
       const stage = state.phase === 'crew';
       lighting.studio.value = stage ? 1 : 0;
       lighting.air.value = stage || ctx.bodies[state.ship.referenceBody].atmosphere ? 1 : 0;
@@ -280,7 +298,7 @@ export function createPeopleModule(): GameModule {
     },
 
     lateUpdate(ctx) {
-      updateTerrain(ctx);
+      updateTerrain(ctx, frameTime);
     },
   };
 }
