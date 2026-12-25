@@ -113,6 +113,8 @@ export interface LineSpec {
   length?: number;
   /** The number of ridges in a band of `grooves`. */
   count?: number;
+  /** Moves all lines to the side by this part of `spacing`. With 0.5, the site is between two lines. */
+  shift?: number;
   /** The color along a line. `reach` is relative to `width`. */
   tint?: { color: Color; reach: number; amount: number };
 }
@@ -137,14 +139,14 @@ function profile(kind: Profile, t: number, count: number): number {
 }
 
 /** A family of lines in one direction: ridges, cracks, grooves, valleys, cliffs, or dunes. */
-export function lines({ profile: kind, angle, spacing, width, height, seed, start: [from, to], wander, bend, length, count = 4, tint }: LineSpec): Feature {
+export function lines({ profile: kind, angle, spacing, width, height, seed, start: [from, to], wander, bend, length, count = 4, tint, shift = 0 }: LineSpec): Feature {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return (at) => {
     const fade = smooth(from, to, at.d);
     if (fade === 0) return;
     const v = at.z * cos - at.x * sin;
-    let u = at.x * cos + at.z * sin;
+    let u = at.x * cos + at.z * sin - shift * spacing;
     u += (noise(v / bend, 0.5, seed) - 0.5) * 2 * wander + (noise(v / bend * 3.3, 7.5, seed) - 0.5) * wander * 0.4;
     const nearest = Math.round(u / spacing);
     for (let k = nearest - 1; k <= nearest + 1; k++) {
@@ -180,7 +182,7 @@ export function valleys({ angle, spacing, width, height, seed, wander, bend, sta
     const fade = smooth(from, to, at.d);
     if (fade === 0) return;
     const v = at.z * cos - at.x * sin;
-    const u = at.x * cos + at.z * sin + bent(v) - home + (noise(at.x / 190, at.z / 190, seed + 1) - 0.5) * width * 0.3;
+    const u = at.x * cos + at.z * sin + bent(v) - home + (noise(at.x / 270, at.z / 270, seed + 1) - 0.5) * width * 0.12;
     const k = Math.round(u / spacing);
     const off = k === 0 ? 0 : (hash2(k, 0, seed) - 0.5) * 0.4 * spacing;
     const t = Math.abs(u - k * spacing - off) / (width * (k === 0 ? 1 : 0.6 + hash2(k, 1, seed)));
@@ -367,14 +369,17 @@ export interface PatchSpec {
   step?: number;
   /** The distance from the site at which the step starts. */
   start?: Start;
+  /** The part of the ground that the patches cover far to the west of the site. Without it, `cover` applies everywhere. */
+  west?: number;
 }
 
 /** Irregular regions of a different material. */
-export function patches({ color, period, cover, seed, soft = 0.04, amount = 1, stretch = 1, angle = 0, step = 0, start = [90, 260] }: PatchSpec): Feature {
+export function patches({ color, period, cover, seed, soft = 0.04, amount = 1, stretch = 1, angle = 0, step = 0, start = [90, 260], west }: PatchSpec): Feature {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const limit = 0.5 + (0.5 - cover) * 0.55;
+  const limitOf = (part: number) => 0.5 + (0.5 - part) * 0.55;
   return (at) => {
+    const limit = limitOf(west === undefined ? cover : cover + (west - cover) * smooth(-1500, 6000, -at.x));
     const u = (at.x * cos + at.z * sin) / (period * stretch);
     const v = (at.z * cos - at.x * sin) / period;
     const warp = (noise(u * 2.7, v * 2.7, seed + 5) - 0.5) * 0.55;

@@ -3,7 +3,7 @@
  */
 import { Color } from 'three';
 import { MOON_LOOKS, type MoonId } from '../core/moons';
-import { craters, hills, knobs, lines, mottle, patches, plates, type Feature } from './ground-features';
+import { craters, hills, knobs, lines, mottle, patches, plates, valleys, type Feature } from './ground-features';
 import type { Detail } from './ground-tile';
 
 /**
@@ -21,6 +21,8 @@ export interface Stones {
   big?: number;
   /** From 0 (the large stones are everywhere) to 1 (they are only near rims, cliffs, and ridges). */
   gather?: number;
+  /** There are no stones above this height in m. Without it, the height has no effect. */
+  below?: number;
 }
 
 export interface SmallGround {
@@ -162,13 +164,83 @@ export const SMALL_GROUNDS: Record<MoonId, SmallGround> = {
     grit: 0.85,
     roughness: 0.88,
   },
-  mimas: frozen('mimas'),
-  enceladus: frozen('enceladus', { craters: { amount: 0.2 }, detail: ICY }),
-  tethys: frozen('tethys'),
-  dione: frozen('dione'),
-  rhea: frozen('rhea'),
-  titan: frozen('titan', { stones: [ice('titan', 1, { shape: 'round' })], craters: { amount: 0 } }),
-  iapetus: frozen('iapetus'),
+  // Mimas is one of the most cratered bodies: the craters cover each other.
+  mimas: frozen('mimas', {
+    craters: { amount: 1.5, depth: 1.25, rim: rgb(232, 232, 226), floor: rgb(150, 149, 142) },
+    features: [knobs({ cell: 900, radius: [60, 170], rise: 0.55, chance: 0.3, seed: 241, start: [250, 600], color: rgb(226, 226, 220) })],
+    stones: [ice('mimas', 0.8)],
+  }),
+  // Enceladus has fresh snow on soft hills, and blue cracks. Cassini saw many large blocks of ice.
+  enceladus: {
+    lift: 18,
+    features: [
+      near(5),
+      hills(420, 34, 242, [100, 600]),
+      patches({ color: rgb(232, 236, 238), period: 600, cover: 0.55, seed: 243, soft: 0.14 }),
+      craters({ cell: 340, radius: [30, 100], depth: 0.07, chance: 0.3, seed: 244, start: [200, 500] }),
+      lines({ profile: 'crack', angle: 0.5, spacing: 340, width: 17, height: 11, seed: 245, start: [60, 140], wander: 70, bend: 520, length: 1300, tint: { color: rgb(140, 176, 194), reach: 2, amount: 0.85 } }),
+      lines({ profile: 'crack', angle: -0.9, spacing: 560, width: 9, height: 5, seed: 246, start: [60, 140], wander: 60, bend: 340, length: 800, tint: { color: rgb(150, 182, 200), reach: 2.4, amount: 0.8 } }),
+      lines({ profile: 'double', angle: 1.35, spacing: 1500, width: 190, height: 36, seed: 247, shift: 0.5, start: [160, 420], wander: 200, bend: 1500, tint: { color: rgb(158, 186, 198), reach: 1, amount: 0.6 } }),
+      mottle(0.07, 248),
+    ],
+    stones: [ice('enceladus', 1.3, { color: rgb(226, 234, 240), big: 1.7, gather: 0.55 })],
+    detail: { pits: 30, lumps: 0.012, cracks: 0.001, stones: 160 },
+    grit: 0.6,
+    roughness: 0.6,
+  },
+  // Ithaca Chasma on Tethys is a very long valley with walls of ice.
+  tethys: frozen('tethys', {
+    lift: 40,
+    craters: { amount: 0.8, rim: rgb(214, 216, 210), floor: rgb(128, 129, 122) },
+    features: [valleys({ angle: 0.25, spacing: 5200, width: 820, height: 150, seed: 251, wander: 320, bend: 2600, start: [100, 300], tint: { color: rgb(222, 228, 228), reach: 1, amount: 0.85 } })],
+  }),
+  // The "wispy terrain" of Dione is bright cliffs of ice.
+  dione: frozen('dione', {
+    craters: { amount: 0.75, rim: rgb(206, 208, 200), floor: rgb(140, 142, 136) },
+    features: [
+      lines({ profile: 'scarp', angle: 0.3, spacing: 1100, width: 330, height: 85, seed: 252, shift: 0.5, start: [120, 350], wander: 190, bend: 1400, length: 3600, tint: { color: rgb(232, 236, 234), reach: 0.22, amount: 0.95 } }),
+      lines({ profile: 'scarp', angle: 0.55, spacing: 430, width: 120, height: 24, seed: 253, start: [90, 220], wander: 80, bend: 700, length: 1500, tint: { color: rgb(224, 228, 226), reach: 0.25, amount: 0.9 } }),
+    ],
+    stones: [ice('dione', 0.8, { gather: 0.8 })],
+  }),
+  rhea: frozen('rhea', {
+    craters: { amount: 1.15, rim: rgb(236, 232, 222), floor: rgb(162, 154, 142) },
+    features: [
+      patches({ color: rgb(232, 229, 220), period: 1100, cover: 0.25, seed: 254, soft: 0.09, stretch: 3, angle: 1.1, amount: 0.7 }),
+      lines({ profile: 'scarp', angle: -1.2, spacing: 1900, width: 380, height: 70, seed: 255, shift: 0.5, start: [200, 500], wander: 220, bend: 1600, length: 3000, tint: { color: rgb(238, 236, 228), reach: 0.22, amount: 0.9 } }),
+    ],
+  }),
+  // Titan has long dunes of dark organic sand, about 100 m high, and flat ground with round pebbles of water ice (Huygens).
+  titan: {
+    lift: 3,
+    features: [
+      near(1.2),
+      patches({ color: rgb(118, 104, 76), period: 500, cover: 0.45, seed: 261, soft: 0.1 }),
+      patches({ color: rgb(52, 45, 36), period: 260, cover: 0.24, seed: 262, soft: 0.025 }),
+      lines({ profile: 'round', angle: Math.PI / 2, spacing: 1350, width: 430, height: 92, seed: 263, shift: 0.5, start: [110, 420], wander: 150, bend: 2600, tint: { color: rgb(56, 43, 30), reach: 1.05, amount: 0.92 } }),
+      lines({ profile: 'round', angle: Math.PI / 2 + 0.12, spacing: 46, width: 13, height: 0.7, seed: 264, start: [60, 130], wander: 9, bend: 90, length: 240 }),
+      mottle(0.14, 265),
+    ],
+    stones: [{ shape: 'round', color: rgb(188, 170, 128), amount: 3.2, gather: 0, below: 30 }],
+    detail: { pits: 0, lumps: 0.008, cracks: 0, stones: 0 },
+    grit: 0.7,
+    roughness: 0.9,
+  },
+  // Iapetus has very dark and very bright ground side by side.
+  iapetus: {
+    lift: 45,
+    features: [
+      near(2),
+      far(55),
+      ...cratered({ rim: rgb(232, 232, 224), floor: rgb(112, 102, 88) }),
+      patches({ color: rgb(58, 46, 36), period: 430, cover: 0.45, west: 0.86, seed: 273, soft: 0.02, amount: 0.96, stretch: 1.8, angle: 0.1 }),
+      mottle(0.14, 267),
+    ],
+    stones: [ice('iapetus', 0.6), rocks('iapetus', 0.4, { color: rgb(70, 58, 46) })],
+    detail: LUMPY,
+    grit: 0.8,
+    roughness: 0.85,
+  },
   miranda: frozen('miranda'),
   ariel: frozen('ariel'),
   umbriel: frozen('umbriel'),

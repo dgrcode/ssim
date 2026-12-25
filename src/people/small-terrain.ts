@@ -57,6 +57,12 @@ const SIZES = [
   { count: 300, reach: 1700, min: 0.5, max: 3, detail: 5, seeds: [621, 622, 623] },
 ] as const;
 
+/** Round stones are small and near each other, as on the pictures of Huygens. */
+const PEBBLES = [
+  { count: 2600, reach: 55, min: 0.04, max: 0.13, detail: 1, seeds: [601, 602] },
+  { count: 1400, reach: 240, min: 0.07, max: 0.28, detail: 1, seeds: [611, 612] },
+] as const;
+
 const SHAPES: Record<StoneShape, { flat: readonly [number, number]; rise: readonly [number, number]; roughness: number; geometry(seed: number, detail: number): BufferGeometry }> = {
   block: { flat: [0.5, 0.95], rise: [-0.1, 0.25], roughness: 0.95, geometry: rockGeometry },
   ice: { flat: [0.65, 1.25], rise: [-0.05, 0.35], roughness: 0.42, geometry: (seed, detail) => rockGeometry(seed, Math.ceil(detail / 2)) },
@@ -67,19 +73,20 @@ const SHAPES: Record<StoneShape, { flat: readonly [number, number]; rise: readon
 function stones(body: MoonId, place: Node<'vec3'>, lowQuality: boolean, point: (x: number, z: number) => Surface) {
   const soil = soilColor(body);
   const grain = mx_noise_float(place.mul(6)).mul(0.16).add(mx_noise_float(place.mul(23)).mul(0.12)).add(1);
-  return SMALL_GROUNDS[body].stones.flatMap(({ shape, color, amount, big = 1, gather = 0 }: Stones, group) => {
+  return SMALL_GROUNDS[body].stones.flatMap(({ shape, color, amount, big = 1, gather = 0, below = Infinity }: Stones, group) => {
     const look = SHAPES[shape];
     const material = litMaterial(vec3(vertexColor()).mul(grain), float(look.roughness));
-    return (shape === 'round' ? SIZES.slice(0, 2) : SIZES).flatMap(({ count, reach, min, max, detail, seeds }, size) =>
+    return (shape === 'round' ? PEBBLES : SIZES).flatMap(({ count, reach, min, max, detail, seeds }, size) =>
       seeds.map((seed) =>
         rockKind({
           count: (count * amount * (lowQuality ? 0.4 : 1)) / seeds.length,
           reach, seed: seed + group * 40, min,
-          max: size === 0 ? max : max * (shape === 'round' ? 0.5 : big),
+          max: size === 0 ? max : max * big,
           flat: look.flat, rise: look.rise, material,
           geometry: paintGeometry(look.geometry(seed, lowQuality ? Math.ceil(detail / 2) : detail), (y) => color.clone().lerp(soil, smooth(0.35, 0.8, y) * 0.4)),
           free(x, z, r) {
             if (Math.hypot(x, z) <= MOON_PAD_RADIUS + 4 + r) return false;
+            if (below < Infinity && point(x, z).height > below) return false;
             return size === 0 || hash2(Math.floor(x * 16), Math.floor(z * 16), seed) < 1 - gather + gather * point(x, z).rubble * 1.6;
           },
           look: (_x, _z, random) => 0.8 + random() * 0.4,

@@ -40,7 +40,7 @@ export const SITES: Partial<Record<BodyId, Site>> = {
   dione: smallSite('dione', 'Dione', 18, 60, 60e3),
   rhea: smallSite('rhea', 'Rhea', 12, -66, 80e3),
   titan: smallSite('titan', 'Titan', 10, 60, 1200e3),
-  iapetus: smallSite('iapetus', 'Iapetus', 16, 62, 80e3),
+  iapetus: smallSite('iapetus', 'Iapetus', 16, 14, 80e3),
   miranda: smallSite('miranda', 'Miranda', 22, 64, 30e3),
   ariel: smallSite('ariel', 'Ariel', 22, 62, 60e3),
   umbriel: smallSite('umbriel', 'Umbriel', 22, -62, 60e3),
