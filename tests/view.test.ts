@@ -16,6 +16,7 @@ import { nextFocus } from '../src/view/nav';
 import { cabinShake, outsideShake, shakeAngles } from '../src/view/shake';
 import { canFastTravel, selectShot, showsAutopilot } from '../src/view/shots';
 import { bodySystems, openSystem, systemOf } from '../src/view/targets';
+import { canHaveMark, chooseMarks, importantMarks } from '../src/view/markRank';
 import { outline, projectLocal, runningEngines } from '../src/view/gauges';
 import { arcPoint, eventAngle, flatArc, panelLayout, placeLabels, spreadAngles, timelineSpan } from '../src/view/timeline';
 
@@ -548,5 +549,51 @@ describe('target list', () => {
     expect(systemOf(id('charon'), bodies)).toBe('pluto');
     expect(canFastTravel(id('io'), id('europa'), bodies)).toBe(false);
     expect(canFastTravel(id('io'), id('earth'), bodies)).toBe(true);
+  });
+});
+
+describe('marks of moons', () => {
+  const { bodies, id } = fakeBodies();
+
+  it('gives a moon of a far planet a mark only as the target', () => {
+    expect(canHaveMark(id('io'), bodies, null, id('earth'))).toBe(false);
+    expect(canHaveMark(id('io'), bodies, id('io'), id('earth'))).toBe(true);
+    expect(canHaveMark(id('io'), bodies, null, id('europa'))).toBe(true);
+    expect(canHaveMark(id('jupiter'), bodies, null, id('earth'))).toBe(true);
+    expect(canHaveMark(id('moon'), bodies, null, id('sun'))).toBe(false);
+  });
+
+  it('puts the target, the reference body, its parent, the Sun, and Earth first', () => {
+    expect(importantMarks(bodies, id('europa'), id('io'))).toEqual(['europa', 'direction', 'ship', 'booster', 'io', 'jupiter', 'sun', 'earth']);
+    expect(importantMarks(bodies, null, id('earth'))).toContain('moon');
+  });
+
+  const place = (name: string, x: number, apparent = 0.01, onScreen = true) => ({ id: name, x, y: 100, onScreen, apparent, distance: 1 });
+  const ids = (marks: { id: string }[]) => marks.map((m) => m.id);
+
+  it('hides a minor mark that is close to a more important one', () => {
+    const marks = [place('a', 100, 0.001), place('b', 105, 0.02), place('jupiter', 110, 0.0001), place('c', 300)];
+    expect(ids(chooseMarks(marks, ['jupiter'], new Set()))).toEqual(['jupiter', 'c']);
+    expect(ids(chooseMarks([marks[0]!, marks[1]!], [], new Set()))).toEqual(['b']);
+    expect(ids(chooseMarks([place('jupiter', 0), place('earth', 1)], ['jupiter', 'earth'], new Set()))).toEqual(['jupiter', 'earth']);
+  });
+
+  it('does not let a mark flicker between shown and hidden', () => {
+    const pair = (gap: number) => [place('jupiter', 100), place('io', 100 + gap)];
+    let last = new Set<string>();
+    const seen = [40, 31, 25, 21, 19, 25, 29, 31].map((gap) => {
+      last = new Set(ids(chooseMarks(pair(gap), ['jupiter'], last)));
+      return last.has('io');
+    });
+    expect(seen).toEqual([true, true, true, true, false, false, false, true]);
+  });
+
+  it('keeps the order of two moons of a similar size', () => {
+    let last = new Set<string>(['io']);
+    for (const step of [0, 1, 2, 3, 4, 5]) {
+      const marks = [place('io', 100, 0.01), place('europa', 110, step % 2 ? 0.0101 : 0.0099)];
+      last = new Set(ids(chooseMarks(marks, [], last)));
+      expect([...last]).toEqual(['io']);
+    }
   });
 });

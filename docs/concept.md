@@ -229,6 +229,7 @@ The view from inside the helmet shows what a person in a suit sees. The data is 
 - The data follows the round shape of the glass. The scales for the temperature and the gravity are arcs along the rim.
 - An arrow on the glass shows the direction to an object out of view. For an object behind the person, the arrow points to the bottom.
 - Marks on the glass show the Sun, the planets, the moons, and the ship. The cabin uses the same marks.
+- Only the moons of the system where the ship is have marks, and the target. When moons are close together on the screen, only the most important mark shows.
 - The glass is darker on a body with an atmosphere, so that the data is clear in front of a bright sky.
 
 ## 27. Saved astronauts and crews
