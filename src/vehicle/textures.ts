@@ -66,7 +66,7 @@ function tileTexel(s: number, y: number, columns: number, rows: number, out: Tex
   const h = hash(ix, iy);
   const h2 = hash(ix + 91, iy + 17);
   if (edge < 0.011) {
-    out.r = out.g = out.b = 9;
+    out.r = out.g = out.b = 16;
     out.roughness = 0.9;
     out.metalness = 0;
     out.height = 0;
@@ -74,7 +74,7 @@ function tileTexel(s: number, y: number, columns: number, rows: number, out: Tex
   }
   const grain = noise(s * 45, y * 45) * 7 - 3.5;
   const replaced = h2 < 0.012;
-  const base = (replaced ? 62 : 25 + h * 13) + grain;
+  const base = (replaced ? 90 : 45 + h * 18) + grain;
   out.r = base;
   out.g = base + 1;
   out.b = base + 4;

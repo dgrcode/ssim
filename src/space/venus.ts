@@ -2,6 +2,7 @@ import { BackSide, CustomBlending, OneFactor, SrcAlphaFactor, ZeroFactor, type D
 import { asin, clamp, Discard, dot, exp, float, Fn, If, length, max, mix, normalize, positionLocal, smoothstep, texture3D, uniform, vec3, vec4 } from 'three/tsl';
 import { NodeMaterial } from 'three/webgpu';
 import type { AirModel } from './air';
+import { cloudBanks } from './cloud-banks';
 import type { PlanetDefinition, PlanetParts } from './planets';
 import { sphereDistance, sphereUv, SUN_IRRADIANCE as E, transmittanceNode, type Float, type Vec3 } from './shading';
 
@@ -33,8 +34,9 @@ const GROUND_COLOR = vec3(0.14, 0.118, 0.098);
 /** The radiance of the sky below the clouds, at the horizon and at the zenith. See `VENUS_HAZE` in `src/people/venus-terrain.ts`. */
 const HORIZON = vec3(0.62, 0.29, 0.075);
 const ZENITH = vec3(1.0, 0.56, 0.2);
-/** The radiance inside the clouds, and of the thin haze above them. */
-const CLOUD_LIGHT = vec3(1.2, 1.05, 0.68);
+/** The radiance inside the clouds and in the shadow of a cloud, and of the thin haze above them. */
+const CLOUD_LIGHT = vec3(0.95, 0.8, 0.48);
+const CLOUD_SHADOW = vec3(0.42, 0.27, 0.11);
 const HAZE_LIGHT = vec3(0.75, 0.63, 0.4);
 /** The light that stays on the night side, relative to the day. */
 const NIGHT = 0.035;
@@ -44,12 +46,22 @@ const VISIBILITY = 22000;
 
 const daylight = (muSun: Float): Float => smoothstep(-0.2, 0.45, muSun).mul(1 - NIGHT).add(NIGHT);
 
-/** The radiance of the sky from inside or below the clouds. `rise` is the sine of the angle above the horizon. */
-function lowSky(altitude: Float, rise: Float, muSun: Float): Vec3 {
+/**
+ * The radiance of the sky from inside or below the clouds, in a body-fixed direction. `shell` is as in `cloudBanks`.
+ * The cloud shapes are visible from 42 km up.
+ */
+function lowSky({ noise, frame }: PlanetParts, altitude: Float, direction: Vec3, shell = 0): Vec3 {
+  const rise = dot(frame.nadir, direction);
   const up = clamp(rise, 0, 1).pow(0.45);
   const clear = mix(HORIZON, ZENITH, up).mul(mix(float(1), float(1.25), smoothstep(15000, 45000, altitude)));
-  const cloud = CLOUD_LIGHT.mul(mix(float(0.8), float(1.08), smoothstep(-0.6, 0.8, rise)));
-  return mix(clear, cloud, smoothstep(42000, 52000, altitude)).mul(daylight(muSun));
+  const inCloud = smoothstep(42000, 52000, altitude);
+  const result = clear.toVar();
+  If(inCloud.greaterThan(0), () => {
+    const shape = mix(float(0.55), float(1.12), smoothstep(-0.8, 0.9, rise));
+    const cloud = cloudBanks(noise, frame, altitude, direction, CLOUD_LIGHT.mul(shape), CLOUD_LIGHT.mul(shape.mul(1.3)), CLOUD_SHADOW.mul(shape), shell);
+    result.assign(mix(clear, cloud, inCloud));
+  });
+  return result.mul(daylight(dot(frame.nadir, frame.sun)));
 }
 
 /** The part of the camera view that is inside the top of the clouds. */
@@ -86,10 +98,8 @@ function createMaterial(parts: PlanetParts): NodeMaterial {
     const sky = mix(HORIZON, ZENITH, 0.7).mul(daylight(muSun));
     const surface = GROUND_COLOR.mul(max(tone, 0.3)).mul(sunLight.mul(max(muSun, 0).mul(E / Math.PI)).add(sky));
     const altitude = altitudeOf(parts);
-    const nadirSun = dot(frame.nadir, frame.sun);
-    const rise = dot(frame.nadir, direction);
     const hidden = max(exp(distance.div(-VISIBILITY)).oneMinus(), smoothstep(40000, 50000, altitude));
-    return vec4(mix(surface, lowSky(altitude, rise, nadirSun), hidden), 1);
+    return vec4(mix(surface, lowSky(parts, altitude, direction), hidden), 1);
   })();
   return material;
 }
@@ -113,7 +123,7 @@ function createClouds(parts: PlanetParts): NodeMaterial {
     const haze = HAZE_LIGHT.mul(smoothstep(-0.2, 0.3, muSun));
     const color = mix(haze, top, nv.pow(0.35));
     const altitude = altitudeOf(parts);
-    const fog = lowSky(altitude, dot(frame.nadir, direction), dot(frame.nadir, frame.sun));
+    const fog = lowSky(parts, altitude, direction, CLOUD_TOP);
     return vec4(mix(color, fog, insideClouds(altitude)), 1);
   })();
   return material;
@@ -141,7 +151,7 @@ function createSky(parts: PlanetParts, toBody: ReturnType<typeof uniform<'mat4',
     const thin = clamp(exp(above.div(-4.5)).mul(exp(max(rise, 0).mul(-14))), 0, 1).mul(0.92);
     const haze = HAZE_LIGHT.mul(smoothstep(-0.2, 0.3, dot(nearest, frame.sun)));
 
-    const low = lowSky(altitude, rise, dot(frame.nadir, frame.sun));
+    const low = lowSky(parts, altitude, direction);
     const alpha = mix(thin, float(1), inside);
     return vec4(mix(haze.mul(thin), low, inside), alpha.oneMinus());
   })();

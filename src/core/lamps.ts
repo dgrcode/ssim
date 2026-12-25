@@ -3,7 +3,7 @@ import { diffuseColor, float, Fn, Loop, materialEmissive, max, normalize, normal
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { terrainShade } from './terrainShade';
 
-/** A lamp on the Moon. All values are in the site frame. */
+/** A lamp at a site. All values are in the site frame. */
 export interface Lamp {
   position: Vector3;
   /** Unit vector. */
@@ -14,23 +14,37 @@ export interface Lamp {
   reach: number;
 }
 
-/** The largest number of lamps that give light at the same time. */
+/** The largest number of moving lamps, and of fixed lamps of a site, that give light at the same time. */
 export const MAX_LAMPS = 8;
 
-const spots = Array.from({ length: MAX_LAMPS }, () => new Vector4());
-const beams = Array.from({ length: MAX_LAMPS }, () => new Vector4());
+const spots = Array.from({ length: MAX_LAMPS * 2 }, () => new Vector4());
+const beams = Array.from({ length: MAX_LAMPS * 2 }, () => new Vector4());
 const spotNodes = uniformArray(spots, 'vec4');
 const beamNodes = uniformArray(beams, 'vec4');
 const count = uniform(0, 'int');
 
-/** Sets the lamps that give light. The first `MAX_LAMPS` lamps with power apply. */
-export function setLamps(lamps: readonly Lamp[]): void {
-  const lit = lamps.filter((lamp) => lamp.power > 0.001).slice(0, MAX_LAMPS);
+let moving: readonly Lamp[] = [];
+let fixed: readonly Lamp[] = [];
+
+function apply(): void {
+  const lit = [moving, fixed].flatMap((lamps) => lamps.filter((lamp) => lamp.power > 0.001).slice(0, MAX_LAMPS));
   lit.forEach(({ position, direction, power, reach }, i) => {
     spots[i]!.set(position.x, position.y, position.z, power);
     beams[i]!.set(direction.x, direction.y, direction.z, reach);
   });
   count.value = lit.length;
+}
+
+/** Sets the moving lamps, of the quad and of the helmets. The first `MAX_LAMPS` lamps with power apply. */
+export function setLamps(lamps: readonly Lamp[]): void {
+  moving = lamps;
+  apply();
+}
+
+/** Sets the fixed lamps of a site. The first `MAX_LAMPS` lamps with power apply. */
+export function setSiteLamps(lamps: readonly Lamp[]): void {
+  fixed = lamps;
+  apply();
 }
 
 /** The light of all lamps at a surface point, for a position and a unit normal in the site frame. The lamps make no shadows. */

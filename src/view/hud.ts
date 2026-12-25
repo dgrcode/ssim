@@ -38,6 +38,9 @@ const LEVEL_WORD: Record<Exclude<AlertLevel, 'normal'>, string> = { warning: 'Ca
 const SHIP_PANELS: [ReadoutId[], ReadoutId[]] = [['temperature', 'pressure', 'air', 'gravity'], ['speed', 'altitude', 'distance', 'arrival', 'escape', 'radio']];
 const SUIT_PANELS: [ReadoutId[], ReadoutId[]] = [['temperature', 'pressure', 'air'], ['gravity', 'radio']];
 
+/** `button` and `select` also find the controls that are not in the HUD. */
+const INTERFACE_PARTS = 'button, select, .readout, .orbit-map, .top > *, .keys, .autopilot, .crash, .countdown, .flight-panel, .popup, .stick';
+
 const KEYS = [[['W', 'A', 'S', 'D'], 'Turn'], [['Q', 'E'], 'Roll'], [['SHIFT'], 'Engines'], [[',', '.'], 'Time']] as const;
 
 /** The flight and suit indicators, the menus, and the touch controls. */
@@ -235,11 +238,12 @@ export class Hud {
       ${icon(item.icon)}<div><small>${item.label}</small><span><b>${item.value}</b> ${item.unit}</span>${gases}</div>${alert}</div>`;
   }
 
-  /** The panel areas that marker labels must not cover. */
+  /** The areas of all interface parts that are visible, of all modules. Marker labels must not cover them. */
   blockedAreas(): Rect[] {
-    return [this.left, this.right, this.orbit.root, this.dock, this.keys, this.top, this.autopilot, this.panel.root]
-      .map((node) => node.getBoundingClientRect())
-      .filter((r) => r.width > 0 && r.height > 0);
+    return [...document.querySelectorAll(INTERFACE_PARTS)].flatMap((node) => {
+      const r = node.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(node).visibility !== 'hidden' ? [r] : [];
+    });
   }
 
   /** `inCockpit` is true when the camera is at the pilot eye. */

@@ -9,6 +9,7 @@ import { Hud } from './hud';
 import { InputController, type Press } from './input';
 import { stepTimeScale, TIME_SCALES } from './mapping';
 import { MarkerLayer } from './markerLayer';
+import type { Rect } from './markers';
 import { canFastTravel } from './shots';
 import { Tools } from './tools';
 import { Visor } from './visor';
@@ -29,6 +30,7 @@ export function createViewModule(): GameModule {
   let focus: Focus;
   let tools: Tools;
   let hudTimer = 0;
+  let interfaceAreas: Rect[] = [];
   let lastPhase = '';
 
   const inCrew = (ctx: GameContext) => ctx.state.phase === 'crew';
@@ -151,8 +153,9 @@ export function createViewModule(): GameModule {
         hudTimer = HUD_INTERVAL;
         hud.update(ctx, seated);
         focus.paint();
+        interfaceAreas = hud.blockedAreas();
       }
-      const areas = [...hud.blockedAreas(), ...(helmet ? visorAreas(innerWidth, innerHeight) : [])];
+      const areas = [...interfaceAreas, ...cockpit.screenAreas(ctx.camera), ...(helmet ? visorAreas(innerWidth, innerHeight) : [])];
       const edges = helmet ? arrowInsets(innerWidth, innerHeight, state.captain.quad === 'driving') : null;
       markers.update(ctx, !cinematicOwner && state.view !== 'cinematic', areas, (x, y) => cockpit.blocks(ctx.camera, x, y), helmet || seated, edges, hud.band);
     },

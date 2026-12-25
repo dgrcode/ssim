@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { BodyId, GameContext } from '../core/types';
 import { el, setHtml } from './dom';
 import { formatDistance, formatDuration } from './format';
-import { orbitPath, shipOrbit, timeToReach, type OrbitStatus } from './orbit';
+import { orbitPath, shipOrbit, sinkTitle, timeToReach, type OrbitStatus } from './orbit';
 
 /** The radius of the map in its own units. */
 const SIZE = 100;
@@ -63,8 +63,9 @@ export class OrbitMap {
       return `${value} ${unit}`;
     };
     const impact = status === 'impact' ? timeToReach(orbit, body.radius) : null;
-    const title = impact !== null ? `Impact in ${formatDuration(impact)}` : status === 'leaving' ? `Leaving · ${body.name}` : TITLES[status];
-    const lowest = status === 'impact' || status === 'guided' || (status === 'leaving' && orbit.angle > 0) ? '' : `<span>Lowest ${height(orbit.lowest)}</span>`;
+    const sink = sinkTitle(body, orbit, status);
+    const title = impact !== null ? `Impact in ${formatDuration(impact)}` : status === 'leaving' ? `Leaving · ${body.name}` : sink ?? TITLES[status];
+    const lowest = status === 'impact' || sink || status === 'guided' || (status === 'leaving' && orbit.angle > 0) ? '' : `<span>Lowest ${height(orbit.lowest)}</span>`;
     const highest = status === 'leaving' || status === 'guided' || !Number.isFinite(orbit.highest) ? '' : `<span>Highest ${height(orbit.highest)}</span>`;
     setHtml(this.text, `<b>${title}</b>${highest}${lowest}`);
   }

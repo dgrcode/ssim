@@ -103,7 +103,10 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (place === 'clouds') return dive(ctx, flight, body, CLOUD_ALTITUDE);
   if (place === 'floor') {
     dive(ctx, flight, body, floorAltitude(data) + 100);
-    return skip((s) => s.ship.autopilot === 'hold' && s.environment.speed < 1);
+    return skip(({ ship, time, environment }) => {
+      const up = ship.position.clone().sub(ctx.ephemeris.position(body, time, new Vector3()));
+      return ship.autopilot === 'hold' && environment.speed < 1 && up.angleTo(new Vector3(0, 1, 0).applyQuaternion(ship.orientation)) < 0.01;
+    });
   }
 
   const morning = () => {
@@ -131,7 +134,7 @@ export function startDebug(ctx: GameContext, flight: GameModule): void {
 
   const list = document.createElement('select');
   list.setAttribute('aria-label', 'Debug start');
-  list.style.cssText = 'position:fixed;left:14px;top:50%;z-index:10;padding:6px 8px;color:#d5d9df;background:#07080a;border:1px solid #3a3f47;font:500 11px system-ui';
+  list.style.cssText = `position:fixed;left:14px;top:${innerWidth < 720 ? '150px' : '50%'};z-index:10;padding:6px 8px;color:#d5d9df;background:#07080a;border:1px solid #3a3f47;font:500 11px system-ui`;
   for (const place of STARTS) list.add(new Option(`DEBUG: ${place.toUpperCase().replace('-', ' ')}`, place, false, place === start));
   list.addEventListener('change', () => location.assign(`?at=${list.value}`));
   document.body.append(list);

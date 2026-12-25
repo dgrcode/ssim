@@ -1,6 +1,6 @@
 /** The orbit of the ship around one body, without the effect of its engines and of other bodies. */
 import { Vector3 } from 'three';
-import type { GameContext } from '../core/types';
+import type { BodyData, GameContext } from '../core/types';
 
 export interface Orbit {
   /** The unit vectors of the orbital plane: from the body to the lowest point, and 90° ahead of it. */
@@ -97,8 +97,16 @@ export function orbitPath(orbit: Orbit, ground: number, limit: number, count = 1
 
 export type OrbitStatus = 'stable' | 'impact' | 'air' | 'leaving' | 'guided';
 
+/** The text for a path into a body without a solid surface, or `null` for all other orbits. */
+export function sinkTitle(body: Pick<BodyData, 'kind' | 'radius' | 'hasSolidSurface'>, orbit: Orbit, status: OrbitStatus): string | null {
+  if (status !== 'air' || body.hasSolidSurface || !willReach(orbit, body.radius)) return null;
+  return body.kind === 'star' ? 'Falls into the Sun' : 'Enters clouds';
+}
+
 export interface OrbitLimits {
   radius: number;
+  /** False for a body without a solid surface. An orbit that reaches `radius` then goes into its gas. */
+  solid?: boolean;
   /** The distance in m from the center to the top of the atmosphere. This is `radius` when there is no atmosphere. */
   air: number;
   /** The distance in m from the center at which a different body becomes more important. */
@@ -106,9 +114,9 @@ export interface OrbitLimits {
 }
 
 /** `guided` is true when the autopilot changes the orbit with the engines. */
-export function orbitStatus(orbit: Orbit, { radius, air, influence }: OrbitLimits, guided: boolean): OrbitStatus {
+export function orbitStatus(orbit: Orbit, { radius, air, influence, solid = true }: OrbitLimits, guided: boolean): OrbitStatus {
   if (guided) return 'guided';
-  if (willReach(orbit, radius)) return orbit.highest > influence && orbit.angle > 0 ? 'leaving' : 'impact';
+  if (willReach(orbit, radius)) return orbit.highest > influence && orbit.angle > 0 ? 'leaving' : solid ? 'impact' : 'air';
   if (orbit.highest > influence) return 'leaving';
   return orbit.lowest < air ? 'air' : 'stable';
 }
@@ -129,5 +137,5 @@ export function shipOrbit({ state, bodies, ephemeris }: GameContext) {
   const parent = body.parent && bodies[body.parent];
   const influence = parent ? ephemeris.position(parent.id, time, new Vector3()).distanceTo(center) * (body.mu / parent.mu) ** 0.4 : Infinity;
   const air = body.radius + (body.atmosphere?.top ?? 0);
-  return { body, center, position, velocity, orbit, air, status: orbitStatus(orbit, { radius: body.radius, air, influence }, GUIDED.has(ship.autopilot)) };
+  return { body, center, position, velocity, orbit, air, status: orbitStatus(orbit, { radius: body.radius, air, influence, solid: body.hasSolidSurface }, GUIDED.has(ship.autopilot)) };
 }

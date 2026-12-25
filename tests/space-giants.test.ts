@@ -1,3 +1,5 @@
+import { CLOUD_BANKS } from '../src/space/cloud-banks';
+import { DETAIL_PERIOD } from '../src/space/globe';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { dateToGameTime } from '../src/core/state';
@@ -46,5 +48,12 @@ describe('giant planets', () => {
       expect(BODIES[id].hasSolidSurface).toBe(false);
       expect(BODIES[id].atmosphere!.surfacePressure).toBe(1e5);
     }
+  });
+});
+
+describe('cloud banks', () => {
+  it('repeat with the detail offset, and draw the far bank first', () => {
+    for (const { period } of CLOUD_BANKS) expect((DETAIL_PERIOD / period) % 1).toBe(0);
+    expect(CLOUD_BANKS.map((bank) => bank.distance)).toEqual(CLOUD_BANKS.map((bank) => bank.distance).sort((a, b) => b - a));
   });
 });

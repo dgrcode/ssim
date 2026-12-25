@@ -4,6 +4,10 @@ import {
   BRIDGE_DECK_HEIGHT, BRIDGE_END, BRIDGE_START, BRIDGE_WIDTH, EARTH_LANDING_SPOT, MOON_PAD_RADIUS, SHIP_DOOR_LOCAL, SHIP_DOOR_WIDTH,
   SHIP_LANDING_SPOT, TOWER_POSITION, TOWER_WIDTH, WALK_PATH,
 } from '../src/vehicle/layout';
+import { GROUND_LOOKS } from '../src/vehicle/grounds';
+import { Group, MeshBasicMaterial } from 'three';
+import { createFloodlights } from '../src/vehicle/floodlights';
+import type { Materials } from '../src/vehicle/materials';
 import { airFactor, legsWanted, reentryIntensity, shipRadiusAt } from '../src/vehicle/logic';
 import { BOOSTER_LANDING_OFFSET, SHIP_LANDING_OFFSET } from '../src/flight/config';
 
@@ -64,5 +68,24 @@ describe('vehicle logic', () => {
     expect(legsWanted('landed', false, true, 0)).toBe(true);
     expect(legsWanted('launchpad', true, true, 0)).toBe(false);
     expect(legsWanted('space', false, false, 100)).toBe(false);
+  });
+});
+
+describe('ground looks', () => {
+  it('keeps the ground light of the Earth and never makes the ground light weaker', () => {
+    expect(GROUND_LOOKS.earth.bounce).toBe(1);
+    for (const look of Object.values(GROUND_LOOKS)) expect(look.bounce).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('floodlights', () => {
+  it('puts four lamps around each center, pointed down and at that center', () => {
+    const material = new MeshBasicMaterial();
+    const lamps = createFloodlights(new Group(), { lamp: material, gray: material } as unknown as Materials, [[-90, 0], [0, 0]]);
+    expect(lamps).toHaveLength(8);
+    for (const [i, { position, direction }] of lamps.entries()) {
+      expect(direction.y).toBeLessThan(0);
+      expect(direction.x * ((i < 4 ? -90 : 0) - position.x) + direction.z * -position.z).toBeGreaterThan(0);
+    }
   });
 });

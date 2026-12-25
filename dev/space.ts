@@ -1,6 +1,6 @@
 /**
  * Development page of the space module.
- * `?view=` selects a preset. `&hud=0` hides the text. Drag to look, W/S to change the altitude, and T to run time faster.
+ * `?view=` selects a preset. `&hud=0` hides the text. Drag to look, W/S to change the altitude, and T to run time faster. `&altitude=`, `&heading=`, and `&pitch=` replace the values of the preset.
  */
 import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { startEngine } from '../src/core/engine';
@@ -76,6 +76,7 @@ const query = new URLSearchParams(location.search);
 const name = query.get('view') ?? 'orbit';
 const preset = { ...(PRESETS[name] ?? PRESETS.orbit!) };
 let { heading, pitch, altitude } = preset;
+for (const [name, set] of [['heading', (v: number) => (heading = v)], ['pitch', (v: number) => (pitch = v)], ['altitude', (v: number) => (altitude = v)]] as const) if (query.has(name)) set(Number(query.get(name)));
 
 /** A stand-in for the ship, to see the lights, the reflections, and the shadows. */
 function testModel(): Group {
