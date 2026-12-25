@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { isMoon, MOON_IDS, type MoonId } from './core/moons';
 import { SITES, siteFrame } from './core/sites';
 import { nextMorning } from './core/startTime';
 import { floorAltitude } from './flight/world';
@@ -19,7 +20,7 @@ const GIANT_PLACES = ['orbit', 'clouds', 'floor'] as const;
 
 type Start =
   | 'countdown' | 'climb' | 'separation'
-  | `${'earth' | 'moon' | (typeof PLANETS)[number]}-${(typeof GROUND_PLACES)[number]}`
+  | `${'earth' | 'moon' | (typeof PLANETS)[number] | MoonId}-${(typeof GROUND_PLACES)[number]}`
   | `${(typeof GIANTS)[number]}-${(typeof GIANT_PLACES)[number]}`;
 
 /** The places where the debug page can start, in the order of a trip. */
@@ -27,12 +28,15 @@ export const STARTS: readonly Start[] = [
   'countdown', 'climb', 'separation',
   ...(['earth', 'moon', ...PLANETS] as const).flatMap((body) => GROUND_PLACES.map((place) => `${body}-${place}` as const)),
   ...GIANTS.flatMap((body) => GIANT_PLACES.map((place) => `${body}-${place}` as const)),
+  ...MOON_IDS.flatMap((body) => GROUND_PLACES.map((place) => `${body}-${place}` as const)),
 ];
 
 const STEP = 1 / 60;
 /** The night starts wait until `sunHeight` is less than this value. */
 const NIGHT_HEIGHT = -0.3;
 const MAX_STEPS = 60_000;
+/** The longest time that a `night` start searches for the night. */
+const NIGHT_HOURS = 24 * 400;
 /** The altitude in m of the ship at the `clouds` starts. */
 const CLOUD_ALTITUDE = 20_000;
 
@@ -45,6 +49,21 @@ function sunHeight({ state, bodies, ephemeris }: GameContext, body: BodyId): num
   const { origin, orientation } = siteFrame(SITES[body]!, bodies[body], ephemeris, state.time);
   const toSun = ephemeris.position('sun', state.time, new Vector3()).sub(origin).normalize();
   return toSun.dot(new Vector3(0, 1, 0).applyQuaternion(orientation));
+}
+
+/** The time in the next 80 days with the highest or the lowest Sun at the site of `body`. */
+function sunExtreme(ctx: GameContext, body: BodyId, highest: boolean): number {
+  const { state } = ctx;
+  const from = state.time;
+  let best = from;
+  let value = -Infinity;
+  for (let time = from; time < from + 80 * 86400; time += 2 * 3600) {
+    state.time = time;
+    const height = sunHeight(ctx, body) * (highest ? 1 : -1);
+    if (height > value) [best, value] = [state.time, height];
+  }
+  state.time = from;
+  return best;
 }
 
 /** Runs only the flight module, without pictures, until `done` returns true. It selects `scale` for each step. */
@@ -98,7 +117,7 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (body !== 'earth') {
     bus.send('setTarget', { body });
     // A normal transfer to an outer planet needs too many steps.
-    if (!data.hasSolidSurface) bus.send('toggleFastTravel');
+    if (!data.hasSolidSurface || isMoon(body)) bus.send('toggleFastTravel');
     skip((s) => s.ship.referenceBody === body && s.ship.autopilot === 'orbit');
   }
   if (place === 'orbit') return;
@@ -112,7 +131,9 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   }
 
   const morning = () => {
-    state.time = nextMorning(SITES[body]!, data, ctx.ephemeris, state.time);
+    const time = nextMorning(SITES[body]!, data, ctx.ephemeris, state.time);
+    // At some sites, the Sun does not rise 30° above the horizon in this part of the year of the planet.
+    state.time = time === state.time ? sunExtreme(ctx, body, true) : time;
     flight.update(ctx, { real: STEP, game: 0 });
   };
   if (place === 'landing') {
@@ -129,7 +150,10 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
     bus.send('exitShip');
     return;
   }
-  while (sunHeight(ctx, body) > NIGHT_HEIGHT) state.time += 3600;
+  const darkest = sunExtreme(ctx, body, false);
+  for (let i = 0; i < NIGHT_HOURS && sunHeight(ctx, body) > NIGHT_HEIGHT; i++) state.time += 3600;
+  // At some sites, the Sun does not go far below the horizon. The start then has the lowest Sun of one rotation.
+  if (sunHeight(ctx, body) > NIGHT_HEIGHT) state.time = darkest;
   flight.update(ctx, { real: STEP, game: 0 });
 }
 
