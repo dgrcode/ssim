@@ -7,6 +7,7 @@ import { MOON_IDS, MOON_LOOKS, type MoonId } from '../core/moons';
 import { SITES } from '../core/sites';
 import { BODIES } from './bodies';
 import { toBodyKm } from './globe';
+import { createIoPlumes, ioGlow } from './io';
 import type { PlanetDefinition, PlanetParts } from './planets';
 import { sphereUv, SUN_IRRADIANCE as E, sunVisibility, type Float, type Vec3 } from './shading';
 import { SURROUNDINGS } from './surroundings';
@@ -105,7 +106,8 @@ function smallBody(id: MoonId): PlanetDefinition {
         const shine = float(planet.radius / 1000).div(away).pow(2).mul(PLANETSHINE);
         light = light.add(vec3(...SURROUNDINGS[parent as keyof typeof SURROUNDINGS].albedo).mul(phase.mul(max(dot(normal, up), 0)).mul(shine)));
       }
-      return vec4(albedo.mul(light).mul(E), 1);
+      const shaded = albedo.mul(light).mul(E);
+      return vec4(id === 'io' ? shaded.add(ioGlow(noise, n, footprint)) : shaded, 1);
     })();
     return material;
   }
@@ -120,12 +122,14 @@ function smallBody(id: MoonId): PlanetDefinition {
     sharedMesh: true,
     createMaterial,
     createExtras(parts, ctx) {
+      const plumes = id === 'io' ? createIoPlumes(parts) : null;
       return {
-        meshes: [],
+        meshes: plumes?.meshes ?? [],
         update() {
           sunRadius.value = parts.sunRadius.value;
           hasMap.value = (parts.map.value.image as { width: number }).width > 1 ? 1 : 0;
           if (lightsNight) toBodyKm(parts.frame, ctx.ephemeris.position(parent!, ctx.state.time, offset), toParent.value);
+          plumes?.update(ctx);
         },
       };
     },

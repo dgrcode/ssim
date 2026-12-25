@@ -84,6 +84,14 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Sites:** all sites are on the side that faces the planet or Charon, so the player sees it in the sky. At the sites of the moons of Uranus, the Sun does not set during the present part of the Uranus year. The `night` debug start then uses the lowest Sun.
 - **Not spheres:** Phobos, Deimos, and other small moons are not spheres in reality. The game draws and lands on spheres.
 
+## The active moons
+
+`src/space/activity.ts` has the active places: where they are and how large they are. `src/space/volume.ts` draws a thin cloud: an ellipsoid around the cloud, and a march along the view ray through a density function. It adds light and hides a part of the background, in the same units as all other light. It draws nothing when the cloud is small on the screen (it fades between an apparent radius of 0.003 and 0.012 rad) or behind the horizon (`cloudHorizon`). Without the second test, the GPU calculates hidden pixels too, because the logarithmic depth buffer stops the early depth test.
+
+- **Plumes of Io:** `src/space/io.ts`. The grains fly on ballistic paths, so the canopy is the paraboloid z = H - r² / 4H, and the grains come down at r = 2H. Pele is 300 km high and 1200 km wide (Strom et al. 1981, J. Geophys. Res. 86, 8593, https://ntrs.nasa.gov/citations/19820028828). The Prometheus type is below 100 km, with about 0.5 km/s at the vent (McEwen and Soderblom 1983, Icarus 55, 191). The height of the Loki plume (150 km) is an estimate. The brightness is higher than in reality, so that the plumes show against the black sky.
+- **Lava of Io:** `ioGlow` adds the thermal glow of eight hot spots to the globe. In daylight it is weak against the sunlit ground. The positions are rounded catalog values. Loki and Pele agree with the features of the map. Loki Patera is a lake with a cool crust, so only its edge glows.
+- **Plume at the Io site:** the site is 15° from Loki, so the plume of Loki stands about 10° above the horizon. No lava shows from the site.
+
 ## How to add a planet
 
 Mars is the example. Copy its pattern, and add to the tables below. Do not add a new `if` for one planet to shared code when a table can hold the difference.
