@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Quad, QUAD_REVERSE, QUAD_SPEED, type QuadCommand, type QuadWorld } from '../src/people/quad';
 import { RockField } from '../src/people/rock-field';
+import { RANGE, STRUCTURES } from '../src/people/surface';
+import { SOILS } from '../src/people/soils';
+import { mercuryRelief } from '../src/people/mercury-terrain';
+import { EXTENT } from '../src/people/terrain-height';
+import { SITES } from '../src/core/sites';
+import { BODIES } from '../src/space/bodies';
+import type { BodyId } from '../src/core/types';
 
 const G = 1.62;
 const flat: QuadWorld = { gravity: G, ground: () => 0 };
@@ -132,5 +139,47 @@ describe('rock field', () => {
     expect(field.bump(-20, 5)).toBe(0);
     expect(field.solid(-16, 5)).toHaveLength(1);
     expect(field.solid(8, 0)).toHaveLength(0);
+  });
+});
+
+describe.each(Object.keys(SOILS) as BodyId[])('quad on %s', (body) => {
+  const { mu, radius } = BODIES[body];
+  const world: QuadWorld = { gravity: mu / (radius * radius), ground: () => 0 };
+
+  it('rests on its wheels, drives 100 m, and stops', () => {
+    const quad = parked(world);
+    run(quad, drive(), world, 2);
+    expect(Math.abs(quad.position.y)).toBeLessThan(0.02);
+    expect(quad.wheels.every((w) => w.grounded)).toBe(true);
+    run(quad, drive({ drive: 1 }), world, 14);
+    expect(-quad.position.z).toBeGreaterThan(100);
+    const from = quad.position.z;
+    run(quad, drive({ brake: true }), world, 8);
+    expect(Math.abs(quad.speed)).toBeLessThan(0.05);
+    expect(from - quad.position.z).toBeLessThan(30);
+  });
+
+  it('has a range inside the ground, and the structures of its base', () => {
+    expect(RANGE[body]).toBeLessThan(EXTENT * 0.75);
+    expect(STRUCTURES[body]!.length).toBeGreaterThan(0);
+  });
+});
+
+describe('quad on the cliff of Mercury', () => {
+  it('goes up and down and stays on its wheels', () => {
+    const { mu, radius } = BODIES.mercury;
+    const ground = (x: number, z: number) => mercuryRelief(x, z, SITES.mercury!.flatRadius);
+    const world: QuadWorld = { gravity: mu / (radius * radius), ground };
+    for (const [from, yaw] of [[-900, Math.PI / 2], [-1600, -Math.PI / 2]] as const) {
+      const quad = new Quad();
+      quad.place(from, 0, yaw, world);
+      let above = 0;
+      run(quad, drive({ drive: 1 }), world, 60, () => {
+        above = Math.max(above, quad.position.y - ground(quad.position.x, quad.position.z));
+      });
+      expect(Number.isFinite(quad.position.y)).toBe(true);
+      expect(Math.abs(quad.position.x - from)).toBeGreaterThan(200);
+      expect(above).toBeLessThan(15);
+    }
   });
 });

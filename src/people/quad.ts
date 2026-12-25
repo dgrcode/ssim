@@ -1,4 +1,4 @@
-/** The motion of the Moon quad. Positions are in the site frame. Local +Y is up and local -Z is forward. */
+/** The motion of the quad. Positions are in the site frame. Local +Y is up and local -Z is forward. */
 import { Euler, Quaternion, Vector3 } from 'three';
 
 export const WHEEL_RADIUS = 0.38;

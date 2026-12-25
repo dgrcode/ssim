@@ -13,6 +13,7 @@ import { setLamps, type Lamp } from '../core/lamps';
 import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
 import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
 import type { Rock, RockField } from './rock-field';
+import { SOILS } from './soils';
 import { TRACK_LENGTH, type Regolith } from './terrain';
 import { coastline } from './terrain-height';
 
@@ -25,7 +26,7 @@ const QUAD_REACH = 2.7;
 /** The time in s after which the captain gets on from the place that they reached. */
 const APPROACH_SECONDS = 4;
 /** How far the captain can go from the site center, in m. */
-const RANGE: Partial<Record<BodyId, number>> = { earth: 1900, moon: 4000, mars: 1900, mercury: 1900, venus: 1900 };
+export const RANGE: Partial<Record<BodyId, number>> = { earth: 1900, moon: 4000, mars: 1900, mercury: 1900, venus: 1900 };
 /** The distance in m from the door to the lift. It keeps the walk camera out of the hull. */
 const BOOM = 6.2;
 /** The habitats and tanks of the base from `moonSite.ts`. */
@@ -33,17 +34,19 @@ const BASE: Circle[] = [
   { x: 62, z: -18, r: 9 }, { x: 64, z: 8, r: 8 }, { x: 78, z: -4, r: 10 }, { x: 58, z: 34, r: 9 }, { x: 80, z: 24, r: 7 },
   { x: -55, z: -20, r: 4 }, { x: -58, z: -8, r: 4 }, { x: -55, z: 4, r: 4 },
 ];
+/** The row of solar panels and the radio mast of the base from `moonSite.ts`. */
+const FIELD: Circle[] = [...Array.from({ length: 6 }, (_, i) => ({ x: -38 + i * 13, z: -68, r: 0.5 })), { x: -48, z: 42, r: 3 }];
 /** The structures of the launch sites that block the way. See the site files of the vehicle module. */
-const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
+export const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
   earth: [
     { x: TOWER_POSITION.x, z: TOWER_POSITION.z, r: 8 }, { x: 0, z: 0, r: 9 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
     { x: 120, z: -55, r: 6 }, { x: 124, z: -40, r: 6 }, { x: 120, z: -25, r: 6 }, { x: -68, z: 22, r: 8 },
   ],
   moon: BASE,
-  mars: BASE,
-  mercury: BASE,
+  mars: [...BASE, ...FIELD],
+  mercury: [...BASE, ...FIELD],
   venus: [
-    ...BASE, { x: 0, z: 0, r: 9 }, { x: -45, z: -60, r: 7 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
+    ...BASE, ...FIELD, { x: 0, z: 0, r: 9 }, { x: -45, z: -60, r: 7 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
     { x: 40, z: -105, r: 6 }, { x: 62, z: -105, r: 6 },
   ],
 };
@@ -232,13 +235,14 @@ export class Surface {
     this.seated = this.glance = 0;
     this.below.clear();
     this.quadPower = 0;
-    if (this.quad) this.quad.model.group.visible = site.body === 'moon';
-    if (site.body !== 'moon' || !this.captain) return;
+    const drivable = SOILS[site.body] !== undefined;
+    if (this.quad) this.quad.model.group.visible = drivable;
+    if (!drivable || !this.captain) return;
     if (!this.quad) {
       this.quad = { body: new Quad(), model: new QuadModel() };
       this.group.add(this.quad.model.group);
     }
-    const { mu, radius } = ctx.bodies.moon;
+    const { mu, radius } = ctx.bodies[site.body];
     const gravity = mu / (radius * radius);
     const { x, z } = this.outward;
     this.quad.body.place(this.foot.x + x * 5.5 - z * 3.4, this.foot.z + z * 5.5 + x * 3.4, this.yaw + 0.35, { gravity, ground });
@@ -331,7 +335,7 @@ export class Surface {
 
   private updateQuad(ctx: GameContext, frame: SiteFrame, dt: number, world: QuadWorld, regolith: Regolith | null, rocks: RockField | null) {
     const { quad } = this;
-    if (!quad || this.site?.body !== 'moon') return;
+    if (!this.site || !quad?.model.group.visible) return;
     const { input } = ctx;
     const { body, model } = quad;
     const active = this.driving && this.seated >= 1 && !this.leaving;
@@ -381,7 +385,7 @@ export class Surface {
     this.helmetPower += ((hasLamps && this.dark ? 1 : 0) - this.helmetPower) * Math.min(1, dt * 5);
     lighting.lamps.value = this.helmetPower;
     const lamps: Lamp[] = [];
-    if (this.site?.body === 'moon' && this.quad) {
+    if (this.quad?.model.group.visible) {
       const place = new Matrix4().compose(this.quad.body.position, this.quad.body.orientation, new Vector3(1, 1, 1));
       lamps.push({ position: LAMP.clone().applyMatrix4(place), direction: QUAD_LAMP.direction.clone().transformDirection(place), power: this.quadPower, reach: QUAD_LAMP.reach });
     }
