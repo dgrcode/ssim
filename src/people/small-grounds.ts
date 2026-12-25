@@ -93,8 +93,32 @@ function frozen(body: MoonId, more: Partial<SmallGround> & { craters?: Cratering
 }
 
 export const SMALL_GROUNDS: Record<MoonId, SmallGround> = {
-  phobos: frozen('phobos', { stones: [rocks('phobos', 1.2)] }),
-  deimos: frozen('deimos', { stones: [rocks('deimos', 0.9)] }),
+  // Phobos has long parallel grooves, many craters, and loose blocks on gray dust.
+  phobos: frozen('phobos', {
+    lift: 30,
+    craters: { amount: 1.1, rim: rgb(176, 170, 156), floor: rgb(112, 104, 92) },
+    features: [
+      lines({ profile: 'crack', angle: 0.4, spacing: 170, width: 40, height: 13, seed: 281, start: [55, 130], wander: 26, bend: 900, length: 2600, tint: { color: rgb(82, 74, 64), reach: 1, amount: 0.75 } }),
+      lines({ profile: 'crack', angle: 0.52, spacing: 610, width: 80, height: 23, seed: 282, shift: 0.3, start: [90, 260], wander: 60, bend: 1500, tint: { color: rgb(160, 150, 136), reach: 1.5, amount: 0.5 } }),
+      patches({ color: rgb(120, 98, 82), period: 380, cover: 0.35, seed: 283, soft: 0.1, amount: 0.7 }),
+    ],
+    stones: [rocks('phobos', 1.6, { big: 1.4, gather: 0.35 })],
+  }),
+  // Deimos is smoother than Phobos: loose dust fills its craters, and bright material goes down the slopes.
+  deimos: {
+    lift: 12,
+    features: [
+      near(3),
+      hills(520, 28, 284, [200, 800]),
+      ...cratered({ amount: 0.7, depth: 0.42, rim: rgb(186, 178, 160), floor: rgb(150, 142, 126), seed: 285 }),
+      patches({ color: rgb(176, 168, 148), period: 260, cover: 0.3, seed: 286, soft: 0.09, stretch: 4, angle: 0.9 }),
+      mottle(0.14, 287),
+    ],
+    stones: [rocks('deimos', 1.5, { big: 2.2, gather: 0, color: rgb(122, 112, 98) })],
+    detail: { pits: 160, lumps: 0.012, cracks: 0, stones: 700 },
+    grit: 0.8,
+    roughness: 0.95,
+  },
   // Io has no impact craters: volcanoes cover them. Sulfur is yellow, orange, and white, and new lava is black.
   io: {
     lift: 6,
