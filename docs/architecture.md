@@ -94,6 +94,9 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Enceladus site:** at 42° south and 40° east, 48° from the south pole, so the jets stand above the southern horizon, and Saturn is in the sky.
 - **Plume at the Io site:** the site is 15° from Loki, so the plume of Loki stands about 10° above the horizon. No lava shows from the site.
 
+- **Haze of Titan:** from space, the main haze reaches about 200 km, and a thin blue-violet layer is apart from it at 420 km. Cassini saw this detached layer at 500 km in 2005 and lower later (West et al. 2011, Geophys. Res. Lett. 38, L06204). The haze opens on the way down between about 50 and 25 km. The sky of a body with `overcast` is drawn after the rings of a planet, so that the rings of Saturn do not show through it.
+- **Rain of Titan:** `src/space/titan-rain.ts`. Drops of 9.5 mm fall at 1.6 m/s (Lorenz 1993, Planet. Space Sci. 41, 647). A shower comes once in 15 minutes of game time and takes 4 minutes, much more often than in reality. The drops are in a cube of 16 m around the camera and stay fixed to the ground. There is no rain in the cabin view and above 1.5 km.
+
 ## How to add a planet
 
 Mars is the example. Copy its pattern, and add to the tables below. Do not add a new `if` for one planet to shared code when a table can hold the difference.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SITES } from '../src/core/sites';
-import { cloudHorizon, directionOf, elevationOf, IO_HOT_SPOTS, IO_PLUMES, plumeReach, plumeTop, TIGER_STRIPES, type Place } from '../src/space/activity';
+import { cloudHorizon, directionOf, elevationOf, IO_HOT_SPOTS, IO_PLUMES, plumeReach, plumeTop, TIGER_STRIPES, TITAN_RAIN, titanRain, type Place } from '../src/space/activity';
 import { BODIES } from '../src/space/bodies';
 
 const DEG = 180 / Math.PI;
@@ -48,5 +48,22 @@ describe('the jets of Enceladus', () => {
     expect(elevationOf(radius('enceladus'), away, TIGER_STRIPES.top) * DEG).toBeGreaterThan(20);
     // The ground with the cracks is below the horizon.
     expect(elevationOf(radius('enceladus'), away, 0)).toBeLessThan(0);
+  });
+});
+
+describe('the rain of Titan', () => {
+  it('is occasional, and starts and ends without a jump', () => {
+    // Lorenz (1993): drops of up to 9.5 mm fall at about 1.6 m/s.
+    expect(TITAN_RAIN.speed).toBeCloseTo(1.6);
+    let wet = 0;
+    let last = titanRain(0);
+    for (let t = 1; t <= 9000; t++) {
+      const rain = titanRain(t);
+      expect(Math.abs(rain - last)).toBeLessThan(0.05);
+      wet += rain > 0 ? 1 : 0;
+      last = rain;
+    }
+    expect(wet / 9000).toBeGreaterThan(0.15);
+    expect(wet / 9000).toBeLessThan(0.35);
   });
 });

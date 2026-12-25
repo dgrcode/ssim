@@ -85,3 +85,24 @@ export const TIGER_STRIPES = {
   /** The height in km at which the faint part of the plume ends. */
   top: 480,
 };
+
+/** Methane rain near the ground of Titan. The drops are large and fall slowly. */
+export const TITAN_RAIN = {
+  /** The speed of a drop in m/s (Lorenz 1993). */
+  speed: 1.6,
+  /** The diameter of a drop in m. */
+  size: 0.0095,
+  /** A shower can occur once in this time in game seconds, for `length` of it. It starts and ends slowly, in `ramp`. */
+  period: 900,
+  start: 420,
+  length: 240,
+  ramp: 45,
+};
+
+/** The strength of the rain of Titan at a game time, from 0 to 1. */
+export function titanRain(time: number): number {
+  const { period, start, length, ramp } = TITAN_RAIN;
+  const at = (((time % period) + period) % period) - start;
+  const t = Math.min(Math.max(Math.min(at, length - at) / ramp, 0), 1);
+  return t * t * (3 - 2 * t);
+}
