@@ -36,8 +36,35 @@ function setup() {
   };
   fly('orbit', 0);
   run(1);
-  return { camera, rig, fly, run };
+  return { ctx, camera, rig, fly, run };
 }
+
+describe('camera in space', () => {
+  it.each(['orbit', 'transfer', 'coast'] as const)('goes over the poles without a limit or a jump with %s', (mode) => {
+    const { camera, fly, run } = setup();
+    fly(mode, 0);
+    run(1);
+    const start = camera.quaternion.clone();
+    const step = Math.PI / 4 / 60;
+    const angles = Array.from({ length: 8 }, () => {
+      expect(run(1, { ...still, dragY: step / 0.005 })).toBeLessThan(step * 1.5);
+      return start.angleTo(camera.quaternion);
+    });
+    expect(angles[3]).toBeCloseTo(Math.PI, 1);
+    expect(angles[7]).toBeCloseTo(0, 1);
+  });
+
+  it('turns back gradually when a landing starts', () => {
+    const { ctx, camera, fly, run } = setup();
+    fly('orbit', 0);
+    run(2, { ...still, dragY: Math.PI / 4 / 0.005 / 60 });
+    ctx.state.phase = 'landing';
+    ctx.state.environment.altitude = 1e5;
+    expect(run(4)).toBeLessThan(0.2);
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    expect(up.dot(new Vector3(1, 0, 0))).toBeGreaterThan(0);
+  });
+});
 
 describe('camera in manual flight', () => {
   it('keeps the direction of the player', () => {

@@ -94,6 +94,8 @@ export class CameraRig {
   /** Rotation from the cockpit axes to the world axes. */
   readonly cockpitOrientation = new Quaternion();
   private orbit = { yaw: 0, pitch: ORBIT_PITCH, zoom: 1 };
+  /** True while the outside camera has no limit in its pitch. */
+  private turnsFreely = false;
   /** The distance in m from the camera to the captain on a surface. */
   private walkDistance = 5.5;
   private look = { yaw: 0, pitch: COCKPIT_PITCH };
@@ -373,21 +375,36 @@ export class CameraRig {
       pose.offset.set(0, 0, height * 1.6 * this.orbit.zoom).applyQuaternion(this.freeRotation).add(center);
       return;
     }
-    this.orbit.yaw += drag.yaw;
-    this.orbit.pitch = clamp(this.orbit.pitch + drag.pitch, -1.4, 1.2);
+    const landing = ctx.state.phase === 'landing';
+    this.orbit.pitch += drag.pitch;
+    if (ctx.state.phase === 'space') this.turnsFreely = true;
+    else this.limitPitch();
+    this.orbit.yaw += drag.yaw * Math.sign(Math.cos(this.orbit.pitch));
     const up = this.radialUp(ctx, ship.position, ship.referenceBody);
     if (this.heading.lengthSq() === 0) this.heading.set(0, 0, -1).applyQuaternion(ship.orientation);
     this.heading.projectOnPlane(up);
     if (this.heading.lengthSq() < 1e-6) this.heading.set(1, 0, 0).applyQuaternion(ship.orientation).projectOnPlane(up);
     this.heading.normalize();
     const flat = this.heading.clone().applyAxisAngle(up, this.orbit.yaw);
-    const landing = ctx.state.phase === 'landing';
-    const pitch = clamp(this.orbit.pitch + (landing ? LANDING_PITCH : 0), -1.4, 1.2);
+    const pitch = landing ? clamp(this.orbit.pitch + LANDING_PITCH, -1.4, 1.2) : this.orbit.pitch;
+    const above = up.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(flat, -Math.sin(pitch));
     const direction = flat.multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch));
     const { center, height } = this.stack(ctx);
     pose.offset.copy(center).addScaledVector(direction, -height * (landing ? 2.6 : 1.6) * this.orbit.zoom);
     if (ctx.state.phase === 'ascent') pose.offset.addScaledVector(up, -height * 0.3);
-    lookRotation(direction, up, pose.quaternion);
+    lookRotation(direction, above, pose.quaternion);
+  }
+
+  /** Keeps the outside camera away from the vertical direction. A camera that is upside down turns gradually to the limit. */
+  private limitPitch(): void {
+    const pitch = Math.atan2(Math.sin(this.orbit.pitch), Math.cos(this.orbit.pitch));
+    this.orbit.pitch = clamp(pitch, -1.4, 1.2);
+    const fromSpace = this.turnsFreely;
+    this.turnsFreely = false;
+    if (!fromSpace || pitch === this.orbit.pitch || !this.last) return;
+    this.from = this.last;
+    this.blend = 0;
+    this.around = true;
   }
 
   /** The position of a camera that stays on the ground. `start` gives its first position. */
