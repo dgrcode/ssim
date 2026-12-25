@@ -88,8 +88,25 @@ export class Quad {
     this.yaw = yaw;
     this.pitch = this.roll = this.steer = this.yawRate = this.pitchRate = this.rollRate = 0;
     this.position.set(x, world.ground(x, z), z);
+    this.lieOn(world);
     this.heights = null;
     for (let i = 0; i < 480; i++) this.step({ drive: 0, steer: 0, brake: true }, world, STEP);
+  }
+
+  /** Tilts the quad to the ground below its wheels, so that a slope does not throw it up. */
+  private lieOn(world: QuadWorld): void {
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    const heights = WHEEL_PLACES.map(([side, end]) => {
+      const lx = side * HALF_TRACK;
+      const lz = end * HALF_BASE;
+      return this.under(world, this.position.x + cos * lx + sin * lz, this.position.z - sin * lx + cos * lz);
+    });
+    const { along, across } = this.slope(heights);
+    const tilt = (rise: number) => Math.min(MAX_TILT, Math.max(-MAX_TILT, Math.atan(rise)));
+    this.pitch = tilt(along);
+    this.roll = tilt(across);
+    this.position.y = heights.reduce((sum, height) => sum + height, 0) / heights.length;
   }
 
   update(command: QuadCommand, world: QuadWorld, dt: number): void {
