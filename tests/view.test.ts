@@ -1,14 +1,15 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { textRun, textWidth } from '../src/view/strokeFont';
-import { formatElapsed, visorAreas } from '../src/view/visorHud';
+import { formatElapsed, TEMPERATURE_SCALE, visorAreas } from '../src/view/visorHud';
 import { rimAt, rimLine } from '../src/view/visorShape';
 import { BODIES } from '../src/space/bodies';
 import { keepOutsideCylinder } from '../src/view/clearance';
 import { createState } from '../src/core/state';
 import type { BodyData, BodyId, PersonType } from '../src/core/types';
 import { addCrew, assign, captainOf, changeAstronaut, defaultRoster, deleteAstronaut, deleteCrew, makeCaptain, MAX_CREW, parseRoster, peopleOf, recruit, unassign, type Roster } from '../src/view/roster';
-import { formatClock, formatDistance, formatDuration, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
+import { formatClock, formatDistance, formatDuration, formatGravity, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
+import { isHeldOrbit, orbitOf } from '../src/view/orbit';
 import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES, timeStepKey } from '../src/view/mapping';
 import { ARROW_GAP, isOccluded, layoutLabels, placeArrows, projectMarker, type LabelMemory, type Rect } from '../src/view/markers';
 import { gasFormula } from '../src/view/readouts';
@@ -595,5 +596,30 @@ describe('marks of moons', () => {
       last = new Set(ids(chooseMarks(marks, [], last)));
       expect([...last]).toEqual(['io']);
     }
+  });
+});
+
+describe('very small and very cold moons', () => {
+  it('shows a small gravity with more digits', () => {
+    expect(formatGravity(9.80665)).toEqual({ value: '1.00', unit: 'g' });
+    expect(formatGravity(1.62).value).toBe('0.17');
+    expect(formatGravity(0.62).value).toBe('0.063');
+    expect(formatGravity(0.0057).value).toBe('0.0006');
+    expect(formatGravity(0).value).toBe('0.00');
+  });
+
+  it('shows a temperature of 40 K, on the helmet scale too', () => {
+    expect(formatTemperature(40).value).toBe('-233');
+    expect(TEMPERATURE_SCALE.cold).toBeLessThan(38);
+  });
+
+  // Phobos: a radius of 11.08 km, and GM = 7.087e5 m³/s². An orbit of 1500 s at 5 km is faster than the escape speed.
+  it('knows that the autopilot holds an orbit that the gravity cannot hold', () => {
+    const radius = 16_080;
+    const at = (speed: number) => orbitOf(new Vector3(radius, 0, 0), new Vector3(0, 0, -speed), 7.087e5);
+    const held = at((2 * Math.PI * radius) / 1500);
+    expect(isHeldOrbit('orbit', held)).toBe(true);
+    expect(isHeldOrbit('manual', held)).toBe(false);
+    expect(isHeldOrbit('orbit', at(Math.sqrt(7.087e5 / radius)))).toBe(false);
   });
 });
