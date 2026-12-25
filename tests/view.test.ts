@@ -10,7 +10,7 @@ import type { PersonType } from '../src/core/types';
 import { addCrew, assign, captainOf, changeAstronaut, defaultRoster, deleteAstronaut, deleteCrew, makeCaptain, MAX_CREW, parseRoster, peopleOf, recruit, unassign, type Roster } from '../src/view/roster';
 import { formatClock, formatDistance, formatDuration, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
 import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES, timeStepKey } from '../src/view/mapping';
-import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers } from '../src/view/markers';
+import { ARROW_GAP, isOccluded, layoutLabels, placeArrows, projectMarker, type LabelMemory, type Rect } from '../src/view/markers';
 import { gasFormula } from '../src/view/readouts';
 import { nextFocus } from '../src/view/nav';
 import { cabinShake, outsideShake, shakeAngles } from '../src/view/shake';
@@ -92,7 +92,7 @@ describe('marker projection', () => {
   });
 
   it('keeps edge arrows apart', () => {
-    const [a, b, c] = spreadEdgeMarkers([{ x: 20, y: 200 }, { x: 20, y: 210 }, { x: 500, y: 20 }], vp);
+    const [a, b, c] = placeArrows([{ x: 20, y: 200 }, { x: 20, y: 210 }, { x: 500, y: 20 }], vp);
     expect(a).toEqual({ x: 20, y: 200 });
     expect(Math.abs(b!.y - a!.y)).toBeGreaterThanOrEqual(48);
     expect(b!.x).toBe(20);
@@ -104,13 +104,107 @@ describe('marker projection', () => {
     const blocked = [{ x: 520, y: 200, width: 200, height: 100 }];
     const rects = [...layoutLabels(requests, vp, 22, blocked).values()];
     expect(rects).toHaveLength(6);
-    const all = [...rects, ...blocked];
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j < all.length; j++) {
-        const [a, b] = [all[i]!, all[j]!];
-        expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+    expect(overlapping([...rects, ...blocked], rects.length)).toBe(0);
+  });
+
+  it('moves an edge arrow out of a blocked area', () => {
+    const panel = { x: 0, y: 400, width: 1000, height: 100 };
+    const [arrow] = placeArrows([{ x: 500, y: 460 }], vp, [panel]);
+    expect(arrow!.x).toBe(500);
+    expect(arrow!.y).toBeLessThan(panel.y);
+  });
+
+  it('leaves out a label that has no free position', () => {
+    const request = { id: 'a', x: 500, y: 250, width: 80, height: 30 };
+    expect(layoutLabels([request], vp, 22, [{ x: 0, y: 0, width: 1000, height: 500 }]).size).toBe(0);
+  });
+
+  it('keeps the offset of a label until a different position is much better', () => {
+    const memory: LabelMemory = new Map();
+    const request = (x: number) => [{ id: 'a', x, y: 250, width: 80, height: 30 }];
+    const offset = (x: number, blocked: readonly Rect[]) => layoutLabels(request(x), vp, 22, blocked, memory).get('a')!.x - x;
+    expect(offset(500, [{ x: 520, y: 200, width: 100, height: 100 }])).toBe(-102);
+    expect(offset(499, [])).toBe(-102);
+  });
+
+  it('moves a label that cannot stay as little as possible', () => {
+    const memory: LabelMemory = new Map();
+    const request = [{ id: 'a', x: 500, y: 250, width: 80, height: 30 }];
+    const before = layoutLabels(request, vp, 22, [], memory).get('a')!;
+    const after = layoutLabels(request, vp, 22, [{ x: 560, y: 200, width: 40, height: 100 }], memory).get('a')!;
+    expect(after).toEqual({ ...before, x: 480 });
+  });
+});
+
+/** The number of pairs that overlap, where the first rectangle of a pair is one of the first `count`. */
+function overlapping(rects: readonly Rect[], count: number): number {
+  let pairs = 0;
+  for (let i = 0; i < count; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      const [a, b] = [rects[i]!, rects[j]!];
+      if (a.x < b.x + b.width - 1e-6 && b.x < a.x + a.width - 1e-6 && a.y < b.y + b.height - 1e-6 && b.y < a.y + a.height - 1e-6) pairs++;
+    }
+  }
+  return pairs;
+}
+
+describe('marks of ten bodies', () => {
+  let seed = 1;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+  it.each([[1280, 720], [1920, 1080], [390, 844]])('never overlap each other or the interface at %d × %d', (width, height) => {
+    const size = { width, height, fov: 55 };
+    const narrow = width < 720;
+    const column = narrow ? 170 : 270;
+    const blocked = [
+      { x: 0, y: 0, width: column, height: 190 },
+      { x: width - column, y: 0, width: column, height: 190 },
+      { x: width - 180, y: 200, width: 168, height: 220 },
+      { x: 14, y: 150, width: 150, height: 28 },
+      { x: 0, y: height - 190, width, height: 190 },
+    ];
+    for (let turn = 0; turn < 200; turn++) {
+      const places = Array.from({ length: 10 }, () => projectMarker(
+        new Vector3(random() - 0.5, random() - 0.5, random() - 0.5), new Quaternion(), size, { left: 28, right: 28, top: 90, bottom: 130 }));
+      const edge = places.filter((p) => !p.onScreen);
+      const arrows = placeArrows(edge, size, blocked);
+      arrows.forEach((position, i) => Object.assign(edge[i]!, position));
+      const rings = places.map((p) => ({ x: p.x - 14, y: p.y - 14, width: 28, height: 28 }));
+      const requests = places.map((p, i) => ({ id: `${i}`, x: p.x, y: p.y, width: 100, height: 34 }));
+      const labels = [...layoutLabels(requests, size, 22, [...blocked, ...rings]).values()];
+      expect(overlapping([...labels, ...blocked, ...rings], labels.length)).toBe(0);
+      expect(labels.length).toBeGreaterThanOrEqual(narrow ? 8 : 10);
+      for (const label of labels) {
+        expect(label.x >= 0 && label.y >= 0 && label.x + label.width <= width && label.y + label.height <= height).toBe(true);
+      }
+      arrows.forEach((a, i) => {
+        for (const b of arrows.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(ARROW_GAP - 1e-6);
+      });
+    }
+  });
+
+  it('do not jump while the camera turns slowly', () => {
+    const size = { width: 1280, height: 720, fov: 55 };
+    const bodies = Array.from({ length: 10 }, () => new Vector3(random() - 0.5, (random() - 0.5) * 0.3, -0.6));
+    const blocked = [{ x: 500, y: 250, width: 280, height: 200 }];
+    const memory: LabelMemory = new Map();
+    const last = new Map<string, { dx: number; dy: number }>();
+    let jumps = 0;
+    for (let step = 0; step < 300; step++) {
+      const turned = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), step * 0.001);
+      const requests = bodies.map((body, i) => ({ ...projectMarker(body, turned, size, { left: 28, right: 28, top: 90, bottom: 130 }), id: `${i}`, width: 100, height: 34 }))
+        .filter((r) => r.onScreen);
+      const rects = layoutLabels(requests, size, 22, blocked, memory);
+      for (const { id, x, y } of requests) {
+        const rect = rects.get(id);
+        if (!rect) continue;
+        const now = { dx: rect.x - x, dy: rect.y - y };
+        const before = last.get(id);
+        if (before && Math.hypot(now.dx - before.dx, now.dy - before.dy) > 20) jumps++;
+        last.set(id, now);
       }
     }
+    expect(jumps).toBeLessThanOrEqual(10);
   });
 });
 

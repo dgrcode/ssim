@@ -5,12 +5,15 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameContext } from '../core/types';
 import { formatClock } from './format';
+import type { Rect } from './markers';
 import { buildReadouts, outsideGases, type Readout } from './readouts';
 
 export type ScreenId = 'environment' | 'navigation' | 'flight';
 
 const SCREEN_W = 640;
 const SCREEN_H = 400;
+/** The width and the height of a screen in m. */
+const SCREEN_SIZE = [0.47, 0.294] as const;
 const LIGHT = new Vector3(0.25, 0.8, 0.45).normalize();
 const LEVEL_COLOR = { normal: '#f2f3f5', warning: '#ffd23f', critical: '#ff9330', failure: '#ff5247' } as const;
 const LABEL = '#9aa0a6';
@@ -121,7 +124,7 @@ export class Cockpit {
       mount.rotation.set(-0.26, turn, 0, 'YXZ');
       const frame = new Mesh(new BoxGeometry(0.482, 0.306, 0.02), bezel);
       frame.position.z = -0.014;
-      const mesh = new Mesh(new PlaneGeometry(0.47, 0.294), new MeshBasicMaterial({ map: texture, toneMapped: false }));
+      const mesh = new Mesh(new PlaneGeometry(...SCREEN_SIZE), new MeshBasicMaterial({ map: texture, toneMapped: false }));
       mount.add(frame, mesh);
       this.group.add(mount);
       this.screens.push({ id, mesh, canvas, texture });
@@ -144,6 +147,23 @@ export class Cockpit {
     if (!this.group.visible) return null;
     const hit = this.ray(camera, x, y).intersectObjects(this.screens.map((s) => s.mesh))[0];
     return this.screens.find((s) => s.mesh === hit?.object)?.id ?? null;
+  }
+
+  /** The rectangles in CSS pixels around the screens that are in front of the camera. */
+  screenAreas(camera: PerspectiveCamera): Rect[] {
+    if (!this.group.visible) return [];
+    camera.updateMatrixWorld();
+    this.group.updateMatrixWorld(true);
+    const [width, height] = SCREEN_SIZE;
+    return this.screens.flatMap(({ mesh }) => {
+      const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => new Vector3((sx! * width) / 2, (sy! * height) / 2, 0).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse));
+      if (corners.some((c) => c.z >= 0)) return [];
+      for (const c of corners) c.applyMatrix4(camera.projectionMatrix);
+      const xs = corners.map((c) => ((c.x + 1) / 2) * innerWidth);
+      const ys = corners.map((c) => ((1 - c.y) / 2) * innerHeight);
+      const [x, y] = [Math.min(...xs), Math.min(...ys)];
+      return [{ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }];
+    });
   }
 
   /** True when a wall or a panel of the cockpit is at the point. */

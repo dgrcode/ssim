@@ -137,6 +137,7 @@
 
 .in-helmet .readouts { display: none; }
 .in-helmet .top { top: 104px; }
+body:has(.popup:not([hidden])) > select { visibility: hidden; }
 .in-helmet .dock { bottom: calc(6% + env(safe-area-inset-bottom)); }
 
 .stroke-text { display: none; overflow: visible; max-width: 100%; }
@@ -302,7 +303,8 @@ button.member-emblem:not(.on):hover { color: #b9bec6 !important; }
 }
 
 @media (max-width: 720px) {
-  .top { top: auto; bottom: 232px; max-width: calc(100% - 16px); }
+  .top, .in-helmet .top { top: auto; bottom: 232px; max-width: calc(100% - 16px); }
+  .in-helmet .top { bottom: 296px; }
   .chip, .alert { padding: 4px 8px; font-size: 10px; }
   .crash { top: 34%; }
 

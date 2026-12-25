@@ -100,57 +100,94 @@ function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+/** The offset of each label from its marker in the previous frame. */
+export type LabelMemory = Map<string, { dx: number; dy: number }>;
+
+/** The free space in px between a label or an arrow and the edge of the window. */
+const MARGIN = 4;
+/** A label stays at its offset until a different position is this much nearer to its marker, in px. */
+const STAY = 40;
+/** A label that must be farther than this from its marker is absent, in px. */
+const MAX_LEADER = 260;
+/** The box that an edge arrow needs, in px. */
+const ARROW = 32;
+/** The least distance between two edge arrows, in px. */
+export const ARROW_GAP = 48;
+
+const inside = (start: number, size: number, limit: number) => Math.min(Math.max(start, MARGIN), limit - size - MARGIN);
+
 /**
- * Finds a position for each label so that no two labels overlap. The first request has priority.
- * A label goes to the right, left, top, or bottom of its marker. If those are not free, it moves down or up.
+ * The free rectangle with the lowest cost. A free rectangle with the lowest cost touches the start position, the edge of the window,
+ * or a side of a taken rectangle, so the search uses only these positions.
  */
-export function layoutLabels(requests: readonly LabelRequest[], vp: { width: number; height: number }, defaultGap = 22, blocked: readonly Rect[] = []): Map<string, Rect> {
-  const placed: Rect[] = [...blocked];
-  const result = new Map<string, Rect>();
-  for (const { id, x, y, width, height, gap = defaultGap } of requests) {
-    const clamp = (rx: number, ry: number): Rect => ({
-      x: Math.min(Math.max(rx, 4), vp.width - width - 4),
-      y: Math.min(Math.max(ry, 4), vp.height - height - 4),
-      width,
-      height,
-    });
-    const candidates = [
-      clamp(x + gap, y - height / 2),
-      clamp(x - gap - width, y - height / 2),
-      clamp(x - width / 2, y - gap - height),
-      clamp(x - width / 2, y + gap),
-    ];
-    for (let step = 1; step <= 12; step++) {
-      candidates.push(clamp(x + gap, y - height / 2 + step * (height + 4)), clamp(x + gap, y - height / 2 - step * (height + 4)));
-      candidates.push(clamp(x - gap - width, y - height / 2 + step * (height + 4)), clamp(x - gap - width, y - height / 2 - step * (height + 4)));
+function cheapest(width: number, height: number, vp: { width: number; height: number }, taken: readonly Rect[], x: number, y: number, cost: (rect: Rect) => number): Rect | undefined {
+  const xs = [x, 0, vp.width, ...taken.flatMap((t) => [t.x - width, t.x + t.width])].map((v) => inside(v, width, vp.width));
+  const ys = [y, 0, vp.height, ...taken.flatMap((t) => [t.y - height, t.y + t.height])].map((v) => inside(v, height, vp.height));
+  let best: Rect | undefined;
+  let lowest = Infinity;
+  for (const left of xs) {
+    for (const top of ys) {
+      const rect = { x: left, y: top, width, height };
+      const value = cost(rect);
+      if (value >= lowest || taken.some((t) => overlaps(rect, t))) continue;
+      best = rect;
+      lowest = value;
     }
-    const rect = candidates.find((c) => !placed.some((p) => overlaps(c, p)));
-    if (!rect) continue;
-    placed.push(rect);
+  }
+  return best;
+}
+
+/** The distance from a point to the nearest point of a rectangle. */
+function distanceTo(x: number, y: number, rect: Rect): number {
+  return Math.hypot(Math.max(rect.x - x, 0, x - rect.x - rect.width), Math.max(rect.y - y, 0, y - rect.y - rect.height));
+}
+
+/**
+ * Finds a position for each label, so that no label overlaps another label or a blocked area. The first request has priority.
+ * A label goes to the right, left, top, or bottom of its marker, or to the nearest free position. A label without such a position is absent.
+ * With `memory`, a label keeps its offset from the previous call while that position stays good. A label that cannot stay moves as little as possible.
+ */
+export function layoutLabels(requests: readonly LabelRequest[], vp: { width: number; height: number }, defaultGap = 22, blocked: readonly Rect[] = [], memory?: LabelMemory): Map<string, Rect> {
+  const taken: Rect[] = [...blocked];
+  const result = new Map<string, Rect>();
+  const free = (rect: Rect) => !taken.some((t) => overlaps(rect, t));
+  for (const { id, x, y, width, height, gap = defaultGap } of requests) {
+    const at = (left: number, top: number): Rect => ({ x: inside(left, width, vp.width), y: inside(top, height, vp.height), width, height });
+    let rect = [at(x + gap, y - height / 2), at(x - gap - width, y - height / 2), at(x - width / 2, y - gap - height), at(x - width / 2, y + gap)].find(free)
+      ?? cheapest(width, height, vp, taken, x - width / 2, y - height / 2, (r) => distanceTo(x, y, r) + 0.01 * Math.hypot(r.x + width / 2 - x, r.y + height / 2 - y));
+    const last = memory?.get(id);
+    if (last) {
+      const same = at(x + last.dx, y + last.dy);
+      if (!free(same)) rect = cheapest(width, height, vp, taken, same.x, same.y, (r) => distanceTo(x, y, r) + Math.hypot(r.x - same.x, r.y - same.y)) ?? rect;
+      else if (!rect || distanceTo(x, y, same) <= distanceTo(x, y, rect) + STAY) rect = same;
+    }
+    if (!rect || distanceTo(x, y, rect) > MAX_LEADER) {
+      memory?.delete(id);
+      continue;
+    }
+    memory?.set(id, { dx: rect.x - x, dy: rect.y - y });
+    taken.push(rect);
     result.set(id, rect);
   }
   return result;
 }
 
 /**
- * Moves edge arrows along their edge, so that no two arrows are nearer than `gap`. The first point has priority.
+ * Moves edge arrows out of the blocked areas and away from each other, with preference for a move along the edge.
+ * The first point has priority. A point without a free position does not move.
  */
-export function spreadEdgeMarkers(points: readonly { x: number; y: number }[], vp: { width: number; height: number }, gap = 48): { x: number; y: number }[] {
-  const placed: { x: number; y: number }[] = [];
-  for (const point of points) {
+export function placeArrows(points: readonly { x: number; y: number }[], vp: { width: number; height: number }, blocked: readonly Rect[] = []): { x: number; y: number }[] {
+  const taken: Rect[] = [...blocked];
+  const half = ARROW / 2;
+  const reach = ARROW_GAP - half;
+  return points.map((point) => {
     const vertical = Math.min(point.x, vp.width - point.x) <= Math.min(point.y, vp.height - point.y);
-    const free = (x: number, y: number) =>
-      x >= 0 && x <= vp.width && y >= 0 && y <= vp.height && placed.every((p) => Math.hypot(p.x - x, p.y - y) >= gap);
-    let next = { ...point };
-    for (let step = 0; step <= 2 * points.length; step++) {
-      const shift = Math.ceil(step / 2) * gap * (step % 2 ? 1 : -1);
-      const candidate = vertical ? { x: point.x, y: point.y + shift } : { x: point.x + shift, y: point.y };
-      if (free(candidate.x, candidate.y)) {
-        next = candidate;
-        break;
-      }
-    }
-    placed.push(next);
-  }
-  return placed;
+    const rect = cheapest(ARROW, ARROW, vp, taken, point.x - half, point.y - half, (r) => {
+      const [dx, dy] = [Math.abs(r.x + half - point.x), Math.abs(r.y + half - point.y)];
+      return vertical ? 2 * dx + dy : dx + 2 * dy;
+    });
+    const next = rect ? { x: rect.x + half, y: rect.y + half } : { ...point };
+    taken.push({ x: next.x - reach, y: next.y - reach, width: 2 * reach, height: 2 * reach });
+    return next;
+  });
 }

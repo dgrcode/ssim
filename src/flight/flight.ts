@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { BOOSTER_HEIGHT, directionFromLatLon, SITES, type Site } from '../core/sites';
-import type { BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } from '../core/types';
+import type { BodyData, BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } from '../core/types';
 import { ascentOrientation, ascentPosition, planAscent, type AscentPlan } from './ascent';
 import { sampleAtmosphere } from './atmosphere';
 import { createBooster, RETURN_FUEL } from './booster';
@@ -20,6 +20,17 @@ import {
 
 /** Deceleration of the safety system in m/s². */
 const SAFETY_ACCELERATION = 50;
+/** The longest time in game seconds of the vertical braking of a safety stop, above a body without a solid surface. */
+const SAFETY_STOP_TIME = 60;
+/** The speed in m/s at which the nose is 45° from the vertical during a safety stop. */
+const BRAKE_ATTITUDE_SPEED = 200;
+/** The real seconds after a manual rotation, before the safety system turns the ship again. */
+const RELEVEL_DELAY = 8;
+
+/** The deceleration in m/s² with which the safety system stops a fall at `speed` m/s. */
+function safetyDeceleration(body: BodyData, speed: number): number {
+  return body.hasSolidSurface ? SAFETY_ACCELERATION : Math.max(SAFETY_ACCELERATION, speed / SAFETY_STOP_TIME);
+}
 
 /** An orbit around a body. `u` is the direction at angle 0, and `rate` is in rad/s around `normal`. */
 interface Orbit {
@@ -44,8 +55,11 @@ type Mode =
   | { kind: 'fast'; path: TransferPath; s: number; ramp: number; speed: number; brake: { length: number; keep: number; x: number; speed: number } | null }
   /** Manual flight and coasting. */
   | { kind: 'free'; body: BodyId; position: Vector3; velocity: Vector3 }
-  /** The safety system holds the ship above a surface. The position and velocity are body-fixed. */
-  | { kind: 'hold'; body: BodyId; position: Vector3; velocity: Vector3 }
+  /**
+   * The safety system holds the ship above a surface. The position and velocity are body-fixed.
+   * `deceleration` is in m/s². `idle` is the real time since the last manual rotation.
+   */
+  | { kind: 'hold'; body: BodyId; position: Vector3; velocity: Vector3; deceleration: number; idle: number }
   /** The orbit changes so that it ends at the start point of the descent. */
   | ({ kind: 'prep'; turn: Quaternion; t: number; duration: number } & Orbit)
   | { kind: 'descent'; body: BodyId; descent: Descent; t: number };
@@ -465,7 +479,7 @@ export function createFlight(ctx: GameContext) {
         ship.position.copy(bodyPosition(ctx, mode.body)).add(local);
         ship.velocity.copy(mode.velocity).applyQuaternion(attitude).add(bodyVelocity(ctx, mode.body))
           .add(new Vector3().crossVectors(spinVector(ctx, mode.body), local));
-        ship.throttle = 0.3;
+        ship.throttle = mode.velocity.length() > 50 ? 1 : 0.3;
         ship.autopilot = 'hold';
         break;
       }
@@ -516,7 +530,7 @@ export function createFlight(ctx: GameContext) {
       const radius = position.length();
       const gap = radius - data.radius - floorAltitude(data);
       const climb = velocity.dot(position) / radius;
-      if ((gap <= 1 && climb <= 0) || (climb < 0 && climb * climb > 2 * SAFETY_ACCELERATION * gap)) {
+      if ((gap <= 1 && climb <= 0) || (climb < 0 && climb * climb > 2 * safetyDeceleration(data, -climb) * gap)) {
         mode = { kind: 'free', body, position, velocity };
         startHold(left);
         return;
@@ -545,21 +559,31 @@ export function createFlight(ctx: GameContext) {
     const time = state.time - dt;
     const toFixed = bodyOrientation(ctx, mode.body, time).invert();
     const surface = mode.velocity.clone().sub(new Vector3().crossVectors(spinVector(ctx, mode.body, time), mode.position));
-    mode = { kind: 'hold', body: mode.body, position: mode.position.clone().applyQuaternion(toFixed), velocity: surface.applyQuaternion(toFixed) };
+    const data = bodies[mode.body];
+    const radius = mode.position.length();
+    const fall = Math.max(0, -mode.velocity.dot(mode.position) / radius);
+    const gap = Math.max(1, radius - data.radius - floorAltitude(data));
+    const deceleration = data.hasSolidSurface
+      ? SAFETY_ACCELERATION
+      : Math.max(safetyDeceleration(data, fall), fall ** 2 / (2 * gap));
+    mode = {
+      kind: 'hold', body: mode.body, position: mode.position.clone().applyQuaternion(toFixed), velocity: surface.applyQuaternion(toFixed),
+      deceleration, idle: RELEVEL_DELAY,
+    };
     state.ship.crashIndicator = true;
     advanceHold(dt);
   }
 
   function advanceHold(dt: number) {
     if (mode.kind !== 'hold') return;
-    const { position, velocity } = mode;
+    const { position, velocity, deceleration } = mode;
     const floor = bodies[mode.body].radius + floorAltitude(bodies[mode.body]);
     for (let left = dt; left > 1e-9; ) {
       const h = Math.min(left, 0.5);
       left -= h;
       const up = position.clone().normalize();
       const climb = velocity.dot(up);
-      const limited = Math.max(climb, -Math.sqrt(2 * SAFETY_ACCELERATION * Math.max(0, position.length() - floor)));
+      const limited = Math.max(climb, -Math.sqrt(2 * deceleration * Math.max(0, position.length() - floor)));
       velocity.addScaledVector(up, -climb).multiplyScalar(Math.exp(-h / 2)).addScaledVector(up, Math.min(limited, 0));
       position.addScaledVector(velocity, h);
       if (position.length() < floor) {
@@ -626,6 +650,9 @@ export function createFlight(ctx: GameContext) {
           goFree(mode.body, false);
           return advanceFree(dt.game);
         }
+        state.ship.orientation.premultiply(
+          bodyOrientation(ctx, mode.body).multiply(bodyOrientation(ctx, mode.body, state.time - dt.game).invert()),
+        );
         return advanceHold(dt.game);
       case 'prep': {
         mode.t += dt.game;
@@ -690,11 +717,32 @@ export function createFlight(ctx: GameContext) {
       else if (mode.kind !== 'free' && mode.kind !== 'hold') goFree(state.ship.referenceBody, false);
     }
     const manual = state.phase === 'space' && (mode.kind === 'free' || mode.kind === 'hold');
-    if (manual) turnShip(new Vector3(-pitch, roll, yaw).multiplyScalar(TURN_RATE), dt.real);
-    else {
+    if (manual) {
+      let wanted = new Vector3(-pitch, roll, yaw).multiplyScalar(TURN_RATE);
+      if (mode.kind === 'hold') {
+        mode.idle = Math.max(Math.abs(pitch), Math.abs(yaw), Math.abs(roll)) > 0.05 ? 0 : mode.idle + dt.real;
+        if (!manualInput && mode.idle >= RELEVEL_DELAY) wanted = holdRotation(mode);
+      }
+      turnShip(wanted, dt.real);
+    } else {
       spin.set(0, 0, 0);
       state.ship.thrusters.set(0, 0, 0);
     }
+  }
+
+  /**
+   * The rotation speed in rad/s, in local axes, that turns the engines against the motion of a safety stop.
+   * At low speed the nose points up.
+   */
+  function holdRotation({ body, position, velocity }: Extract<Mode, { kind: 'hold' }>): Vector3 {
+    const nose = new Vector3(0, 1, 0);
+    const target = position.clone().setLength(BRAKE_ATTITUDE_SPEED).sub(velocity).normalize()
+      .applyQuaternion(bodyOrientation(ctx, body))
+      .applyQuaternion(state.ship.orientation.clone().invert());
+    const angle = nose.angleTo(target);
+    const axis = nose.cross(target);
+    if (axis.lengthSq() < 1e-12) axis.set(1, 0, 0);
+    return axis.setLength(Math.min(TURN_RATE, Math.sqrt(TURN_ACCELERATION * angle), 2 * angle));
   }
 
   /** Turns the ship with its thrusters, until its rotation speed is `wanted` rad/s in local axes. */
