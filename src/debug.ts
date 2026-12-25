@@ -131,7 +131,7 @@ export function startDebug(ctx: GameContext, flight: GameModule): void {
 
   const list = document.createElement('select');
   list.setAttribute('aria-label', 'Debug start');
-  list.style.cssText = 'position:fixed;left:14px;top:50%;z-index:10;padding:6px 8px;color:#d5d9df;background:#07080a;border:1px solid #3a3f47;font:500 11px system-ui';
+  list.style.cssText = `position:fixed;left:14px;top:${innerWidth < 720 ? '150px' : '50%'};z-index:10;padding:6px 8px;color:#d5d9df;background:#07080a;border:1px solid #3a3f47;font:500 11px system-ui`;
   for (const place of STARTS) list.add(new Option(`DEBUG: ${place.toUpperCase().replace('-', ' ')}`, place, false, place === start));
   list.addEventListener('change', () => location.assign(`?at=${list.value}`));
   document.body.append(list);

@@ -3,7 +3,7 @@ import { BOOSTER_HEIGHT, SHIP_HEIGHT } from '../core/sites';
 import type { GameContext } from '../core/types';
 import { el, setHtml } from './dom';
 import { formatFarDistance, formatSpeed } from './format';
-import { isOccluded, layoutLabels, projectMarker, spreadEdgeMarkers, type Insets, type Rect } from './markers';
+import { isOccluded, layoutLabels, placeArrows, projectMarker, type Insets, type LabelMemory, type Rect } from './markers';
 import { textSvg } from './strokeFont';
 
 interface Mark {
@@ -37,6 +37,7 @@ export class MarkerLayer {
   private root: HTMLElement;
   private lines: SVGSVGElement;
   private marks = new Map<string, Mark>();
+  private memory: LabelMemory = new Map();
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'markers', parent);
@@ -82,7 +83,8 @@ export class MarkerLayer {
   }
 
   /**
-   * `blocked` are the areas of panels that labels must not cover.
+   * A body that is in view has a mark. Out of view, only the target, the reference body, its parent, the Sun, and Earth have one.
+   * `blocked` are the areas of the interface that labels and edge arrows must not cover.
    * `covered` is true for a screen point behind a part of the cockpit.
    * `projected` draws the marks as light on a glass. `edges` is the space between the edge arrows and the window.
    */
@@ -109,31 +111,31 @@ export class MarkerLayer {
     all.sort((a, b) => Number(b.id === state.target) - Number(a.id === state.target) || a.relative.length() - b.relative.length());
 
     const up = state.phase === 'surface' ? ephemeris.position(state.ship.referenceBody, state.time, new Vector3()).sub(state.captain.position).normalize().negate() : null;
-    const places = all.map(({ relative }) => projectMarker(relative, camera.quaternion, vp, insets, up));
-    const edge = places.filter((p, i) => !p.onScreen && all[i]!.relative.length() - all[i]!.radius >= all[i]!.radius * 0.6);
-    for (const p of edge) {
-      const panel = blocked.find((r) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height);
-      if (!panel) continue;
-      if (projected) p.y = panel.y + panel.height + 24;
-      else p.x = p.x > vp.width / 2 ? panel.x - 20 : panel.x + panel.width + 20;
-    }
-    spreadEdgeMarkers(edge, vp).forEach((position, i) => Object.assign(edge[i]!, position));
+    const home = state.ship.referenceBody;
+    const important = new Set<string | null | undefined>([state.target, home, bodies[home].parent, 'sun', 'earth']);
+    const marked = all.flatMap((body) => {
+      const { relative, radius } = body;
+      const p = projectMarker(relative, camera.quaternion, vp, insets, up);
+      const distance = body.distance ?? relative.length() - radius;
+      const hider = all.find((o) => o !== body && o.radius > 0 && isOccluded(relative, o.relative, o.radius));
+      const inView = p.onScreen && !hider && !covered(p.x, p.y);
+      if (distance < radius * 0.6 || (radius > 0 && !inView && !important.has(body.id))) {
+        if (this.marks.has(body.id)) this.show(this.mark(body.id), false);
+        this.memory.delete(body.id);
+        return [];
+      }
+      return [{ body, p, distance, hider, dim: !!hider || (p.onScreen && !inView) }];
+    });
+    const edge = marked.filter(({ p }) => !p.onScreen).map(({ p }) => p);
+    placeArrows(edge, vp, blocked).forEach((position, i) => Object.assign(edge[i]!, position));
 
     const shown: { id: string; x: number; y: number; reach: number }[] = [];
     const requests = [];
-    for (const [index, body] of all.entries()) {
+    for (const { body, p, distance, hider, dim } of marked) {
       const { relative } = body;
       const mark = this.mark(body.id);
-      const distance = body.distance ?? relative.length() - body.radius;
-      if (distance < body.radius * 0.6) {
-        this.show(mark, false);
-        continue;
-      }
       const note = body.note ?? formatFarDistance(distance);
-      const p = places[index]!;
-      const hider = all.find((o) => o !== body && o.radius > 0 && isOccluded(relative, o.relative, o.radius));
       const isTarget = state.target === body.id;
-      const dim = !!hider || (p.onScreen && covered(p.x, p.y));
       this.show(mark, true);
       const angular = Math.asin(Math.min(1, body.radius / relative.length()));
       const apparent = (Math.tan(angular) * vp.height) / Math.tan((vp.fov * Math.PI) / 360);
@@ -152,7 +154,7 @@ export class MarkerLayer {
     }
 
     const rings = requests.map((r) => ({ x: r.x - 14, y: r.y - 14, width: 28, height: 28 }));
-    const rects = layoutLabels(requests, vp, 22, [...blocked, ...rings]);
+    const rects = layoutLabels(requests, vp, 22, [...blocked, ...rings], this.memory);
     for (const { id, x, y, reach } of shown) {
       const mark = this.mark(id);
       const rect = rects.get(id);
