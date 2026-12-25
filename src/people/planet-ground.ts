@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, Vector2, Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
-import { attribute, Fn, mix, normalize, normalLocal, positionGeometry, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, Fn, mix, normalize, normalLocal, positionGeometry, positionLocal, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import type { Site } from '../core/sites';
 import { Anchored } from './anchored';
 import type { litMaterial } from './materials';
@@ -13,6 +13,8 @@ import { createTerrain, nextCenter, type Place, type Terrain } from './terrain-h
 const FADE_START = 0.68;
 /** The part of the radius that is always in the opaque mesh, also when the player is not at the center. */
 const OPAQUE = FADE_START - 0.05;
+/** A body with a radius in m below this value has ground normals that include the curve of the body. */
+const CURVED_LIGHT = 1.5e6;
 /** The time in ms for each frame in which the ground around the player is calculated. */
 const BUDGET = 3;
 /** When the player is farther than this from the center in m, the ground is calculated at once. */
@@ -37,6 +39,8 @@ export interface PlanetLook {
   pad(x: number, z: number): number;
   /** The loose objects on the ground. `place` is the same as in `Sheet`. */
   kinds(place: Node<'vec3'>, terrain: Terrain): Kind[];
+  /** The radius in m of the visible ground around the player. The default is `EXTENT`. */
+  extent?: number;
   /** The heights in m of the camera between which the ground fades into the planet. */
   fade: readonly [number, number];
   /** The look of marks in the ground, for a body with loose ground. */
@@ -89,8 +93,10 @@ class SheetMesh {
     const slope = mix(attribute<'vec2'>('aSlopeBefore', 'vec2'), attribute<'vec2'>('aSlopeNow', 'vec2'), blend);
     const color = mix(attribute<'vec3'>('aColorBefore', 'vec3'), attribute<'vec3'>('aColorNow', 'vec3'), blend);
     const away = (at: Node<'vec2'>) => at.sub(focus).length().div(terrain.extent);
+    // On a small body, the light must follow the curve of the ground.
+    const bend = terrain.radius < CURVED_LIGHT ? p.div(terrain.radius) : vec2(0, 0);
     const position = Fn(() => {
-      const lean = slope.toVar();
+      const lean = slope.add(bend).toVar();
       normalLocal.assign(normalize(vec3(lean.x, lean.dot(lean).oneMinus().max(0).sqrt(), lean.y)));
       const height = relief.mul(smoothstep(0.75, 0.98, away(p)).oneMinus());
       return vec3(p.x, height.sub(p.dot(p).div(2 * terrain.radius)).sub(SINK), p.y);
@@ -130,9 +136,9 @@ export function createPlanetGround(site: Site, radius: number, lowQuality: boole
   const focus = uniform(new Vector2());
   const offset = uniform(new Vector3());
   const place = positionLocal.add(offset);
-  const terrain = createTerrain(site, radius, look.ground.relief);
+  const terrain = createTerrain(site, radius, look.ground.relief, look.extent);
   const sheets = [look.ground, ...(look.sea ? [look.sea] : [])].map((sheet, i) => {
-    const grid = new TerrainGrid(i === 0 ? terrain : createTerrain(site, radius, sheet.relief), lowQuality ? 224 : 384, sheet.paint);
+    const grid = new TerrainGrid(i === 0 ? terrain : createTerrain(site, radius, sheet.relief, look.extent), lowQuality ? 224 : 384, sheet.paint);
     return new SheetMesh(grid, sheet, place, focus, presence);
   });
   const { grid } = sheets[0]!;

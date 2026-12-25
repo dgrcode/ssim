@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Quad, QUAD_REVERSE, QUAD_SPEED, type QuadCommand, type QuadWorld } from '../src/people/quad';
+import { quadGravity } from '../src/people/physics';
 import { RockField } from '../src/people/rock-field';
 import { STRUCTURES } from '../src/people/surface';
 import { SOILS } from '../src/people/soils';
@@ -143,7 +144,7 @@ describe('rock field', () => {
 
 describe.each(Object.keys(SOILS) as BodyId[])('quad on %s', (body) => {
   const { mu, radius } = BODIES[body];
-  const world: QuadWorld = { gravity: mu / (radius * radius), ground: () => 0 };
+  const world: QuadWorld = { gravity: quadGravity(mu / (radius * radius)), ground: () => 0 };
 
   it('rests on its wheels, drives 100 m, and stops', () => {
     const quad = parked(world);

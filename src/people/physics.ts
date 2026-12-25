@@ -22,6 +22,13 @@ export interface WalkCommand {
   jump: boolean;
 }
 
+/** The least downward acceleration in m/s² of a walker and of the quad. The gas jets of the suit and of the quad add it to a weak gravity. */
+const WALK_PULL = 0.5;
+const QUAD_PULL = 1.3;
+
+export const walkGravity = (gravity: number) => Math.max(gravity, WALK_PULL);
+export const quadGravity = (gravity: number) => Math.max(gravity, QUAD_PULL);
+
 /** The speed in m/s that a jump starts with. It is the same on all bodies, so low gravity gives high jumps. */
 export const JUMP_SPEED = 2.4;
 

@@ -46,7 +46,7 @@ export function buildReadouts(state: GameState, bodies: Record<BodyId, BodyData>
       env.targetDistance === null ? text('—') : formatDistance(env.targetDistance),
     ),
     arrival: make('arrival', 'arrival', 'ETA', text(formatDuration(env.arrivalTime))),
-    escape: make('escape', 'takeoff', env.speed < escape ? `Speed to leave · ${body.name}` : `Leaving · ${body.name}`, formatSpeed(escape)),
+    escape: make('escape', 'takeoff', env.speed < escape || state.ship.autopilot === 'orbit' ? `Speed to leave · ${body.name}` : `Leaving · ${body.name}`, formatSpeed(escape)),
     radio: make('radio', 'radio', 'Signal delay · Earth', text(formatDuration(env.radioDelay))),
   };
 }

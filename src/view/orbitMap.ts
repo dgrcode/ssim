@@ -1,12 +1,17 @@
 import { Vector3 } from 'three';
-import type { BodyId, GameContext } from '../core/types';
+import type { GameContext } from '../core/types';
 import { el, setHtml } from './dom';
 import { formatDistance, formatDuration } from './format';
 import { orbitPath, orbitPeriod, shipOrbit, sinkTitle, timeToReach, type OrbitStatus } from './orbit';
 
 /** The radius of the map in its own units. */
 const SIZE = 100;
-const COLORS: Partial<Record<BodyId, string>> = { sun: '#ffcf6b', earth: '#4a86cf', moon: '#a8a6a1', mars: '#c1693f', mercury: '#9d8f80', venus: '#e8c787', jupiter: '#c39a74', saturn: '#d9c08a', uranus: '#9fd3da', neptune: '#5d86c9' };
+/** The color of each body, on the map and in the target list. */
+export const COLORS: Partial<Record<string, string>> = { sun: '#ffcf6b', earth: '#4a86cf', moon: '#a8a6a1', mars: '#c1693f', mercury: '#9d8f80', venus: '#e8c787', jupiter: '#c39a74', saturn: '#d9c08a', uranus: '#9fd3da', neptune: '#5d86c9',
+  phobos: '#8a7a6c', deimos: '#b0a08c', io: '#e6cf55', europa: '#d9cbb0', ganymede: '#a2968a', callisto: '#857867', mimas: '#c4c4c4', enceladus: '#eef6fa', tethys: '#d6d8d6', dione: '#bdbcb8', rhea: '#a9a7a2', titan: '#d69a3c', iapetus: '#a08a6e', miranda: '#a7adb3', ariel: '#c3c6c9', umbriel: '#80838a', titania: '#b3a49a', oberon: '#a3877d', triton: '#d8b9b4', pluto: '#d9b38c', charon: '#9a938e',
+};
+/** The least radius of the body on the map, so that a very small moon stays visible. */
+const LEAST_BODY = 4;
 const TITLES: Record<OrbitStatus, string> = { stable: 'Stable orbit', impact: 'Impact', air: 'Enters atmosphere', leaving: 'Leaving', guided: 'Autopilot' };
 
 /** A round map of the nearest body and of the orbit of the ship. The view is perpendicular to the orbit. */
@@ -29,7 +34,7 @@ export class OrbitMap {
     const near = (phase === 'space' || phase === 'landing') && ship.fastTravel === 0 ? shipOrbit(ctx) : null;
     this.root.hidden = !near;
     if (!near) return;
-    const { body, center, position, velocity, orbit, air, status } = near;
+    const { body, center, position, velocity, orbit, held, air, status } = near;
     this.root.dataset.status = status;
 
     const far = Math.max(orbit.distance, Math.min(orbit.highest, Math.max(4 * body.radius, 2 * orbit.distance)), 1.1 * body.radius);
@@ -48,7 +53,7 @@ export class OrbitMap {
     const here = onMap(position);
     const ahead = onMap(velocity);
     const heading = (Math.atan2(ahead.y, ahead.x) * 180) / Math.PI;
-    const size = body.radius * scale;
+    const size = Math.max(body.radius * scale, LEAST_BODY);
     const sun = body.id === 'sun' ? null : onMap(ctx.ephemeris.position('sun', time, new Vector3()).sub(center));
     const night = sun && `<path class="night" transform="rotate(${f((Math.atan2(sun.y, sun.x) * 180) / Math.PI)})" d="M0 ${f(-size)}A${f(size)} ${f(size)} 0 0 0 0 ${f(size)}Z"/>`;
     const end = status === 'impact' ? path[path.length - 1] : null;
@@ -67,7 +72,8 @@ export class OrbitMap {
     const title = impact !== null ? `Impact in ${formatDuration(impact)}` : status === 'leaving' ? `Leaving · ${body.name}` : sink ?? TITLES[status];
     const lowest = status === 'impact' || sink || status === 'guided' || (status === 'leaving' && orbit.angle > 0) ? '' : `<span>Lowest ${height(orbit.lowest)}</span>`;
     const highest = status === 'leaving' || status === 'guided' || !Number.isFinite(orbit.highest) ? '' : `<span>Highest ${height(orbit.highest)}</span>`;
-    const period = status === 'stable' ? `<span>One orbit ${formatDuration(orbitPeriod(orbit))}</span>` : '';
+    const turn = status === 'stable' ? orbitPeriod(orbit) : held;
+    const period = turn === null ? '' : `<span>One orbit ${formatDuration(turn)}</span>`;
     setHtml(this.text, `<b>${title}</b>${highest}${lowest}${period}`);
   }
 }

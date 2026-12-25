@@ -56,6 +56,9 @@ export const hudScale = (width: number, height: number) => Math.min(1.5, Math.ma
 /** The distances from the rim to the frame line, the scales and the data, for the scale 1. */
 const INSET = { frame: 36, scale: 49, data: 64 };
 
+/** The ends of the temperature scale in K. The cold end is below the night on the coldest moons. */
+export const TEMPERATURE_SCALE = { cold: 33, hot: 423 };
+
 /** The top of the data at the sides, for the scale 1. */
 const TOP = 96;
 
@@ -186,7 +189,7 @@ export function drawVisorHud(g: CanvasRenderingContext2D, width: number, height:
     }
   }
 
-  const [cold, hot] = [73, 423];
+  const [cold, hot] = [TEMPERATURE_SCALE.cold, TEMPERATURE_SCALE.hot];
   scale(-1, (data.temperature - cold) / (hot - cold), [0, (273 - cold) / (hot - cold), 1], LEVEL[r.temperature.level]);
   scale(1, data.gravity / (2 * 9.80665), [0, 0.5, 1], LEVEL.normal);
 

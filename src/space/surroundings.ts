@@ -1,3 +1,4 @@
+import { MOON_IDS, MOON_LOOKS, type MoonId } from '../core/moons';
 import type { BodyId } from '../core/types';
 
 type Rgb = readonly [number, number, number];
@@ -24,7 +25,18 @@ export interface Surroundings {
 
 const NO_SKY = { sky: [0, 0, 0], haze: [0, 0, 0], ground: [0, 0, 0], nightSky: [0, 0, 0], fade: [5000, 90000] } as const;
 
+/** The bodies without air of `MOON_LOOKS` reflect the color of their surface. */
+function airless(id: MoonId): Surroundings {
+  const [red, green, blue] = MOON_LOOKS[id].color.map((c) => (c / 255) ** 2.2);
+  return { ...NO_SKY, albedo: [red!, green!, blue!], bounce: 0.6, night: 0.12, groundNight: 0.04 };
+}
+
 export const SURROUNDINGS: Record<Exclude<BodyId, 'sun'>, Surroundings> = {
+  ...(Object.fromEntries(MOON_IDS.map((id) => [id, airless(id)])) as Record<MoonId, Surroundings>),
+  titan: {
+    albedo: [0.3, 0.18, 0.06], bounce: 0.8, night: 0.1, groundNight: 0.16,
+    sky: [0.75, 0.43, 0.15], haze: [0.3, 0.17, 0.05], ground: [0.16, 0.1, 0.05], nightSky: [0.04, 0.024, 0.01], fade: [120000, 300000],
+  },
   earth: {
     albedo: [0.12, 0.17, 0.28], bounce: 0.8, night: 0.1, groundNight: 0.1,
     sky: [0.3, 0.5, 0.95], haze: [0.35, 0.35, 0.35], ground: [0.2, 0.16, 0.12], nightSky: [0.06, 0.08, 0.13], fade: [5000, 90000],

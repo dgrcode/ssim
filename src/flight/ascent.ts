@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { BodyId, GameContext } from '../core/types';
 import { hermite, hermiteIntegral, lookOrientation, rotated, smoothstep } from './math';
-import { bodyOrientation, spinVector } from './world';
+import { bodyOrientation, orbitRate, spinVector } from './world';
 
 /** Reference ascent: time in s, altitude, climb rate, surface speed, acceleration, pitch from vertical in degrees. */
 type Keys = readonly (readonly [number, number, number, number, number, number])[];
@@ -70,7 +70,7 @@ export function planAscent(ctx: GameContext, body: BodyId, origin: Vector3, upri
     duration: profileOf(body).at(-1)![0] * (altitude < 150000 ? 0.85 : 1),
     altitude,
     groundSpeed: new Vector3().crossVectors(spinVector(ctx, body), origin).dot(east),
-    orbitSpeed: Math.sqrt(data.mu / (data.radius + altitude)),
+    orbitSpeed: orbitRate(data, data.radius + altitude) * (data.radius + altitude),
   };
 }
 

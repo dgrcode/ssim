@@ -130,7 +130,21 @@ export function orbitStatus(orbit: Orbit, { radius, air, influence, solid = true
 const NEAR = 30;
 const GUIDED = new Set(['transfer', 'landing', 'ascent', 'hold']);
 
-/** The orbit of the ship around its reference body, or `null` when the ship is far from that body. */
+/** A body is the reference body up to this distance from its center at least, in radii of the body. */
+const LEAST_INFLUENCE = 3;
+
+/**
+ * True when the autopilot holds an orbit that the gravity of the body cannot hold: a coasting ship with this velocity leaves.
+ * This occurs at a very small moon.
+ */
+export function isHeldOrbit(autopilot: string, orbit: Orbit): boolean {
+  return autopilot === 'orbit' && orbit.eccentricity >= 1;
+}
+
+/**
+ * The orbit of the ship around its reference body, or `null` when the ship is far from that body.
+ * For a held orbit, `orbit` is the circle through the ship, and `held` is the time of one turn in s. `held` is `null` for all other orbits.
+ */
 export function shipOrbit({ state, bodies, ephemeris }: GameContext) {
   const { ship, time } = state;
   const body = bodies[ship.referenceBody];
@@ -138,9 +152,15 @@ export function shipOrbit({ state, bodies, ephemeris }: GameContext) {
   const position = ship.position.clone().sub(center);
   if (position.length() > NEAR * body.radius) return null;
   const velocity = ship.velocity.clone().sub(ephemeris.velocity(body.id, time, new Vector3()));
-  const orbit = orbitOf(position, velocity, body.mu);
+  let orbit = orbitOf(position, velocity, body.mu);
+  let held: number | null = null;
+  if (isHeldOrbit(ship.autopilot, orbit)) {
+    const sideways = velocity.clone().projectOnPlane(position.clone().normalize());
+    held = (2 * Math.PI * position.length()) / sideways.length();
+    orbit = orbitOf(position, sideways.setLength(Math.sqrt(body.mu / position.length())), body.mu);
+  }
   const parent = body.parent && bodies[body.parent];
-  const influence = parent ? ephemeris.position(parent.id, time, new Vector3()).distanceTo(center) * (body.mu / parent.mu) ** 0.4 : Infinity;
+  const influence = parent ? Math.max(ephemeris.position(parent.id, time, new Vector3()).distanceTo(center) * (body.mu / parent.mu) ** 0.4, LEAST_INFLUENCE * body.radius) : Infinity;
   const air = body.radius + (body.atmosphere?.top ?? 0);
-  return { body, center, position, velocity, orbit, air, status: orbitStatus(orbit, { radius: body.radius, air, influence, solid: body.hasSolidSurface }, GUIDED.has(ship.autopilot)) };
+  return { body, center, position, velocity, orbit, held, air, status: orbitStatus(orbit, { radius: body.radius, air, influence, solid: body.hasSolidSurface }, held !== null || GUIDED.has(ship.autopilot)) };
 }

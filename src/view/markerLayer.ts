@@ -3,6 +3,7 @@ import { BOOSTER_HEIGHT, SHIP_HEIGHT } from '../core/sites';
 import type { GameContext } from '../core/types';
 import { el, setHtml } from './dom';
 import { formatFarDistance, formatSpeed } from './format';
+import { canHaveMark, chooseMarks, importantMarks } from './markRank';
 import { isOccluded, layoutLabels, placeArrows, projectMarker, type Insets, type LabelMemory, type Rect } from './markers';
 import { textSvg } from './strokeFont';
 
@@ -32,12 +33,18 @@ const SHIP_MARK_FROM = 60;
 /** The gap in m between the two stages from which the booster gets a mark. */
 const BOOSTER_MARK_FROM = 50;
 
+/** The longest line in px from a minor mark to its label, in addition to the gap. A label that shows stays up to the higher value. */
+const MINOR_LEADER_NEW = 30;
+const MINOR_LEADER_KEEP = 70;
+
 /** Augmented-reality marks on the screen positions of the bodies. */
 export class MarkerLayer {
   private root: HTMLElement;
   private lines: SVGSVGElement;
   private marks = new Map<string, Mark>();
   private memory: LabelMemory = new Map();
+  /** The ids of the marks in the last picture. */
+  private last = new Set<string>();
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'markers', parent);
@@ -83,7 +90,7 @@ export class MarkerLayer {
   }
 
   /**
-   * A body that is in view has a mark. Out of view, only the target, the reference body, its parent, the Sun, and Earth have one.
+   * A body that is in view has a mark, when `markRank.ts` permits it. Out of view, only an important object has one.
    * `blocked` are the areas of the interface that labels and edge arrows must not cover.
    * `covered` is true for a screen point behind a part of the cockpit.
    * `projected` draws the marks as light on a glass. `edges` is the space between the edge arrows and the window.
@@ -96,49 +103,49 @@ export class MarkerLayer {
     const vp = { width: innerWidth, height: innerHeight, fov: camera.fov };
     const small = innerWidth < 720;
     const insets = edges ?? { left: 28, right: 28, top: small ? 150 : 90, bottom: Math.max(small ? 230 : 130, band + (small ? 100 : 24)) };
-    const all: Item[] = Object.values(bodies).map(({ id, name, radius }) => ({ id, name, radius, relative: ephemeris.position(id, state.time, new Vector3()).sub(cameraPosition) }));
+    const home = state.ship.referenceBody;
+    const all: Item[] = Object.values(bodies)
+      .filter(({ id }) => canHaveMark(id, bodies, state.target, home))
+      .map(({ id, name, radius }) => ({ id, name, radius, relative: ephemeris.position(id, state.time, new Vector3()).sub(cameraPosition) }));
     if (state.phase === 'surface') {
       const middle = new Vector3(0, SHIP_HEIGHT / 2, 0).applyQuaternion(state.ship.orientation).add(state.ship.position);
       if (middle.distanceTo(state.captain.position) > SHIP_MARK_FROM) all.push({ id: 'ship', name: 'Ship', radius: 0, relative: middle.sub(cameraPosition) });
-      else if (this.marks.has('ship')) this.show(this.mark('ship'), false);
-    } else if (this.marks.has('ship')) this.show(this.mark('ship'), false);
+    }
     const booster = this.flyingBooster(ctx);
     if (booster) all.push(booster);
-    else if (this.marks.has('booster')) this.show(this.mark('booster'), false);
     const direction = this.flightDirection(ctx);
     if (direction) all.push(direction);
-    else if (this.marks.has('direction')) this.show(this.mark('direction'), false);
-    all.sort((a, b) => Number(b.id === state.target) - Number(a.id === state.target) || a.relative.length() - b.relative.length());
 
     const up = state.phase === 'surface' ? ephemeris.position(state.ship.referenceBody, state.time, new Vector3()).sub(state.captain.position).normalize().negate() : null;
-    const home = state.ship.referenceBody;
-    const important = new Set<string | false | null | undefined>([state.target, home, bodies[home].parent, 'sun', 'earth', home === 'earth' && 'moon']);
-    const marked = all.flatMap((body) => {
+    const important = importantMarks(bodies, state.target, home);
+    const inSight = all.flatMap((body) => {
       const { relative, radius } = body;
       const p = projectMarker(relative, camera.quaternion, vp, insets, up);
       const distance = body.distance ?? relative.length() - radius;
       const hider = all.find((o) => o !== body && o.radius > 0 && isOccluded(relative, o.relative, o.radius));
       const inView = p.onScreen && !hider && !covered(p.x, p.y);
-      if (distance < radius * 0.6 || (radius > 0 && !inView && !important.has(body.id))) {
-        if (this.marks.has(body.id)) this.show(this.mark(body.id), false);
-        this.memory.delete(body.id);
-        return [];
-      }
-      return [{ body, p, distance, hider, dim: !!hider || (p.onScreen && !inView) }];
+      if (distance < radius * 0.6 || (radius > 0 && !inView && !important.includes(body.id))) return [];
+      const apparent = Math.asin(Math.min(1, radius / relative.length()));
+      return [{ id: body.id, x: p.x, y: p.y, onScreen: p.onScreen, apparent, body, p, distance, hider, dim: !!hider || (p.onScreen && !inView) }];
     });
+    const marked = chooseMarks(inSight, important, this.last);
+    this.last = new Set(marked.map((m) => m.id));
+    for (const [id, mark] of this.marks) {
+      if (this.last.has(id)) continue;
+      this.show(mark, false);
+      this.memory.delete(id);
+    }
     const edge = marked.filter(({ p }) => !p.onScreen).map(({ p }) => p);
     placeArrows(edge, vp, blocked).forEach((position, i) => Object.assign(edge[i]!, position));
 
     const shown: { id: string; x: number; y: number; reach: number }[] = [];
-    const requests = [];
-    for (const { body, p, distance, hider, dim } of marked) {
-      const { relative } = body;
+    const pending = [];
+    for (const { body, p, apparent: angle, distance, hider, dim } of marked) {
       const mark = this.mark(body.id);
       const note = body.note ?? formatFarDistance(distance);
       const isTarget = state.target === body.id;
       this.show(mark, true);
-      const angular = Math.asin(Math.min(1, body.radius / relative.length()));
-      const apparent = (Math.tan(angular) * vp.height) / Math.tan((vp.fov * Math.PI) / 360);
+      const apparent = (Math.tan(angle) * vp.height) / Math.tan((vp.fov * Math.PI) / 360);
       const kind = body.crosshair ? ' crosshair' : '';
       const size = p.onScreen && body.crosshair ? 38 : p.onScreen ? Math.max(isTarget ? 34 : 22, Math.min(apparent + 12, vp.height * 0.6)) : 26;
       mark.ring.className = `mark-ring${kind}${p.onScreen ? '' : ' edge'}${isTarget ? ' target' : ''}${dim ? ' dim' : ''}`;
@@ -150,8 +157,11 @@ export class MarkerLayer {
       const reach = p.onScreen ? size / 2 : 14;
       const gap = Math.min(reach, 60) + (projected ? 20 : 8);
       shown.push({ id: body.id, x: p.x, y: p.y, reach });
-      requests.push({ id: body.id, x: p.x, y: p.y, width: mark.label.offsetWidth, height: mark.label.offsetHeight, gap });
+      const leader = important.includes(body.id) ? undefined : gap + (this.memory.has(body.id) ? MINOR_LEADER_KEEP : MINOR_LEADER_NEW);
+      pending.push({ id: body.id, label: mark.label, x: p.x, y: p.y, gap, leader });
     }
+    // A read of a size after a change makes the browser calculate the layout again, so all reads come after all changes.
+    const requests = pending.map(({ label, ...request }) => ({ ...request, width: label.offsetWidth, height: label.offsetHeight }));
 
     const rings = requests.map((r) => ({ x: r.x - 14, y: r.y - 14, width: 28, height: 28 }));
     const rects = layoutLabels(requests, vp, 22, [...blocked, ...rings], this.memory);

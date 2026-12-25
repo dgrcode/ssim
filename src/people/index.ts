@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { setGroundCenter } from '../core/groundCenter';
 import { setLampCenter } from '../core/lamps';
 import { headlightShadow } from '../core/lampShadow';
+import { MOON_IDS } from '../core/moons';
 import { groundFrame, siteFrame, SITES, type Site } from '../core/sites';
 import type { BodyId, CrewMember, GameContext, GameModule } from '../core/types';
 import { Boarding } from './boarding';
@@ -12,6 +13,7 @@ import { Surface } from './surface';
 import { buildMarsTerrain } from './mars-terrain';
 import { buildMercuryTerrain } from './mercury-terrain';
 import { buildVenusTerrain } from './venus-terrain';
+import { buildSmallTerrain } from './small-terrain';
 import { SOILS } from './soils';
 import { MoonField } from './moon-field';
 import { buildEarthTerrain } from './earth-terrain';
@@ -27,7 +29,10 @@ const MOON_NIGHT = 0.18;
 const LOAD_DISTANCE = 150_000;
 
 /** Builds the ground of each site. The ground of the Moon needs a worker, so it has its own code. */
-const BUILDERS: Partial<Record<BodyId, typeof buildEarthTerrain>> = { earth: buildEarthTerrain, mars: buildMarsTerrain, mercury: buildMercuryTerrain, venus: buildVenusTerrain };
+const BUILDERS: Partial<Record<BodyId, typeof buildEarthTerrain>> = {
+  earth: buildEarthTerrain, mars: buildMarsTerrain, mercury: buildMercuryTerrain, venus: buildVenusTerrain,
+  ...Object.fromEntries(MOON_IDS.map((id) => [id, (site: Site, radius: number, lowQuality: boolean) => buildSmallTerrain(id, site, radius, lowQuality)])),
+};
 
 const DEFAULT_CAPTAIN: CrewMember = { id: 'captain', type: 'adult-female', name: 'Captain', country: 'us', appearance: { hairStyle: 'ponytail', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
 
@@ -114,6 +119,8 @@ export function createPeopleModule(): GameModule {
   const updateTerrain = (ctx: GameContext) => {
     for (const site of Object.values(SITES)) {
       const body = ctx.bodies[site.body];
+      // Most sites are far away and have no ground. Their frames are not necessary.
+      if (site.body !== 'moon' && !grounds.has(site.body) && ctx.ephemeris.position(site.body, ctx.state.time, new Vector3()).distanceTo(ctx.cameraPosition) > body.radius + LOAD_DISTANCE) continue;
       const { origin, center, orientation } = frameOf(ctx, site);
       if (site.body === 'moon') terrainShade.weight.value = 0;
       const near = ctx.state.phase !== 'crew' && center.distanceTo(ctx.cameraPosition) < LOAD_DISTANCE;

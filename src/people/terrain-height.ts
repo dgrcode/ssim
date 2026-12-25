@@ -74,11 +74,11 @@ export function earthRelief(x: number, z: number, flat: number): number {
 }
 
 /** `shape` gives the height above the mean radius. */
-export function createTerrain(site: Site, radius: number, shape: (x: number, z: number, flatRadius: number) => number = earthRelief): Terrain {
+export function createTerrain(site: Site, radius: number, shape: (x: number, z: number, flatRadius: number) => number = earthRelief, extent = EXTENT): Terrain {
   return {
     radius,
     flatRadius: site.flatRadius,
-    extent: EXTENT,
+    extent,
     relief: (x, z) => shape(x, z, site.flatRadius),
     curve(dx, dz) {
       const d2 = dx * dx + dz * dz;

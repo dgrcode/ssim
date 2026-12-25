@@ -32,6 +32,41 @@ export const BODIES: Record<BodyId, BodyData> = {
       composition: [{ gas: 'CO2', fraction: 0.95 }, { gas: 'N2', fraction: 0.028 }, { gas: 'Ar', fraction: 0.02 }],
     },
   },
+  // GM and mean radius from https://ssd.jpl.nasa.gov/sats/phys_par/ and, for Pluto, from JPL Horizons.
+  pluto: { id: 'pluto', name: 'Pluto', kind: 'planet', parent: 'sun', radius: 1.1883e6, mu: 8.696e11, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 44 },
+  phobos: { id: 'phobos', name: 'Phobos', kind: 'moon', parent: 'mars', radius: 1.108e4, mu: 7.087e5, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 233 },
+  deimos: { id: 'deimos', name: 'Deimos', kind: 'moon', parent: 'mars', radius: 6.2e3, mu: 9.62e4, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 233 },
+  io: { id: 'io', name: 'Io', kind: 'moon', parent: 'jupiter', radius: 1.82149e6, mu: 5.95991547e12, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 110 },
+  europa: { id: 'europa', name: 'Europa', kind: 'moon', parent: 'jupiter', radius: 1.5608e6, mu: 3.2027121e12, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 102 },
+  ganymede: { id: 'ganymede', name: 'Ganymede', kind: 'moon', parent: 'jupiter', radius: 2.6312e6, mu: 9.88783275e12, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 110 },
+  callisto: { id: 'callisto', name: 'Callisto', kind: 'moon', parent: 'jupiter', radius: 2.4103e6, mu: 7.1792834e12, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 134 },
+  mimas: { id: 'mimas', name: 'Mimas', kind: 'moon', parent: 'saturn', radius: 1.982e5, mu: 2.50349e9, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 64 },
+  enceladus: { id: 'enceladus', name: 'Enceladus', kind: 'moon', parent: 'saturn', radius: 2.521e5, mu: 7.21037e9, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 75 },
+  tethys: { id: 'tethys', name: 'Tethys', kind: 'moon', parent: 'saturn', radius: 5.311e5, mu: 4.121353e10, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 86 },
+  dione: { id: 'dione', name: 'Dione', kind: 'moon', parent: 'saturn', radius: 5.614e5, mu: 7.311607e10, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 87 },
+  rhea: { id: 'rhea', name: 'Rhea', kind: 'moon', parent: 'saturn', radius: 7.635e5, mu: 1.5394175e11, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 76 },
+  iapetus: { id: 'iapetus', name: 'Iapetus', kind: 'moon', parent: 'saturn', radius: 7.343e5, mu: 1.2051511e11, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 110 },
+  miranda: { id: 'miranda', name: 'Miranda', kind: 'moon', parent: 'uranus', radius: 2.358e5, mu: 4.3e9, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 60 },
+  ariel: { id: 'ariel', name: 'Ariel', kind: 'moon', parent: 'uranus', radius: 5.789e5, mu: 8.35e10, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 60 },
+  umbriel: { id: 'umbriel', name: 'Umbriel', kind: 'moon', parent: 'uranus', radius: 5.847e5, mu: 8.51e10, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 61 },
+  titania: { id: 'titania', name: 'Titania', kind: 'moon', parent: 'uranus', radius: 7.889e5, mu: 2.269e11, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 60 },
+  oberon: { id: 'oberon', name: 'Oberon', kind: 'moon', parent: 'uranus', radius: 7.614e5, mu: 2.053e11, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 61 },
+  triton: { id: 'triton', name: 'Triton', kind: 'moon', parent: 'neptune', radius: 1.3526e6, mu: 1.42849546e12, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 38 },
+  charon: { id: 'charon', name: 'Charon', kind: 'moon', parent: 'pluto', radius: 6.06e5, mu: 1.061e11, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 53 },
+  titan: {
+    id: 'titan', name: 'Titan', kind: 'moon', parent: 'saturn', radius: 2.57476e6, mu: 8.9781371e12, hasSolidSurface: true, surfaceTemperature: 93,
+    atmosphere: {
+      surfacePressure: 1.49e5, surfaceDensity: 5.27, scaleHeight: 20000, top: 900e3, hazard: 'unbreathable',
+      composition: [{ gas: 'N2', fraction: 0.977 }, { gas: 'CH4', fraction: 0.023 }],
+      // Table 6.1.1 of Justus and Braun. See `docs/architecture.md`. The pressure is from the gas law with 27.32 g/mol.
+      profile: [
+        [0, 1.49e5, 5.27, 92.9], [10e3, 8.79e4, 3.467, 83.3], [20e3, 4.99e4, 2.144, 76.4], [30e3, 2.71e4, 1.233, 72.2], [40e3, 1.44e4, 0.673, 70.5],
+        [50e3, 7.74e3, 0.3575, 71.2], [60e3, 4.26e3, 0.1825, 76.6], [70e3, 2.6e3, 0.0826, 103.5], [80e3, 1.79e3, 0.0479, 122.9], [100e3, 951, 0.0222, 140.8],
+        [150e3, 243, 5.02e-3, 159.2], [200e3, 73.9, 1.4e-3, 173.8], [300e3, 9.25, 1.67e-4, 181.7], [400e3, 1.35, 2.44e-5, 181.7], [500e3, 0.233, 4.41e-6, 174],
+        [700e3, 5.3e-3, 1.17e-7, 148.6], [900e3, 1.54e-4, 3.4e-9, 148.6],
+      ],
+    },
+  },
   /** The reference level of each giant planet is at a pressure of 1 bar. */
   jupiter: {
     id: 'jupiter', name: 'Jupiter', kind: 'planet', parent: 'sun', radius: 6.9911e7, mu: 1.266865319e17, hasSolidSurface: false, surfaceTemperature: 165,

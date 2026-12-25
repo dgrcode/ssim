@@ -71,7 +71,7 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, 
     const up = relative.clone().normalize();
     const east = spinVector(ctx, reference).cross(up).normalize();
     const toSun = bodyPosition(ctx, 'sun').sub(subject.position).normalize();
-    const space = spaceTemperature(sunlight, warmth.sunny, body.atmosphere ? NIGHT_GLOW.air : NIGHT_GLOW.noAir, relative.length(), body.radius);
+    const space = spaceTemperature(sunlight, warmth.sunny, body.atmosphere ? NIGHT_GLOW.air : Math.min(NIGHT_GLOW.noAir, body.surfaceTemperature), relative.length(), body.radius);
     temperature = space + (airlessGroundTemperature(sunlight, toSun.dot(up), toSun.dot(east), warmth.sunny, AIRLESS_GROUND[reference]) - space) * near;
   }
 

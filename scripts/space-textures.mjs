@@ -1,8 +1,11 @@
 // Usage: node scripts/space-textures.mjs <directory with the downloaded source images>
 // Converts the source images (see CREDITS.md) to the files in public/textures. It needs ImageMagick.
+// The directory can hold one group of sources only: the Solar System Scope images, or the images of the moons and Pluto.
+// More arguments limit the moon maps to these body ids.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { moonTextures } from './moon-textures.mjs';
 
 const source = resolve(process.argv[2] ?? '.');
 const target = resolve(import.meta.dirname, '../public/textures');
@@ -12,6 +15,9 @@ const magick = (...args) => execFileSync('magick', args, { maxBuffer: 1 << 30 })
 function image(from, name, width, quality, extra = []) {
   magick(src(from), '-resize', `${width}x${width / 2}!`, ...extra, '-strip', '-quality', String(quality), join(target, name));
 }
+
+moonTextures(source, target, process.argv.length > 3 ? process.argv.slice(3) : undefined);
+if (!existsSync(src('8k_earth_daymap.jpg'))) process.exit(0);
 
 for (const [size, width] of [['8k', 8192], ['2k', 2048]]) {
   image('8k_earth_daymap.jpg', `${size}_earth_day.jpg`, width, 86);

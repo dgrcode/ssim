@@ -6,11 +6,12 @@ import { EARTH_LANDING_SPOT, SHIP_DOOR_LOCAL, TOWER_POSITION } from '../vehicle/
 import { Anchored } from './anchored';
 import { assignCarriers, holdBaby, type Actor } from './cast';
 import { lighting, shellMaterial } from './materials';
-import { avoidCircle, createWalker, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
+import { avoidCircle, createWalker, JUMP_SPEED, quadGravity, stepWalker, topSpeed, walkGravity, type Walker, type WalkCommand, type WalkWorld } from './physics';
 import { contactForward, cycleLength, footContact, gaitOf, type Motion } from './pose';
 import { DISMOUNT_SECONDS, MOUNT_SECONDS, mountFrame, PLANTS, STAND_X, STEP, type Stand } from './mount';
 import { setLamps, type Lamp } from '../core/lamps';
 import { headlightShadow } from '../core/lampShadow';
+import { MOON_IDS } from '../core/moons';
 import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
 import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
 import type { Rock, RockField } from './rock-field';
@@ -44,6 +45,7 @@ export const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
   moon: [...BASE, ...FIELD],
   mars: [...BASE, ...FIELD],
   mercury: [...BASE, ...FIELD],
+  ...Object.fromEntries(MOON_IDS.map((id) => [id, [...BASE, ...FIELD]])),
   venus: [
     ...BASE, ...FIELD, { x: 0, z: 0, r: 9 }, { x: -45, z: -60, r: 7 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
     { x: 40, z: -105, r: 6 }, { x: 62, z: -105, r: 6 },
@@ -290,7 +292,7 @@ export class Surface {
       this.group.add(this.quad.model.group);
     }
     const { mu, radius } = ctx.bodies[site.body];
-    const gravity = mu / (radius * radius);
+    const gravity = quadGravity(mu / (radius * radius));
     const { x, z } = this.outward;
     this.quad.body.place(this.foot.x + x * 5.5 - z * 3.4, this.foot.z + z * 5.5 + x * 3.4, this.yaw + 0.35, { gravity, ground });
     this.fit = fitRider(this.captain.actor.person.dims);
@@ -515,7 +517,8 @@ export class Surface {
     if (!site) return;
     this.time += dt;
     const body = ctx.bodies[site.body];
-    const gravity = body.mu / (body.radius * body.radius);
+    const real = body.mu / (body.radius * body.radius);
+    const gravity = walkGravity(real);
     const descent = Math.min(1, this.time / LIFT_SECONDS);
     const eased = descent * descent * (3 - 2 * descent);
     const liftY = this.door.y + (this.foot.y - this.door.y) * eased;
@@ -529,7 +532,7 @@ export class Surface {
     const world: WalkWorld = { gravity, ground };
     const { input } = ctx;
 
-    this.updateQuad(ctx, frame, dt, { gravity, ground: rocks ? (x, z) => ground(x, z) + rocks.bump(x, z, this.below) : ground }, regolith, rocks);
+    this.updateQuad(ctx, frame, dt, { gravity: quadGravity(real), ground: rocks ? (x, z) => ground(x, z) + rocks.bump(x, z, this.below) : ground }, regolith, rocks);
 
     if (captain) {
       if (!this.driving) this.yaw -= input.lookX * 2.2 * dt;
