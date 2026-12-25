@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { setGroundCenter } from '../core/groundCenter';
 import { setLampCenter } from '../core/lamps';
+import { headlightShadow } from '../core/lampShadow';
 import { groundFrame, siteFrame, SITES, type Site } from '../core/sites';
 import type { BodyId, CrewMember, GameContext, GameModule } from '../core/types';
 import { Boarding } from './boarding';
@@ -123,6 +124,7 @@ export function createPeopleModule(): GameModule {
       terrain.group.visible = near && terrain.setViewHeight(height);
       if (!near) continue;
       current = terrain;
+      headlightShadow.ground = terrain.group;
       terrain.group.quaternion.copy(orientation);
       terrain.group.eye = ctx.cameraPosition;
       terrain.group.world.copy(center);
@@ -177,6 +179,7 @@ export function createPeopleModule(): GameModule {
 
   return {
     init(ctx) {
+      headlightShadow.setQuality(ctx.quality === 'low');
       loadMoon(ctx);
       terrainShade.toSite.onRenderUpdate(() => {
         if (current) terrainShade.toSite.value.copy(current.group.matrixWorld).invert();
@@ -254,7 +257,7 @@ export function createPeopleModule(): GameModule {
         const ground = grounds.get(body);
         if (ground) {
           const frame = frameOf(ctx, ground.site);
-          surface.update(ctx, frame, step, ground.terrain.ground, ground.regolith, ground.terrain.rocks ?? null);
+          surface.update(ctx, frame, step, ground.terrain.ground, ground.terrain.center, ground.regolith, ground.terrain.rocks ?? null);
           const inverse = frame.orientation.clone().invert();
           ctx.groundClearance = (point) => {
             const local = point.clone().sub(frame.origin).applyQuaternion(inverse);

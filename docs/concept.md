@@ -212,7 +212,8 @@ An electric quad stands near the ship on the Moon, Mercury, Venus, and Mars. The
 - The gravity is real. The quad brakes slowly, slides in fast turns, and flies far from the edge of a crater. It does not turn over, so that a small child can drive it.
 - The wheels leave tracks and throw dust. Without air, the fine dust does not float: it flies in arcs and falls as fast as a stone. This is the same on the Moon and on Mercury.
 - Large rocks stop the quad and the people. The wheels go over small rocks.
-- The headlights become bright in a shadow and at night.
+- The headlights become bright in a shadow and at night. After a drive, they stay on in the dark when the captain gets off.
+- The headlights throw shadows: of rocks, people, the ship, the base, hills, and crater rims. A shadow has a softer edge farther from the quad. The lamps on the helmets show no shadows, because a shadow is hidden behind its object for the person who holds the lamp.
 - The temperature on the Moon follows the Sun: about 117 °C at noon, and about -170 °C at midnight. In the shadow of a hill, it falls to about -100 °C. In orbit, the ship becomes cold in the shadow of a planet or a moon.
 - The night on the Moon is almost black. The lamps on the helmets go on automatically in the dark, and they show the ground where the person looks. The lights of the base stay visible from far away. Floodlights show the pad and the ship.
 - The captain walks to the side of the quad, holds the handlebar, steps on the foot board, and brings the other leg over the seat. To get off, they do the same in the opposite direction.
