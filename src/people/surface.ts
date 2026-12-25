@@ -42,7 +42,7 @@ export const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
     { x: TOWER_POSITION.x, z: TOWER_POSITION.z, r: 8 }, { x: 0, z: 0, r: 9 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
     { x: 120, z: -55, r: 6 }, { x: 124, z: -40, r: 6 }, { x: 120, z: -25, r: 6 }, { x: -68, z: 22, r: 8 },
   ],
-  moon: BASE,
+  moon: [...BASE, ...FIELD],
   mars: [...BASE, ...FIELD],
   mercury: [...BASE, ...FIELD],
   venus: [
