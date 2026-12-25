@@ -202,13 +202,13 @@ Code: MIT. Original models: Creative Commons with attribution (CC BY 4.0). Third
 5. Moon landing: landing sequence, walking, and helmet view.
 6. Crew: selection screen, cinematic, and sound.
 
-## 25. Moon quad
+## 25. Quad
 
-An electric quad stands near the ship on the Moon. The captain walks to it and gets on. It makes long distances easy: the captain can go up to 4 km from the landing site.
+An electric quad stands near the ship on the Moon, Mercury, Venus, and Mars. The captain walks to it and gets on. It makes long distances easy: the captain can go up to 4 km from the landing site on the Moon, and 1.9 km on the planets. Boots and wheels leave marks and throw dust on all four: in the thin air of Mars the dust hangs and drifts, and on the hard rock of Venus the marks are weak and the puffs are short.
 
-- The design is original and made for the Moon: wheels of woven wire, large dust fenders, a battery, headlights, and an antenna. It has no logos.
+- The design is original and made for airless ground: wheels of woven wire, large dust fenders, a battery, headlights, and an antenna. It has no logos.
 - The gravity is real. The quad brakes slowly, slides in fast turns, and flies far from the edge of a crater. It does not turn over, so that a small child can drive it.
-- The wheels leave tracks and throw dust. The dust falls in arcs, because there is no air.
+- The wheels leave tracks and throw dust. Without air, the dust falls in arcs.
 - Large rocks stop the quad and the people. The wheels go over small rocks.
 - The headlights become bright in a shadow and at night.
 - The temperature on the Moon follows the Sun: about 117 °C at noon, and about -170 °C at midnight. In the shadow of a hill, it falls to about -100 °C. In orbit, the ship becomes cold in the shadow of a planet or a moon.
