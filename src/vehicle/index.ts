@@ -1,4 +1,5 @@
 import { Color, DirectionalLight, Group, PointLight, Quaternion, Vector3 } from 'three';
+import { isMoon, MOON_IDS } from '../core/moons';
 import { BOOSTER_HEIGHT, SITES, siteFrame, type SiteFrame } from '../core/sites';
 import type { BodyId, FrameTime, GameContext, GameModule } from '../core/types';
 import { BOOSTER_NOZZLES, SHIP_NOZZLES } from '../core/nozzles';
@@ -78,8 +79,8 @@ export function createVehicleModule(): GameModule {
     const shipJets = createThrusters(halo, { top: 35, base: 15, topRadius: HULL_RADIUS + 0.1, baseRadius: HULL_RADIUS + 0.1 });
     vehicle.booster.group.add(boosterJets.group);
     vehicle.ship.group.add(shipJets.group);
-    /** The sites with the base from `moonSite.ts`, with the dust that the engines blow away. */
-    const bases = (Object.keys(SITES) as BodyId[]).filter((id) => id !== 'earth').map((id) => {
+    /** Makes the base of a site from `moonSite.ts`, with the dust that the engines blow away. */
+    const createBase = (id: BodyId) => {
       const { group } = SITES[id]!.usesBooster ? venus : createMoonSite(environment, materials);
       const { mu, radius } = ctx.bodies[id];
       const [dark, bright] = GROUND_LOOKS[id]?.dust ?? GROUND_LOOKS.moon!.dust!;
@@ -92,7 +93,9 @@ export function createVehicleModule(): GameModule {
       const centers: [number, number][] = SITES[id]!.usesBooster ? [[SHIP_LANDING_OFFSET, 0], [0, 0]] : [[0, 0]];
       const lamps = (GROUND_LOOKS[id]?.floods ?? 0) > 0 ? createFloodlights(group, materials, centers) : [];
       return { id, group, dust, sheet, lamps, gravity: mu / (radius * radius) };
-    });
+    };
+    /** The bases of the moons and of Pluto appear when the camera comes near. */
+    const bases = (Object.keys(SITES) as BodyId[]).filter((id) => id !== 'earth' && !isMoon(id)).map(createBase);
 
     const engineLight = new PointLight(0xffa25c, 0, 0, 2);
     const vapor = createParticles(puff, 260, 0x9aa0a8, 0xf4f5f6);
@@ -115,7 +118,7 @@ export function createVehicleModule(): GameModule {
     separation.add(burst.sprite, flash.sprite);
 
     ctx.scene.add(vehicle.ship.group, vehicle.booster.group, earth.group, ...bases.map(({ group }) => group), separation, engineLight);
-    return { ...vehicle, boosterJets, shipJets, earth, venus, waiting, bases, engineLight, fire, blaze, padLight, vapor, clouds, launch, burst, flash, separation };
+    return { ...vehicle, boosterJets, shipJets, earth, venus, waiting, bases, createBase, engineLight, fire, blaze, padLight, vapor, clouds, launch, burst, flash, separation };
   }
 
   const world = new Vector3();
@@ -130,6 +133,13 @@ export function createVehicleModule(): GameModule {
     group.quaternion.copy(frame.orientation);
     group.visible = group.position.length() < SITE_VIEW_DISTANCE;
     return frame;
+  }
+
+  /** True when the camera can see the base of the site on a body. */
+  function nearSite(ctx: GameContext, id: BodyId): boolean {
+    const reach = ctx.bodies[id].radius + SITE_VIEW_DISTANCE;
+    if (ctx.cameraPosition.distanceTo(ctx.ephemeris.position(id, ctx.state.time, new Vector3())) > reach) return false;
+    return ctx.cameraPosition.distanceTo(siteFrame(SITES[id]!, ctx.bodies[id], ctx.ephemeris, ctx.state.time).origin) < SITE_VIEW_DISTANCE;
   }
 
   /** The position of an engine end in the frame of a site. */
@@ -378,6 +388,12 @@ export function createVehicleModule(): GameModule {
       }
       if (!p.earth.group.visible) p.launch.clear();
       let lamps: readonly Lamp[] = [];
+      for (const id of MOON_IDS) {
+        if (p.bases.some((base) => base.id === id) || !nearSite(ctx, id)) continue;
+        const base = p.createBase(id);
+        ctx.scene.add(base.group);
+        p.bases.push(base);
+      }
       for (const base of p.bases) {
         const frame = place(ctx, base.id, base.group);
         if (!base.group.visible) continue;

@@ -1,3 +1,4 @@
+import { MOON_IDS } from '../core/moons';
 import { SITES } from '../core/sites';
 import type { BodyId } from '../core/types';
 
@@ -29,7 +30,13 @@ export const ORBIT_ALTITUDE: Partial<Record<BodyId, number>> = {
   earth: 300e3, moon: SITES.moon!.orbitAltitude, mars: SITES.mars!.orbitAltitude,
   mercury: SITES.mercury!.orbitAltitude, venus: SITES.venus!.orbitAltitude,
   jupiter: 5000e3, saturn: 6000e3, uranus: 3000e3, neptune: 3000e3,
+  ...Object.fromEntries(MOON_IDS.map((id) => [id, SITES[id]!.orbitAltitude])),
 };
+/**
+ * The period in s of an orbit that the autopilot holds with the gas jets, for a body whose gravity cannot hold the ship.
+ * A body without an entry has a free orbit.
+ */
+export const HELD_ORBIT_PERIOD: Partial<Record<BodyId, number>> = { phobos: 1500, deimos: 1200 };
 export const SUN_ORBIT_RADII = 25;
 export const EARTH_PARKING_ALTITUDE = SITES.earth!.orbitAltitude;
 
@@ -40,6 +47,7 @@ export const SHIP_LANDING_OFFSET: Partial<Record<BodyId, readonly [number, numbe
   mars: [0, 0, 0],
   mercury: [0, 0, 0],
   venus: [-90, 0, 0],
+  ...Object.fromEntries(MOON_IDS.map((id) => [id, [0, 0, 0]] as const)),
 };
 
 /**
@@ -48,6 +56,7 @@ export const SHIP_LANDING_OFFSET: Partial<Record<BodyId, readonly [number, numbe
  */
 export const DENSE_LANDING: Partial<Record<BodyId, { height: number; speed: number; dynamicPressure: number }>> = {
   venus: { height: 90e3, speed: 300, dynamicPressure: 20e3 },
+  titan: { height: 120e3, speed: 250, dynamicPressure: 10e3 },
 };
 /** This is equal to `EARTH_LANDING_SPOT` in `src/vehicle/layout.ts`. */
 export const BOOSTER_LANDING_OFFSET: readonly [number, number, number] = [110, 0, 20];

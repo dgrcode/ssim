@@ -16,12 +16,38 @@ export interface Site {
   orbitAltitude: number;
 }
 
+/** A site on a moon or on Pluto. The ship leaves without a booster. The planet of a moon is visible from each site. */
+function smallSite(body: BodyId, name: string, latitude: number, longitude: number, orbitAltitude: number): Site {
+  return { body, name: `${name} launch site`, latitude, longitude, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude };
+}
+
 export const SITES: Partial<Record<BodyId, Site>> = {
   earth: { body: 'earth', name: 'Earth launch site', latitude: 25.997, longitude: -97.157, flatRadius: 1500, usesBooster: true, mountHeight: 20, orbitAltitude: 200e3 },
   moon: { body: 'moon', name: 'Moon launch site', latitude: 0.9, longitude: 23, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 100e3 },
   mercury: { body: 'mercury', name: 'Mercury launch site', latitude: 19, longitude: 167, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 150e3 },
   venus: { body: 'venus', name: 'Venus launch site', latitude: -7.5, longitude: -57, flatRadius: 600, usesBooster: true, mountHeight: 6, orbitAltitude: 250e3 },
   mars: { body: 'mars', name: 'Mars launch site', latitude: 18.4, longitude: 77.5, flatRadius: 600, usesBooster: false, mountHeight: 0, orbitAltitude: 250e3 },
+  pluto: smallSite('pluto', 'Pluto', 6, 62, 100e3),
+  phobos: smallSite('phobos', 'Phobos', 8, 55, 5e3),
+  deimos: smallSite('deimos', 'Deimos', -6, 58, 4e3),
+  io: smallSite('io', 'Io', 12, 66, 100e3),
+  europa: smallSite('europa', 'Europa', -10, 62, 100e3),
+  ganymede: smallSite('ganymede', 'Ganymede', 14, -64, 100e3),
+  callisto: smallSite('callisto', 'Callisto', 8, 60, 100e3),
+  mimas: smallSite('mimas', 'Mimas', 16, 63, 30e3),
+  enceladus: smallSite('enceladus', 'Enceladus', 8, 66, 50e3),
+  tethys: smallSite('tethys', 'Tethys', 14, -62, 60e3),
+  dione: smallSite('dione', 'Dione', 18, 60, 60e3),
+  rhea: smallSite('rhea', 'Rhea', 12, -66, 80e3),
+  titan: smallSite('titan', 'Titan', 10, 60, 1200e3),
+  iapetus: smallSite('iapetus', 'Iapetus', 16, 62, 80e3),
+  miranda: smallSite('miranda', 'Miranda', 24, 64, 30e3),
+  ariel: smallSite('ariel', 'Ariel', 26, 62, 60e3),
+  umbriel: smallSite('umbriel', 'Umbriel', 24, -62, 60e3),
+  titania: smallSite('titania', 'Titania', 28, 60, 80e3),
+  oberon: smallSite('oberon', 'Oberon', 26, -60, 80e3),
+  triton: smallSite('triton', 'Triton', 12, 62, 100e3),
+  charon: smallSite('charon', 'Charon', 6, 58, 60e3),
 };
 
 export const SHIP_HEIGHT = 52;
