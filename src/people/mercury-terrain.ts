@@ -20,6 +20,15 @@ const smooth = (a: number, b: number, v: number) => {
  * Layers of craters. `cell` is the mean distance in m, `radius` the range of the radius in m, and `depth` the depth relative to the radius.
  * A layer starts at `from` m from the site center and is complete at `to`.
  */
+/** One size of craters. See `CRATERS`. */
+export interface CraterLayer {
+  cell: number;
+  radius: readonly [number, number];
+  depth: number;
+  chance: number;
+  seed: number;
+}
+
 const CRATERS = [
   { cell: 46, radius: [3, 13], depth: 0.16, chance: 0.55, from: 55, to: 110, seed: 61 },
   { cell: 210, radius: [20, 70], depth: 0.13, chance: 0.5, from: 150, to: 420, seed: 62 },
@@ -27,7 +36,7 @@ const CRATERS = [
 ] as const;
 
 /** The height of the craters of one layer, and how near the point is to a rim, from 0 to 1. */
-function craterLayer(x: number, z: number, { cell, radius: [min, max], depth, chance, seed }: (typeof CRATERS)[number]) {
+export function craterLayer(x: number, z: number, { cell, radius: [min, max], depth, chance, seed }: CraterLayer) {
   const cx = Math.floor(x / cell);
   const cz = Math.floor(z / cell);
   let height = 0;
