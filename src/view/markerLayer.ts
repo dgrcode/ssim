@@ -139,7 +139,7 @@ export class MarkerLayer {
     placeArrows(edge, vp, blocked).forEach((position, i) => Object.assign(edge[i]!, position));
 
     const shown: { id: string; x: number; y: number; reach: number }[] = [];
-    const requests = [];
+    const pending = [];
     for (const { body, p, apparent: angle, distance, hider, dim } of marked) {
       const mark = this.mark(body.id);
       const note = body.note ?? formatFarDistance(distance);
@@ -158,8 +158,10 @@ export class MarkerLayer {
       const gap = Math.min(reach, 60) + (projected ? 20 : 8);
       shown.push({ id: body.id, x: p.x, y: p.y, reach });
       const leader = important.includes(body.id) ? undefined : gap + (this.memory.has(body.id) ? MINOR_LEADER_KEEP : MINOR_LEADER_NEW);
-      requests.push({ id: body.id, x: p.x, y: p.y, width: mark.label.offsetWidth, height: mark.label.offsetHeight, gap, leader });
+      pending.push({ id: body.id, label: mark.label, x: p.x, y: p.y, gap, leader });
     }
+    // A read of a size after a change makes the browser calculate the layout again, so all reads come after all changes.
+    const requests = pending.map(({ label, ...request }) => ({ ...request, width: label.offsetWidth, height: label.offsetHeight }));
 
     const rings = requests.map((r) => ({ x: r.x - 14, y: r.y - 14, width: 28, height: 28 }));
     const rects = layoutLabels(requests, vp, 22, [...blocked, ...rings], this.memory);
