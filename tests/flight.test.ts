@@ -565,13 +565,18 @@ describe('atmosphere', () => {
     expect(at(269)).toBeCloseTo(-178, 0);
   });
 
-  it('makes the ground of Mercury hotter than the Moon, with a warning and no damage', () => {
+  it('makes the ground of Mercury hotter than the Moon, with alerts and no damage', () => {
     const sunlight = sunlightTemperature(0.387 * 1.496e11);
     const ground = AIRLESS_GROUND.mercury!;
     expect(airlessGroundTemperature(sunlight, 1, 0, 1, ground) - 273.15).toBeCloseTo(430, -1);
     expect(airlessGroundTemperature(sunlight, -1, 0, 1, ground) - 273.15).toBeCloseTo(-170, -1);
-    const hottest = airlessGroundTemperature(sunlightTemperature(0.3075 * 1.496e11), 1, 0, 1, ground);
-    expect(alertsFor(null, 0, 0, hottest, 0).temperature).toBe('warning');
+    const at = (au: number, up: number) => airlessGroundTemperature(sunlightTemperature(au * 1.496e11), up, Math.sqrt(1 - up * up), 1, ground);
+    const level = (temperature: number) => alertsFor(null, 0, 0, temperature, 0, BODIES.mercury.temperatureLimits).temperature;
+    for (const au of [0.3075, 0.387, 0.4667]) expect(level(at(au, 1))).toBe('critical');
+    expect(at(0.387, 0.38)).toBeCloseTo(550, -1);
+    expect(level(at(0.387, 0.38))).toBe('warning');
+    expect(level(at(0.387, -1))).toBe('normal');
+    expect(level(sunlightTemperature(0.3075 * 1.496e11))).toBe('normal');
   });
 
   it('makes Mars warm after noon and cold before sunrise, with colder air higher up', () => {

@@ -150,11 +150,12 @@ export function alertsFor(
   density: number,
   temperature: number,
   speed: number,
+  limits: readonly [number, number, number] = air?.temperatureLimits ?? LIMITS.temperature,
 ): EnvironmentReading['alerts'] {
   const hazard = air && density > 0.01 ? air.hazard : 'breathable';
   return {
     pressure: level(pressure, LIMITS.pressure),
-    temperature: level(temperature, air?.temperatureLimits ?? LIMITS.temperature),
+    temperature: level(temperature, limits),
     aerodynamic: level(dynamicPressure(density, speed), LIMITS.dynamicPressure),
     atmosphere: hazard === 'breathable' ? 'normal' : hazard === 'corrosive' ? 'critical' : 'warning',
   };

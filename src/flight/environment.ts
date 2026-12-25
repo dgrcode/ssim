@@ -83,7 +83,7 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, 
   env.density = air?.density ?? 0;
   env.temperature = temperature;
   env.atmosphere = air ? body.atmosphere : null;
-  env.alerts = alertsFor(env.atmosphere, env.pressure, env.density, temperature, speed);
+  env.alerts = alertsFor(env.atmosphere, env.pressure, env.density, temperature, speed, body.temperatureLimits);
   env.targetDistance = state.target
     ? Math.max(0, subject.position.distanceTo(bodyPosition(ctx, state.target)) - bodies[state.target].radius)
     : null;

@@ -24,7 +24,7 @@ export const BODIES: Record<BodyId, BodyData> = {
     },
   },
   moon: { id: 'moon', name: 'Moon', kind: 'moon', parent: 'earth', radius: 1.7374e6, mu: 4.9028e12, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 250 },
-  mercury: { id: 'mercury', name: 'Mercury', kind: 'planet', parent: 'sun', radius: 2.4397e6, mu: 2.2032e13, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 440 },
+  mercury: { id: 'mercury', name: 'Mercury', kind: 'planet', parent: 'sun', radius: 2.4397e6, mu: 2.2032e13, hasSolidSurface: true, atmosphere: null, surfaceTemperature: 440, temperatureLimits: [520, 600, 1900] },
   mars: {
     id: 'mars', name: 'Mars', kind: 'planet', parent: 'sun', radius: 3.3895e6, mu: 4.282837e13, hasSolidSurface: true, surfaceTemperature: 210,
     atmosphere: {
