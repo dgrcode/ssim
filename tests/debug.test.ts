@@ -1,36 +1,55 @@
 import { expect, test } from 'vitest';
 import { Vector3 } from 'three';
-import { goToStart } from '../src/debug';
+import { goToStart, STARTS } from '../src/debug';
 import { createSim } from './flight.harness';
-import { SITES } from '../src/core/sites';
-import type { BodyId } from '../src/core/types';
+import { SITES, siteFrame } from '../src/core/sites';
+import type { BodyId, GameContext, GameState } from '../src/core/types';
 
 type Start = Parameters<typeof goToStart>[2];
 
-const stateAt = (start: Start) => {
+const contextAt = (start: Start) => {
   const { ctx, flight } = createSim();
   goToStart(ctx, { init() {}, update: (_ctx, dt) => flight.update(dt) }, start);
-  return ctx.state;
+  return ctx;
+};
+const stateAt = (start: Start) => contextAt(start).state;
+
+const GROUND_BODIES = ['earth', 'moon', 'mercury', 'venus', 'mars'] as const;
+const GIANTS = ['jupiter', 'saturn', 'uranus', 'neptune'] as const;
+
+/** The sine of the angle of the Sun above the horizon at the site of `body`. */
+const sunHeight = (state: GameState, { bodies, ephemeris }: GameContext, body: BodyId) => {
+  const { origin, orientation } = siteFrame(SITES[body]!, bodies[body], ephemeris, state.time);
+  return ephemeris.position('sun', state.time, new Vector3()).sub(origin).normalize().dot(new Vector3(0, 1, 0).applyQuaternion(orientation));
 };
 
-test.each<[Start, object]>([
-  ['countdown', { launch: { waitingFor: 'countdown' } }],
-  ['climb', { phase: 'ascent', booster: { attached: true } }],
-  ['separation', { launch: { waitingFor: 'separation' } }],
-  ['earth-orbit', { phase: 'space', ship: { referenceBody: 'earth' }, booster: { landed: true } }],
-  ['moon-orbit', { phase: 'space', ship: { referenceBody: 'moon', autopilot: 'orbit' } }],
-  ['moon-landing', { phase: 'landing' }],
-  ['moon-surface', { phase: 'landed', ship: { landedOn: 'moon' } }],
-  ['mars-orbit', { phase: 'space', ship: { referenceBody: 'mars', autopilot: 'orbit' } }],
-  ['mars-surface', { phase: 'landed', ship: { landedOn: 'mars', crashIndicator: false } }],
-  ['mercury-orbit', { phase: 'space', ship: { referenceBody: 'mercury', autopilot: 'orbit' } }],
-  ['mercury-landing', { phase: 'landing' }],
-  ['venus-orbit', { phase: 'space', ship: { referenceBody: 'venus', autopilot: 'orbit' } }],
-  ['venus-surface', { phase: 'landed', ship: { landedOn: 'venus', crashIndicator: false }, environment: { alerts: { pressure: 'failure', temperature: 'failure', aerodynamic: 'normal' } } }],
-  ...(['jupiter', 'saturn', 'uranus', 'neptune'] as const).map((planet): [Start, object] => [`${planet}-orbit`, { phase: 'space', ship: { referenceBody: planet, autopilot: 'orbit', crashIndicator: false } }]),
-])('the debug start %s gives the correct state', (start, expected) => {
-  expect(stateAt(start)).toMatchObject(expected);
-});
+const EXPECTED: Partial<Record<Start, object>> = {
+  countdown: { launch: { waitingFor: 'countdown' } },
+  climb: { phase: 'ascent', booster: { attached: true } },
+  separation: { launch: { waitingFor: 'separation' } },
+  'earth-orbit': { booster: { landed: true } },
+  'venus-surface': { environment: { alerts: { pressure: 'failure', temperature: 'failure', aerodynamic: 'normal' } } },
+};
+for (const body of GROUND_BODIES) {
+  EXPECTED[`${body}-orbit`] = { ...EXPECTED[`${body}-orbit`], phase: 'space', ship: { referenceBody: body, autopilot: 'orbit' } };
+  EXPECTED[`${body}-landing`] = { phase: 'landing', ship: { referenceBody: body } };
+  for (const place of ['surface', 'night'] as const) EXPECTED[`${body}-${place}`] = { ...EXPECTED[`${body}-${place}`], phase: 'landed', ship: { landedOn: body, crashIndicator: false } };
+}
+for (const body of GIANTS) {
+  EXPECTED[`${body}-orbit`] = { phase: 'space', ship: { referenceBody: body, autopilot: 'orbit', crashIndicator: false } };
+  EXPECTED[`${body}-clouds`] = { phase: 'space', ship: { referenceBody: body } };
+  EXPECTED[`${body}-floor`] = { phase: 'space', ship: { referenceBody: body, autopilot: 'hold' }, environment: { alerts: { pressure: 'failure' } } };
+}
+
+test.each(STARTS)('the debug start %s gives the correct state', (start) => {
+  const ctx = contextAt(start);
+  expect(EXPECTED[start]).toBeDefined();
+  expect(ctx.state).toMatchObject(EXPECTED[start]!);
+  const [body, place] = start.split('-') as [BodyId, string];
+  if (place === 'landing' || place === 'surface') expect(sunHeight(ctx.state, ctx, body)).toBeGreaterThan(0.4);
+  if (place === 'night') expect(sunHeight(ctx.state, ctx, body)).toBeLessThan(-0.29);
+  if (place === 'clouds') expect(Math.abs(ctx.state.environment.altitude)).toBeLessThan(25_000);
+}, 15_000);
 
 test.each<[Start, BodyId, number, number]>([
   ['mercury-surface', 'mercury', 450, 750],
