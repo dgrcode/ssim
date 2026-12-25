@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { MOON_IDS } from '../src/core/moons';
-import { SITES } from '../src/core/sites';
 import { createWalker, JUMP_SPEED, quadGravity, stepWalker, walkGravity } from '../src/people/physics';
 import { smallExtent, smallRelief } from '../src/people/small-terrain';
 import { SOILS } from '../src/people/soils';
@@ -12,18 +11,17 @@ const gravityOf = (body: (typeof MOON_IDS)[number]) => BODIES[body].mu / BODIES[
 describe('the ground of the moons and of Pluto', () => {
   it.each(MOON_IDS)('%s: a flat site, ground that is never low, and a walker who comes down', (body) => {
     const relief = smallRelief(body);
-    const { flatRadius } = SITES[body]!;
     let highest = 0;
     for (let x = -2000; x <= 2000; x += 47) {
       for (let z = -2000; z <= 2000; z += 53) {
-        const height = relief(x, z, flatRadius);
+        const height = relief(x, z);
         expect(height).toBeGreaterThanOrEqual(0);
         highest = Math.max(highest, height);
         if (Math.hypot(x, z) < 40) expect(height).toBe(0);
       }
     }
     expect(highest).toBeGreaterThan(3);
-    for (const { x, z, r } of STRUCTURES[body]!) expect(relief(x, z, flatRadius), `${x} ${z}`).toBeLessThan(r > 2 ? 1.5 : 1);
+    for (const { x, z, r } of STRUCTURES[body]!) expect(relief(x, z), `${x} ${z}`).toBeLessThan(r > 2 ? 1.5 : 1);
 
     const gravity = walkGravity(gravityOf(body));
     const world = { gravity, ground: () => 0 };
