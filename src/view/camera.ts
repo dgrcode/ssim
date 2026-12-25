@@ -185,7 +185,7 @@ export class CameraRig {
     this.outside.update(ctx, dt, turnsOutside ? drag : { yaw: 0, pitch: 0 });
     this.zoom = clamp(this.zoom * Math.exp(input.zoom * 0.001), 0.6, 8);
 
-    this.walkDistance += ((state.captain.quad === 'driving' ? 6.8 : 5.5) - this.walkDistance) * Math.min(1, dt * 2);
+    this.walkDistance += ((state.captain.quad === 'driving' ? 6.8 : state.captain.jetpack === 'flying' ? 6.8 + Math.min(2.5, state.environment.speed * 0.05) : 5.5) - this.walkDistance) * Math.min(1, dt * 2);
 
     const pose: Pose = { offset: new Vector3(), quaternion: new Quaternion(), fov: BASE_FOV };
     this.updateCockpitBasis(ctx, dt);

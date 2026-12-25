@@ -22,9 +22,10 @@ export interface Pose {
  * - `air`: in a jump.
  * - `crawl`: a baby on the ground.
  * - `held`: a baby in the arms of a crew member.
+ * - `fly`: with the jetpack. The body turns as a whole, and the head looks forward.
  * - `ride`: on the quad, or on the way to its seat. The limbs go to the points of `reach`.
  */
-export type Motion = 'idle' | 'walk' | 'run' | 'hop' | 'air' | 'crawl' | 'held' | 'ride';
+export type Motion = 'idle' | 'walk' | 'run' | 'hop' | 'air' | 'crawl' | 'held' | 'ride' | 'fly';
 
 /** Points in the frame of the person that the limbs reach. The order is left, right. */
 export interface Reach {
@@ -54,7 +55,7 @@ export interface PoseInput {
   bow?: number;
   /** From 0 to 1: the bend of the knees after a jump. */
   crouch?: number;
-  /** The angle in rad that the upper body leans forward. */
+  /** The angle in rad that the upper body leans forward. For `fly`, the angle that the whole body leans. */
   lean?: number;
   /** The height of the ground relative to the origin of the person, at a point forward and to the right in m. */
   floor?: (forward: number, right: number) => number;
@@ -329,6 +330,20 @@ export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
       const feet = [-1, 1].map((side) => ({ foot: onFloor(dims, { forward: 0, height: dims.ankle, pitch: 0 }, side * dims.hip, floor), carries: true }));
       placeFeet(dims, out, feet, dims.hipY * (1 - 0.2 * crouch));
     }
+  } else if (motion === 'fly') {
+    a.head[0] = lean * 0.6;
+    a.chest[0] = lean * 0.12;
+    for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
+      const sway = Math.sin(time * 1.3 + sign) * 0.05;
+      a[`hip${side}`][0] = 0.14 + sign * 0.07 - lean * 0.12 + sway;
+      a[`hip${side}`][2] = -sign * 0.05;
+      a[`knee${side}`][0] = -0.42 + lean * 0.2 - sway;
+      a[`ankle${side}`][0] = -0.25 - lean * 0.35;
+      a[`shoulder${side}`][0] = 0.06;
+      a[`shoulder${side}`][2] = -sign * 0.16;
+      a[`elbow${side}`][0] = 1.45;
+    }
+    return out;
   } else if (motion === 'air') {
     const up = Math.min(1, Math.max(-1, climb / 2.5));
     const tuck = 0.35 + Math.max(0, -up) * 0.1;

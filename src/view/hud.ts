@@ -137,6 +137,7 @@ export class Hud {
     };
     hold('thrust', 'thrust', 'Thrust', (down) => (this.input.touch.thrust = down ? 1 : 0));
     hold('jump', 'takeoff', 'Jump', (down) => (this.input.touchJump = down));
+    hold('climb', 'jetpack', 'Up', (down) => (this.input.touchJump = down));
     hold('brake', 'stop', 'Brake', (down) => (this.input.touchJump = down));
     return touch;
   }
@@ -270,8 +271,13 @@ export class Hud {
         ];
       case 'surface':
         if (state.captain.quad === 'driving') return [view, { key: 'quad', icon: 'quad', label: 'Leave quad', primary: true, run: () => bus.send('toggleQuad') }, time];
+        if (state.captain.jetpack === 'flying' || state.captain.jetpack === 'landing') {
+          const down = state.captain.jetpack === 'landing';
+          return [view, { key: 'jetpack', icon: down ? 'jetpack' : 'land', label: down ? 'Fly on' : 'Land', primary: true, run: () => bus.send('toggleJetpack') }, time];
+        }
         return [
           view,
+          ...(state.captain.jetpack === 'ready' ? [{ key: 'jetpack', icon: 'jetpack', label: 'Jetpack', run: () => bus.send('toggleJetpack') } as const] : []),
           ...(state.captain.quad === 'near' ? [{ key: 'quad', icon: 'quad', label: 'Drive quad', primary: true, run: () => bus.send('toggleQuad') } as const] : []),
           { key: 'enter', icon: 'enter', label: 'Board vehicle', primary: state.captain.quad === null, run: () => bus.send('enterShip') },
           time,
@@ -336,7 +342,8 @@ export class Hud {
       .map((id) => this.readout(readouts[id], id === 'air' ? gasHtml : '')).join('');
     setHtml(this.left, list(leftIds));
     const driving = onFoot && state.captain.quad === 'driving';
-    setHtml(this.right, list(driving ? ['speed', ...rightIds] : rightIds));
+    const flying = onFoot && (state.captain.jetpack === 'flying' || state.captain.jetpack === 'landing');
+    setHtml(this.right, list(flying ? ['speed', 'altitude', ...rightIds] : driving ? ['speed', ...rightIds] : rightIds));
 
     this.orbit.update(ctx);
     this.orbit.root.style.top = `${Math.max(this.right.getBoundingClientRect().bottom, inCockpit ? 70 : 0)}px`;
@@ -364,5 +371,6 @@ export class Hud {
     this.touch.hidden = !canTouch;
     this.touch.classList.toggle('walking', onFoot);
     this.touch.classList.toggle('driving', driving);
+    this.touch.classList.toggle('flying', flying);
   }
 }

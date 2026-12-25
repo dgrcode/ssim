@@ -49,7 +49,8 @@ function weave(): CanvasTexture {
   return map;
 }
 
-function createMaterials() {
+/** The materials of the vehicles that the captain uses on the ground. */
+export function createMaterials() {
   const wires = metal(0.5, 0.5, 0.51, 0.45, 0.75);
   wires.opacityNode = texture(weave(), uv().mul(vec2(58, 7))).a;
   wires.alphaTest = 0.45;
@@ -73,7 +74,7 @@ function createMaterials() {
 type Materials = ReturnType<typeof createMaterials>;
 
 /** Collects shapes, and makes one mesh for each material. */
-class Parts {
+export class Parts {
   private shapes = new Map<keyof Materials, BufferGeometry[]>();
 
   add(material: keyof Materials, geometry: BufferGeometry, at: V3 = [0, 0, 0], turn: V3 = [0, 0, 0]): this {

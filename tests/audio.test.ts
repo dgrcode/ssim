@@ -4,7 +4,7 @@ import { STEP_SURFACES, STEP_VARIANTS, stepTone } from '../src/audio/footsteps';
 import { airFactor } from '../src/core/air';
 import { computeMix, countdownBeat, raisedAlert, type MixInput } from '../src/audio/mix';
 
-const mix = (input: Partial<MixInput>) => computeMix({ phase: 'ascent', view: 'third-person', density: 1.225, speed: 0, throttle: 0, distance: 100, fastTravel: 0, quad: null, ...input });
+const mix = (input: Partial<MixInput>) => computeMix({ phase: 'ascent', view: 'third-person', density: 1.225, speed: 0, throttle: 0, distance: 100, fastTravel: 0, quad: null, jets: 0, ...input });
 
 describe('sound rules', () => {
   it('is silent in third-person view in space', () => {
@@ -78,5 +78,14 @@ describe('footsteps', () => {
     expect(far.level).toBeLessThan(0.5);
     expect(child.level).toBeLessThan(1);
     expect(child.speed).toBeGreaterThan(1);
+  });
+});
+
+describe('jetpack sound', () => {
+  it('comes through the suit in a vacuum, and needs air outside', () => {
+    const jets = { phase: 'surface', density: 0, jets: 0.5 } as const;
+    expect(mix({ ...jets, view: 'first-person' }).engine).toBeGreaterThan(0.1);
+    expect(mix({ ...jets, view: 'third-person' }).engine).toBe(0);
+    expect(mix({ ...jets, view: 'third-person', density: 1.225 }).engine).toBeGreaterThan(0.1);
   });
 });

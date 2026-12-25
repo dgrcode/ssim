@@ -15,6 +15,8 @@ export interface MixInput {
   fastTravel: number;
   /** The speed of the quad in m/s, or `null` when nobody drives it. */
   quad: number | null;
+  /** The output of the jetpack, from 0 to 1. */
+  jets: number;
 }
 
 /** Levels are from 0 to 1. */
@@ -53,7 +55,7 @@ export function earOf(phase: GamePhase, view: ViewMode): Mix['ear'] {
 }
 
 export function computeMix(input: MixInput): Mix {
-  const { phase, view, density, speed, throttle, distance, fastTravel, quad } = input;
+  const { phase, view, density, speed, throttle, distance, fastTravel, quad, jets } = input;
   const ear = earOf(phase, view);
   const mix: Mix = { ear, engine: 0, engineTone: 200, crackle: 0, wind: 0, windTone: 600, hum: 0, breathing: 0, motor: 0, motorTone: 60, music: 0, world: 0 };
   if (phase === 'crew') return { ...mix, music: 1 };
@@ -79,6 +81,12 @@ export function computeMix(input: MixInput): Mix {
     mix.windTone = 350;
     mix.breathing = 1;
     mix.world = 0.75;
+    // The pack is on the back of the player, so its sound comes through the suit also in a vacuum.
+    const pack = Math.sqrt(clamp(jets));
+    mix.engine = Math.max(mix.engine, pack * 0.32);
+    mix.engineTone = pack > 0.05 ? 520 : mix.engineTone;
+    mix.crackle = pack * 0.12;
+    mix.wind = Math.max(mix.wind, aero * 1.6);
     if (quad !== null) {
       mix.motor = 0.35 + 0.65 * clamp(quad / 8);
       mix.motorTone = 55 + quad * 21;
@@ -87,6 +95,8 @@ export function computeMix(input: MixInput): Mix {
     mix.engine = power * air * near;
     mix.engineTone = 140 + 2200 * near * near * air;
     mix.crackle = power * air * near * near;
+    const pack = Math.sqrt(clamp(jets)) * air;
+    if (pack * 0.4 > mix.engine) [mix.engine, mix.engineTone, mix.crackle] = [pack * 0.4, 1500, Math.max(mix.crackle, pack * 0.3)];
     mix.wind = Math.max(breeze, aero * air ** 0.3 * near);
     mix.windTone = 500 + 2000 * aero;
     mix.world = air;

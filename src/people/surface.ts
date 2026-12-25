@@ -11,6 +11,7 @@ import { contactForward, cycleLength, footContact, gaitOf, type Motion } from '.
 import { DISMOUNT_SECONDS, MOUNT_SECONDS, mountFrame, PLANTS, STAND_X, STEP, type Stand } from './mount';
 import { setLamps, type Lamp } from '../core/lamps';
 import { headlightShadow } from '../core/lampShadow';
+import { JetFlight, type Circle } from './jet-flight';
 import { MOON_IDS } from '../core/moons';
 import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
 import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
@@ -35,20 +36,20 @@ const BASE: Circle[] = [
   { x: -55, z: -20, r: 4 }, { x: -58, z: -8, r: 4 }, { x: -55, z: 4, r: 4 },
 ];
 /** The row of solar panels and the radio mast of the base from `moonSite.ts`. */
-const FIELD: Circle[] = [...Array.from({ length: 6 }, (_, i) => ({ x: -38 + i * 13, z: -68, r: 0.5 })), { x: -48, z: 42, r: 3 }];
+const FIELD: Circle[] = [...Array.from({ length: 6 }, (_, i) => ({ x: -38 + i * 13, z: -68, r: 0.5, h: 6 })), { x: -48, z: 42, r: 3 }];
 /** The structures of the launch sites that block the way. See the site files of the vehicle module. */
 export const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
   earth: [
-    { x: TOWER_POSITION.x, z: TOWER_POSITION.z, r: 8 }, { x: 0, z: 0, r: 9 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
-    { x: 120, z: -55, r: 6 }, { x: 124, z: -40, r: 6 }, { x: 120, z: -25, r: 6 }, { x: -68, z: 22, r: 8 },
+    { x: TOWER_POSITION.x, z: TOWER_POSITION.z, r: 8, h: 150 }, { x: 0, z: 0, r: 9, h: 100 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6, h: 80 },
+    { x: 120, z: -55, r: 6, h: 25 }, { x: 124, z: -40, r: 6, h: 25 }, { x: 120, z: -25, r: 6, h: 25 }, { x: -68, z: 22, r: 8 },
   ],
   moon: [...BASE, ...FIELD],
   mars: [...BASE, ...FIELD],
   mercury: [...BASE, ...FIELD],
   ...Object.fromEntries(MOON_IDS.map((id) => [id, [...BASE, ...FIELD]])),
   venus: [
-    ...BASE, ...FIELD, { x: 0, z: 0, r: 9 }, { x: -45, z: -60, r: 7 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
-    { x: 40, z: -105, r: 6 }, { x: 62, z: -105, r: 6 },
+    ...BASE, ...FIELD, { x: 0, z: 0, r: 9, h: 100 }, { x: -45, z: -60, r: 7, h: 100 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6, h: 80 },
+    { x: 40, z: -105, r: 6, h: 80 }, { x: 62, z: -105, r: 6, h: 80 },
   ],
 };
 
@@ -72,12 +73,6 @@ interface Member {
   /** Remaining seconds of the bend that puts a baby down. */
   bend: number;
   parent: Member | null;
-}
-
-interface Circle {
-  x: number;
-  z: number;
-  r: number;
 }
 
 function buildLift() {
@@ -176,6 +171,7 @@ export class Surface {
   private quadPower = 0;
   /** True after the captain drove the quad. Its headlights then stay on in the dark. */
   private parked = false;
+  private flight = new JetFlight();
   /** From 0 (off) to 1 (on). */
   private helmetPower = 0;
 
@@ -198,7 +194,7 @@ export class Surface {
     this.foot.y = ground(this.foot.x, this.foot.z) + 0.01;
     this.yaw = Math.atan2(-this.outward.x, -this.outward.z);
 
-    this.obstacles = [{ x: ship.x, z: ship.z, r: SHIP_CLEARANCE }, ...(STRUCTURES[site.body] ?? [])];
+    this.obstacles = [{ x: ship.x, z: ship.z, r: SHIP_CLEARANCE, h: 56 }, ...(STRUCTURES[site.body] ?? [])];
 
     this.lift.group.position.set(this.foot.x, 0, this.foot.z);
     this.lift.group.rotation.set(0, this.yaw, 0);
@@ -227,6 +223,7 @@ export class Surface {
     });
     this.captain = this.members[0] ?? null;
     this.placeQuad(ctx, site, ground);
+    if (this.captain) this.flight.wear(this.captain.actor, ctx.bodies[site.body], ground, this.obstacles, site.flatRadius);
     this.group.visible = true;
   }
 
@@ -238,6 +235,7 @@ export class Surface {
 
   /** Changes all heights when the ground gets a new center. */
   move({ rise }: GroundMove): void {
+    this.flight.jet.shift(rise(this.flight.jet.x, this.flight.jet.z));
     for (const { walker, actor } of this.members) {
       const up = rise(walker.x, walker.z);
       walker.y += up;
@@ -304,7 +302,7 @@ export class Surface {
 
   private get canMount(): boolean {
     const { captain, quad } = this;
-    if (!captain || !quad?.model.group.visible || this.time < LIFT_SECONDS || captain.held.length > 0) return false;
+    if (!captain || !quad?.model.group.visible || this.time < LIFT_SECONDS || captain.held.length > 0 || this.flight.active) return false;
     const { position } = quad.body;
     return Math.hypot(captain.walker.x - position.x, captain.walker.z - position.z) < QUAD_REACH && Math.abs(captain.walker.y - position.y) < 1.5;
   }
@@ -314,6 +312,41 @@ export class Surface {
     if (this.driving) this.leaving = !this.leaving;
     else if (this.approach !== null) this.approach = null;
     else if (this.canMount) this.approach = 0;
+  }
+
+  /** True when the captain can start the jetpack. A captain who holds a baby cannot. */
+  private get canFly(): boolean {
+    return this.captain !== null && !this.driving && this.time >= LIFT_SECONDS && this.captain.held.length === 0;
+  }
+
+  /** Starts the jetpack, or lands. A second call during the landing stops it. */
+  toggleJetpack(): void {
+    const { flight, captain } = this;
+    if (flight.active) flight.landing = !flight.landing;
+    else if (captain && this.canFly) {
+      this.approach = null;
+      flight.start(captain.walker, { x: captain.walker.vx, y: captain.walker.vy, z: captain.walker.vz }, this.yaw);
+    }
+  }
+
+  /** Flies with the jetpack. Structures and large rocks are walls below their top. */
+  private fly(ctx: GameContext, member: Member, dt: number, ground: (x: number, z: number) => number, regolith: Regolith | null, rocks: RockField | null) {
+    const { flight } = this;
+    const { jet } = flight;
+    const landed = flight.update(ctx.input, dt, this.obstacles, this.site!.flatRadius, regolith);
+    const above = jet.y - ground(jet.x, jet.z);
+    for (const o of this.obstacles) if (above < (o.h ?? 14) - 1) avoidCircle(jet, o.x, o.z, o.r);
+    for (const rock of rocks?.solid(jet.x, jet.z) ?? []) if (above < rock.top) avoidCircle(jet, rock.x, rock.z, rock.r + 0.2);
+    flight.show(member.actor, dt);
+    this.yaw = member.yaw = jet.heading;
+    member.float = member.lean = 0;
+    Object.assign(member.walker, { x: jet.x, y: jet.y, z: jet.z, vx: jet.vx, vy: jet.vy, vz: jet.vz, grounded: false });
+    if (!landed) return;
+    Object.assign(member.walker, createWalker(jet.x, ground(jet.x, jet.z), jet.z));
+    member.landing = 1;
+    member.impact = 0.5;
+    this.jumpHeld = true;
+    regolith?.puff(jet.x, jet.z, 0, 0, 60);
   }
 
   /** The position and the turn of the quad without its pitch and roll, and with them. */
@@ -444,6 +477,7 @@ export class Surface {
       if (shadow > 0) headlightShadow.setHorizon(position, direction, ground, this.center);
       lamps.push({ position, direction, power: this.quadPower, reach: QUAD_LAMP.reach, shadow });
     }
+    if (this.dark && this.flight.active) lamps.push(...this.flight.lamps(ctx.state.captain.height));
     for (const member of [...this.members].sort((a, b) => Number(b === this.captain) - Number(a === this.captain))) {
       const { group, person, isBaby } = member.actor;
       const eyes = member === this.captain && ctx.state.view === 'first-person';
@@ -535,7 +569,9 @@ export class Surface {
     this.updateQuad(ctx, frame, dt, { gravity: quadGravity(real), ground: rocks ? (x, z) => ground(x, z) + rocks.bump(x, z, this.below) : ground }, regolith, rocks);
 
     if (captain) {
-      if (!this.driving) this.yaw -= input.lookX * 2.2 * dt;
+      if (!this.driving && !this.flight.active) this.yaw -= input.lookX * 2.2 * dt;
+      this.flight.setVisible(!this.driving);
+      if (!this.flight.active) this.flight.show(captain.actor, dt);
       this.pitch = Math.min(1.3, Math.max(-1.2, this.pitch + input.lookY * 1.5 * dt));
     }
 
@@ -546,6 +582,10 @@ export class Surface {
       if (!out) continue;
       if (member === captain && this.driving) {
         this.ride(ctx, member, dt, ground, regolith, rocks);
+        continue;
+      }
+      if (member === captain && this.flight.active) {
+        this.fly(ctx, member, dt, ground, regolith, rocks);
         continue;
       }
       const riding = member === captain && this.time < LIFT_SECONDS;
@@ -662,6 +702,9 @@ export class Surface {
       }
       out.sunlit = !this.dark;
       out.quad = this.driving ? 'driving' : this.canMount ? 'near' : null;
+      out.jetpack = this.flight.active ? (this.flight.landing ? 'landing' : 'flying') : this.canFly ? 'ready' : null;
+      out.jets = this.flight.output;
+      out.height = Math.max(0, c.walker.y - ground(c.walker.x, c.walker.z));
       out.lookPitch = this.pitch;
       out.grounded = riding || c.walker.grounded;
       c.actor.setBodyVisible(ctx.state.view !== 'first-person');
@@ -721,6 +764,7 @@ export class Surface {
   }
 
   stop() {
+    this.flight.takeOff();
     this.approach = null;
     this.driving = this.leaving = false;
     this.quadPower = this.helmetPower = lighting.lamps.value = 0;

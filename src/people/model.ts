@@ -1,5 +1,5 @@
 import { CanvasTexture, CircleGeometry, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3 } from 'three';
-import type { BufferGeometry, Material } from 'three';
+import type { BufferGeometry, Material, Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Appearance } from '../core/appearance';
 import { EMBLEM_BLACK, EMBLEM_GOLD, EMBLEM_PATH } from '../core/emblem';
@@ -97,6 +97,8 @@ export interface Person {
   /** Changes the hair and the skin. The pose stays. `geometry` is the `bodyGeometry` of the person with this appearance. */
   setAppearance(appearance: Appearance, geometry?: BufferGeometry): void;
   applyPose(pose: Pose): void;
+  /** Fixes an object to the back of the chest. */
+  wear(object: Object3D): void;
   dispose(): void;
 }
 
@@ -189,6 +191,9 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
       member.appearance = appearance;
       body.geometry.dispose();
       body.geometry = geometry ?? bodyGeometry(member);
+    },
+    wear(object) {
+      bones.chest.add(object);
     },
     applyPose(pose) {
       for (const name of BONE_NAMES) {

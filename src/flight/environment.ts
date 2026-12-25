@@ -12,6 +12,9 @@ const SUIT_DELAY = 10;
 /** The temperature in K that agrees with the heat from the night side of a body, with and without an atmosphere. */
 const NIGHT_GLOW = { air: 255, noAir: 100 };
 
+/** The heat capacity of air in J/(kg·K). It gives the warm air in front of a slow flyer. */
+const AIR_HEAT = 1000;
+
 /** The sunlight that the thermometer shows, from 0 to 1. It follows the real sunlight with a delay. */
 export interface Warmth {
   sunny: number;
@@ -41,7 +44,7 @@ function solarHour(ctx: GameContext, id: BodyId, relative: Vector3): number {
 /** Writes all readings for the ship, or for the captain in the phase `surface`. */
 export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, warmth: Warmth): void {
   const { state, bodies } = ctx;
-  const walking = state.phase === 'surface' && state.captain.position.distanceTo(state.ship.position) < 1e5;
+  const walking = state.phase === 'surface' && state.captain.position.distanceTo(state.ship.position) < 1e7;
   const subject = walking ? state.captain : state.ship;
   const reference: BodyId = walking ? referenceBodyAt(ctx, subject.position) : state.ship.referenceBody;
   const body = bodies[reference];
@@ -63,7 +66,7 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, 
   let temperature: number;
   if (air) {
     const still = thinAirTemperature(body, air, altitude, solarHour(ctx, reference, relative));
-    temperature = (still ** 4 + heatingTemperature(air.density, speed) ** 4) ** 0.25;
+    temperature = walking ? still + (speed * speed) / (2 * AIR_HEAT) : (still ** 4 + heatingTemperature(air.density, speed) ** 4) ** 0.25;
   } else if (body.kind === 'star') {
     temperature = sunlight;
   } else {

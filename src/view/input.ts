@@ -4,7 +4,7 @@ import type { Direction } from './nav';
 
 /** A single press. Held controls go to `ControlInput`. */
 export type Press =
-  | { type: 'action' | 'view' | 'menu' | 'back' | 'confirm' | 'target' | 'land' | 'fast' | 'quad' }
+  | { type: 'action' | 'view' | 'menu' | 'back' | 'confirm' | 'target' | 'land' | 'fast' | 'quad' | 'jetpack' }
   | { type: 'timeScale'; index: number }
   | { type: 'timeStep'; step: 1 | -1 }
   | { type: 'nav'; direction: Direction };
@@ -117,6 +117,7 @@ export class InputController {
     else if (e.code === 'KeyL' && !e.repeat) press({ type: 'land' });
     else if (e.code === 'KeyF' && !e.repeat) press({ type: 'fast' });
     else if (e.code === 'KeyR' && !e.repeat) press({ type: 'quad' });
+    else if (e.code === 'KeyJ' && !e.repeat) press({ type: 'jetpack' });
     else if (timeStep) {
       if (!e.repeat) press({ type: 'timeStep', step: timeStep });
     } else if (digit) press({ type: 'timeScale', index: Number(digit[1]) - 1 });
@@ -142,6 +143,7 @@ export class InputController {
     if (down(PAD.a)) press({ type: menu ? 'confirm' : 'action' });
     if (menu && down(PAD.b)) press({ type: 'back' });
     if (!menu && down(PAD.x)) press({ type: 'quad' });
+    if (!menu && down(PAD.b)) press({ type: 'jetpack' });
     if (down(PAD.y)) press({ type: 'view' });
     if (down(PAD.start) || down(PAD.back)) press({ type: menu ? 'back' : 'menu' });
     if (down(PAD.lb)) press({ type: 'timeStep', step: -1 });

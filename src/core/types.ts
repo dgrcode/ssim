@@ -165,6 +165,12 @@ export interface CaptainState {
   grounded: boolean;
   /** `near`: the captain can get on the quad. `null`: there is no quad in reach. */
   quad: 'near' | 'driving' | null;
+  /** `ready`: the captain can start the jetpack. `landing`: the jetpack goes down and lands. `null`: the captain cannot fly now. */
+  jetpack: 'ready' | 'flying' | 'landing' | null;
+  /** The output of the jets of the jetpack, from 0 to 1. */
+  jets: number;
+  /** The height in m above the ground below the captain. */
+  height: number;
   /** False when the night or a hill hides the Sun from the captain. */
   sunlit: boolean;
 }
@@ -226,7 +232,7 @@ export interface ControlInput {
   moveForward: number;
   lookX: number;
   lookY: number;
-  /** A jump on foot, and the brake on the quad. */
+  /** A jump on foot, the brake on the quad, and a climb with the jetpack. */
   jump: boolean;
 }
 
@@ -261,6 +267,8 @@ export interface Commands {
   enterShip: void;
   /** Gets on or off the quad. */
   toggleQuad: void;
+  /** Starts the jetpack, or lands with it. */
+  toggleJetpack: void;
   setTimeScale: { scale: number };
   toggleFastTravel: void;
   toggleView: void;

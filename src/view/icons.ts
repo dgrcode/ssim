@@ -12,6 +12,7 @@ const PATHS = {
   takeoff: '<path d="M12 15V4M7 8.5l5-5 5 5"/><path d="M3 20h18M8 18v2M16 18v2"/>',
   exit: '<path d="M13 4H5v16h8"/><path d="M10 12h11M17 8l4 4-4 4"/>',
   enter: '<path d="M12 2c3 2.5 4 6 4 9v6H8v-6c0-3 1-6.500 4-9z"/><path d="M8 13l-3 4v3l3-2M16 13l3 4v3l-3-2"/><circle cx="12" cy="9" r="1.5"/><path d="M12 17v5M10 20l2 2 2-2"/>',
+  jetpack: '<rect x="5" y="3" width="5" height="11" rx="2.500"/><rect x="14" y="3" width="5" height="11" rx="2.500"/><path d="M10 6h4M10 11h4M6 14l-.5 2.500h4L9 14M15 14l-.5 2.500h4L18 14M7.500 18.500v3M16.500 18.500v3"/>',
   quad: '<circle cx="6" cy="16.500" r="3.500"/><circle cx="18" cy="16.500" r="3.500"/><path d="M9.500 16h5M4 11.500c3-2.500 5.500-1.500 7 0h4c1-1.500 3-2 5-1M14 11.500l1.500-5h3"/>',
   fast: '<path d="M4 5l7 7-7 7M12 5l7 7-7 7"/><path d="M2 12h3"/>',
   time: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2.500"/>',

@@ -46,7 +46,7 @@ export function visorData(state: GameState, bodies: Record<BodyId, BodyData>, el
     gases: outsideGases(state).map(({ name, percent }) => ({ name, percent })),
     temperature: Math.round(state.environment.temperature),
     gravity: Math.round(state.environment.gravity * 100) / 100,
-    driveSpeed: state.captain.quad === 'driving' ? Math.round(state.environment.speed * 3.6) / 3.6 : null,
+    driveSpeed: state.captain.quad === 'driving' || state.captain.jetpack === 'flying' || state.captain.jetpack === 'landing' ? Math.round(state.environment.speed * 3.6) / 3.6 : null,
   };
 }
 

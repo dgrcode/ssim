@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { flightWorld, wayOut, type Circle } from '../src/people/jet-flight';
+import { STRUCTURES } from '../src/people/surface';
+import { coastline, earthRelief } from '../src/people/terrain-height';
+import { SITES } from '../src/core/sites';
+import { BODIES } from '../src/space/bodies';
 import { CEILING, FLY_SPEED, hasWings, Jetpack, speedLimit, TOUCHDOWN_SPEED, wingSpeed, type FlyCommand, type FlyWorld } from '../src/people/jetpack';
 
 const world = (gravity: number, radius: number, density: number, ground: FlyWorld['ground'] = () => 0): FlyWorld => ({ gravity, radius, density, ground });
@@ -97,5 +102,35 @@ describe('jetpack', () => {
     run(jet, fly({ forward: 1, turn: 1 }), moon, 1);
     expect(jet.vx).toBeGreaterThan(0);
     expect(jet.bank).toBeGreaterThan(0);
+  });
+
+  /** Lands from a place in the air. It returns the place of the landing, or `null` after 90 s. */
+  function land(x: number, z: number, height: number, id: 'earth' | 'moon', circles: Circle[]) {
+    const flat = SITES[id]!.flatRadius;
+    const jet = new Jetpack();
+    const ground = (px: number, pz: number) => (id === 'earth' ? earthRelief(px, pz, flat) : 0);
+    const on = flightWorld(BODIES[id], ground, circles, flat, () => jet.y);
+    jet.place(x, on.ground(x, z) + height, z, 0);
+    for (let i = 0; i < 90 * 60 && !jet.grounded; i++) jet.update(fly({ down: true, drift: wayOut(jet, on, circles, flat) }), on, 1 / 60);
+    return jet.grounded ? jet : null;
+  }
+
+  it('lands next to a roof, and not on it', () => {
+    const base = STRUCTURES.moon![0]!;
+    const jet = land(base.x + 1, base.z, 60, 'moon', [base])!;
+    expect(Math.hypot(jet.x - base.x, jet.z - base.z)).toBeGreaterThanOrEqual(base.r);
+    expect(jet.y).toBeCloseTo(0, 1);
+  });
+
+  it('flies back to the coast before it lands', () => {
+    const { flatRadius } = SITES.earth!;
+    const jet = land(coastline(0, flatRadius) + 400, 0, 30, 'earth', [])!;
+    expect(jet.x).toBeLessThan(coastline(jet.z, flatRadius) + 2);
+  });
+
+  it('stays above the water of the sea', () => {
+    const { flatRadius } = SITES.earth!;
+    const on = flightWorld(BODIES.earth, (x, z) => earthRelief(x, z, flatRadius), [], flatRadius, () => 100);
+    for (const far of [10, 100, 400, 3000]) expect(on.ground(coastline(50, flatRadius) + far, 50)).toBeCloseTo(0, 5);
   });
 });

@@ -198,7 +198,7 @@ body.has-touch .hud .touch:not([hidden]) { display: block; }
 .hold .ico { width: 26px; height: 26px; }
 .hold.jump, .hold.brake { display: none; }
 .walking .hold.thrust { display: none; }
-.walking:not(.driving) .hold.jump, .driving .hold.brake { display: flex; }
+.walking:not(.driving, .flying) .hold.jump, .driving .hold.brake, .flying .hold.climb { display: flex; }
 body.has-touch .autopilot { bottom: calc(250px + env(safe-area-inset-bottom)); }
 
 .crew-screen { position: absolute; inset: 0; }

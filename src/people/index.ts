@@ -212,6 +212,9 @@ export function createPeopleModule(): GameModule {
       ctx.bus.on('toggleQuad', () => {
         if (ctx.state.phase === 'surface') surface.toggleQuad();
       });
+      ctx.bus.on('toggleJetpack', () => {
+        if (ctx.state.phase === 'surface') surface.toggleJetpack();
+      });
       ctx.bus.on('enterShip', () => {
         if (ctx.state.phase === 'surface') enterRequested = true;
       });
@@ -252,7 +255,7 @@ export function createPeopleModule(): GameModule {
       if (state.phase !== 'landed') exitRequested = false;
       if (enterRequested && state.phase === 'surface') {
         surface.stop();
-        state.captain.quad = null;
+        Object.assign(state.captain, { quad: null, jetpack: null, jets: 0 });
         state.phase = 'landed';
       }
       enterRequested = false;

@@ -40,7 +40,7 @@ export function buildReadouts(state: GameState, bodies: Record<BodyId, BodyData>
     air: make('air', 'air', 'Atmosphere', text(!air ? 'VACUUM' : env.pressure < MIN_BREATHABLE_PRESSURE && air.hazard === 'breathable' ? 'LOW PRESSURE' : AIR[air.hazard]), env.alerts.atmosphere),
     gravity: make('gravity', 'gravity', 'Local gravity', formatGravity(env.gravity)),
     speed: make('speed', 'speed', 'Velocity', formatSpeed(env.speed), env.alerts.aerodynamic),
-    altitude: make('altitude', 'altitude', 'Altitude', formatDistance(env.altitude)),
+    altitude: make('altitude', 'altitude', 'Altitude', formatDistance(state.phase === 'surface' ? state.captain.height : env.altitude)),
     distance: make(
       'distance', 'target', state.target ? `Range · ${bodies[state.target].name}` : 'Target: none',
       env.targetDistance === null ? text('—') : formatDistance(env.targetDistance),

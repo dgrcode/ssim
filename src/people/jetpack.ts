@@ -7,6 +7,8 @@ export interface FlyWorld {
   /** Density of the air in kg/m³. Zero in a vacuum. */
   density: number;
   ground(x: number, z: number): number;
+  /** False where nobody can stand, such as on water or on a roof. `undefined` means that all places are good. */
+  landable?(x: number, z: number): boolean;
 }
 
 export interface FlyCommand {
@@ -17,6 +19,8 @@ export interface FlyCommand {
   up: boolean;
   /** Goes down and lands softly. `up` has priority. */
   down: boolean;
+  /** A sideways velocity in m/s that the control system adds, to go away from a bad landing place. */
+  drift?: { x: number; z: number };
 }
 
 /** The mass of the captain with the suit and the jetpack, in kg. */
@@ -28,7 +32,7 @@ export const CEILING = 1500;
 /** The speed in m/s at which the boots touch the ground. */
 export const TOUCHDOWN_SPEED = 0.8;
 
-const WING_AREA = 2.2;
+const WING_AREA = 1.4;
 const WING_LIFT = 1.5;
 /** Drag area in m². */
 const DRAG_AREA = 0.35;
@@ -41,6 +45,8 @@ const CLIMB = 12;
 const PULL = 3;
 const TURN_RATE = 1.1;
 const CLEARANCE = 6;
+/** The height in m that it keeps above a place where nobody can stand. */
+const HOVER = 2;
 /** The time in s that the control system looks ahead for hills. */
 const LOOK_AHEAD = 3;
 
@@ -80,13 +86,20 @@ export class Jetpack {
   /** The acceleration from the jets in m/s². */
   readonly jets = { x: 0, y: 0, z: 0 };
   grounded = true;
+  private rate = 0;
   private hold = 0;
   /** True after a command to rise or go down, until the vertical movement stops. */
   private settling = false;
 
   place(x: number, y: number, z: number, heading: number, velocity = { x: 0, y: 0, z: 0 }): void {
-    Object.assign(this, { x, y, z, heading, vx: velocity.x, vy: velocity.y, vz: velocity.z, bank: 0, wings: 0, lift: 0, hold: y, grounded: false });
+    Object.assign(this, { x, y, z, heading, vx: velocity.x, vy: velocity.y, vz: velocity.z, bank: 0, wings: 0, lift: 0, rate: 0, hold: y, settling: false, grounded: false });
     this.jets.x = this.jets.y = this.jets.z = 0;
+  }
+
+  /** Changes the height when the ground gets a new center. */
+  shift(up: number): void {
+    this.y += up;
+    this.hold += up;
   }
 
   get speed(): number {
@@ -112,13 +125,14 @@ export class Jetpack {
     this.grounded = false;
 
     const speed = this.speed;
-    this.heading -= command.turn * TURN_RATE * dt / (1 + speed / 60);
+    this.rate += ((command.turn * TURN_RATE) / (1 + speed / 60) - this.rate) * Math.min(1, dt * 5);
+    this.heading -= this.rate * dt;
     const sin = Math.sin(this.heading);
     const cos = Math.cos(this.heading);
     const wanted = command.forward * limit * (command.forward < 0 ? 0.3 : 1);
     const drag = (0.5 * density * DRAG_AREA * Math.hypot(speed, this.vy)) / FLY_MASS;
-    let ax = (-sin * wanted - this.vx) * 1.2 + drag * this.vx;
-    let az = (-cos * wanted - this.vz) * 1.2 + drag * this.vz;
+    let ax = (-sin * wanted + (command.drift?.x ?? 0) - this.vx) * 1.2 + drag * this.vx;
+    let az = (-cos * wanted + (command.drift?.z ?? 0) - this.vz) * 1.2 + drag * this.vz;
     const push = Math.hypot(ax, az);
     if (push > PUSH) {
       ax *= PUSH / push;
@@ -129,14 +143,15 @@ export class Jetpack {
     const open = hasWings(world) && speed > stall * 0.6;
     this.wings = clamp(this.wings + (open ? dt : -dt) * 1.5, 0, 1);
     this.lift = this.wings * Math.min(1, (speed / stall) ** 2);
-    const bank = clamp((command.turn * speed * TURN_RATE) / (1 + speed / 60) / Math.max(gravity, 1), -0.7, 0.7);
+    const bank = clamp((this.rate * speed) / Math.max(gravity, 1), -0.7, 0.7);
     this.bank += (bank - this.bank) * Math.min(1, dt * 3);
 
     const climb = Math.min(CLIMB, limit);
-    const height = this.y - floor;
+    const landable = world.landable?.(this.x, this.z) ?? true;
+    const height = this.y - floor - (landable ? 0 : HOVER);
     let rise: number;
     if (command.up) rise = climb;
-    else if (command.down) rise = -Math.min(climb, TOUCHDOWN_SPEED + Math.max(0, height - 0.3) * 0.5);
+    else if (command.down) rise = landable || height > 1 ? -Math.min(climb, TOUCHDOWN_SPEED + Math.max(0, height - 0.3) * 0.5) : -height;
     else if (this.settling) rise = 0;
     else rise = clamp((this.hold - this.y) * 0.8, -climb, climb);
     if (!command.down) {
@@ -166,6 +181,6 @@ export class Jetpack {
     if (this.y > under) return;
     this.y = under;
     this.vy = Math.max(0, this.vy);
-    if (command.down) this.grounded = true;
+    if (command.down && landable) this.grounded = true;
   }
 }

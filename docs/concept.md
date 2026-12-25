@@ -133,7 +133,7 @@ The ship without the booster can accelerate at 1 g or more. A special button sta
 
 ## 14. Arrival
 
-The captain walks and explores the ground around the launchpad. The ground has no end in any direction. On the Earth, only the sea stops the captain. The mark of the ship shows the way back, and the player can board the ship from each place. There are no buildings to visit and no vehicles. Vehicles can come later.
+The captain walks and explores the ground around the launchpad. The ground has no end in any direction. On the Earth, only the sea stops the captain. The mark of the ship shows the way back, and the player can board the ship from each place. There are no buildings to visit. Vehicles can come later.
 
 - **Proposed:** a "return to ship" button.
 
@@ -221,6 +221,16 @@ An electric quad stands near the ship on the Moon, Mercury, Venus, and Mars. The
 - The night on the Moon is almost black. The lamps on the helmets go on automatically in the dark, and they show the ground where the person looks. The lights of the base stay visible from far away. Floodlights show the pad and the ship.
 - The captain walks to the side of the quad, holds the handlebar, steps on the foot board, and brings the other leg over the seat. To get off, they do the same in the opposite direction.
 - Controls: `R` or the X button gets on and off. The movement keys or the left stick drive and steer. Space or the A button brakes.
+
+### Jetpack
+
+The captain always wears a jetpack, on every body with a solid surface. It adapts to the air:
+
+- **Wings:** they open only where the air can carry a person: on the Earth, Venus, and Titan. At speed, the wings carry the weight and the captain lies in the air. On Mars, the air is too thin, so the captain uses only the jets.
+- **Controls:** one button starts it. Hold the jump button to go up. Release it, and the jetpack holds its height and stops. The land button goes down softly. A small child cannot crash: the jetpack climbs over hills and over the base, and it does not land on a roof or in the sea.
+- **Speed:** at most 250 km/h. The thick air of Venus and Titan makes it slower. On a small moon, the limit is half the speed of an orbit, so that nobody leaves the moon.
+- **Night:** a search light shows the ground in front. It becomes stronger with the height.
+- The jets throw dust near the ground. They have no limit of fuel, as the ship.
 
 ## 26. Helmet view
 
