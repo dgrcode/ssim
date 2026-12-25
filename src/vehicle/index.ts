@@ -10,6 +10,9 @@ import { createClouds, type CloudLight } from './clouds';
 import { createLaunchEffects } from './launchEffects';
 import { GROUND_LOOKS } from './grounds';
 import { createMoonSite } from './moonSite';
+import { createFloodlights } from './floodlights';
+import { SHIP_LANDING_OFFSET } from './layout';
+import { setSiteLamps, type Lamp } from '../core/lamps';
 import { CRANE_END, createVenusSite } from './venusSite';
 import { createParticles, type ParticleSpawn } from './particles';
 import { createExhaust, createGlow } from './plumes';
@@ -85,7 +88,10 @@ export function createVehicleModule(): GameModule {
       const moonColor = new Color(GROUND_LOOKS.moon!.dust![1]);
       const sheet = createDustSheet([color.r / moonColor.r, color.g / moonColor.g, color.b / moonColor.b]);
       group.add(dust.sprite, sheet.mesh);
-      return { id, group, dust, sheet, gravity: mu / (radius * radius) };
+      /** The pad, and for a site with a booster also the place where the ship lands. */
+      const centers: [number, number][] = SITES[id]!.usesBooster ? [[SHIP_LANDING_OFFSET, 0], [0, 0]] : [[0, 0]];
+      const lamps = (GROUND_LOOKS[id]?.floods ?? 0) > 0 ? createFloodlights(group, materials, centers) : [];
+      return { id, group, dust, sheet, lamps, gravity: mu / (radius * radius) };
     });
 
     const engineLight = new PointLight(0xffa25c, 0, 0, 2);
@@ -146,7 +152,7 @@ export function createVehicleModule(): GameModule {
     environment.bounce.value = 1 + (look.bounce - 1) * (1 - smooth(500, 20_000, altitude));
     environment.horizon.value.set(look.horizon);
     environment.zenith.value.set(look.zenith);
-    const nearPad = body.id === 'earth' ? 1 - smooth(200, 2000, altitude) : 0;
+    const nearPad = body.id === 'earth' || look.floods > 0 ? 1 - smooth(200, 2000, altitude) : 0;
     environment.flood.value = (1 - day) * nearPad * 0.6;
     return day;
   }
@@ -371,9 +377,14 @@ export function createVehicleModule(): GameModule {
         p.vapor.update(step, daylight);
       }
       if (!p.earth.group.visible) p.launch.clear();
+      let lamps: readonly Lamp[] = [];
       for (const base of p.bases) {
         const frame = place(ctx, base.id, base.group);
         if (!base.group.visible) continue;
+        const sunHeight = up.set(0, 1, 0).applyQuaternion(frame.orientation).dot(world.copy(frame.origin).negate().normalize());
+        const power = (GROUND_LOOKS[base.id]?.floods ?? 0) * (1 - smooth(-0.05, 0.15, sunHeight));
+        for (const lamp of base.lamps) lamp.power = power;
+        lamps = base.lamps;
         if (base.id === 'venus') {
           const below = inSite(frame, boosterWorld, local);
           const here = below.length() < SITE_VIEW_DISTANCE;
@@ -388,6 +399,7 @@ export function createVehicleModule(): GameModule {
         } else baseDust(base, inSite(frame, ship.position, local), shipThrottle, step);
         base.dust.update(step, daylight);
       }
+      setSiteLamps(lamps);
     },
   };
 }
