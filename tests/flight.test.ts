@@ -410,10 +410,32 @@ describe('manual flight and safety', () => {
     expect(sim.state().ship.autopilot).toBe('coast');
   });
 
+  it('turns with thrusters also under the autopilot, and flies a trip with the engines in the correct direction', () => {
+    const sim = createSim();
+    launch(sim);
+    sim.scale(1);
+    sim.run(8);
+    const { ship } = sim.state();
+    expect(ship.thrusters.length()).toBeLessThan(0.02);
+    sim.send('setTarget', { body: 'moon' });
+    let power = 0;
+    let turn = 0;
+    for (let i = 0; i < 20 * 60; i++) {
+      const before = ship.orientation.clone();
+      sim.step();
+      power = Math.max(power, ship.thrusters.length());
+      turn = Math.max(turn, before.angleTo(ship.orientation) * 60);
+    }
+    expect(power).toBeGreaterThan(0.9);
+    expect(turn).toBeLessThan(0.5);
+    expect(ship.thrusters.length()).toBeLessThan(0.05);
+  });
+
   it('turns with thrusters that start and stop the rotation', () => {
     const sim = createSim();
     launch(sim);
-    sim.run(2);
+    sim.scale(1);
+    sim.run(8);
     const { ship } = sim.state();
     const turned = (seconds: number) => {
       const before = ship.orientation.clone();

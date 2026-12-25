@@ -42,6 +42,20 @@ interface Orbit {
   angle: number;
 }
 
+/** The rotation speed of the ship under the autopilot in rad per real second at the time scale 1. It increases with the time scale. */
+const AUTOPILOT_TURN_RATE = 0.4;
+const MAX_AUTOPILOT_TURN_RATE = 2;
+/** Above this air density in kg/m³, the flaps turn the ship, and not the thrusters. */
+const THRUSTER_DENSITY = 1e-3;
+
+/** The turn in world axes from one orientation to another. The length is the angle in rad. */
+function turnBetween(from: Quaternion, to: Quaternion): Vector3 {
+  const { x, y, z, w } = to.clone().multiply(from.clone().invert());
+  const turn = new Vector3(x, y, z).multiplyScalar(w < 0 ? -1 : 1);
+  const sine = turn.length();
+  return sine < 1e-9 ? turn.multiplyScalar(2) : turn.multiplyScalar((2 * Math.atan2(sine, Math.abs(w))) / sine);
+}
+
 /** The motion that controls the ship. Each variant keeps its state relative to a body. */
 type Mode =
   /** On the pad or landed. `local` and `upright` are body-fixed. `burn` is the time since ignition, while the pad still holds the vehicle. */
@@ -76,13 +90,17 @@ export function createFlight(ctx: GameContext) {
   const warmth: Warmth = { sunny: 1, time: null };
   /** The manual rotation of the ship in rad per real second, in local axes. */
   const spin = new Vector3();
+  /** The orientation that the autopilot wants, or `null` when it does not turn the ship. */
+  let attitude: Quaternion | null = null;
+  let lastAttitude: Quaternion | null = null;
+  /** The part of `spin` with which the ship follows its path under the autopilot. */
+  const following = new Vector3();
   let mode: Mode = { kind: 'ground', body: 'earth', local: new Vector3(), upright: new Quaternion() };
   let landAfterArrival = false;
   let pendingTransfer = false;
   let manualInput = false;
   /** The last key moment that returned the time scale to 1. */
   let shownMoment: object | null = null;
-  let frame: FrameTime = { real: 0, game: 0 };
 
   /** The game time of the current ship position. In `update`, it is one step before `state.time` until `place` runs. */
   let placedAt = state.time;
@@ -507,7 +525,7 @@ export function createFlight(ctx: GameContext) {
         break;
       }
     }
-    if (desired) ship.orientation.rotateTowards(desired, 2 * frame.real);
+    attitude = desired;
   }
 
   /** The acceleration of manual thrust. It is larger than the gravity of a giant planet, so that the ship can climb out. */
@@ -718,16 +736,15 @@ export function createFlight(ctx: GameContext) {
     }
     const manual = state.phase === 'space' && (mode.kind === 'free' || mode.kind === 'hold');
     if (manual) {
+      spin.sub(following);
+      following.set(0, 0, 0);
       let wanted = new Vector3(-pitch, roll, yaw).multiplyScalar(TURN_RATE);
       if (mode.kind === 'hold') {
         mode.idle = Math.max(Math.abs(pitch), Math.abs(yaw), Math.abs(roll)) > 0.05 ? 0 : mode.idle + dt.real;
         if (!manualInput && mode.idle >= RELEVEL_DELAY) wanted = holdRotation(mode);
       }
       turnShip(wanted, dt.real);
-    } else {
-      spin.set(0, 0, 0);
-      state.ship.thrusters.set(0, 0, 0);
-    }
+    } else state.ship.thrusters.set(0, 0, 0);
   }
 
   /**
@@ -746,15 +763,39 @@ export function createFlight(ctx: GameContext) {
   }
 
   /** Turns the ship with its thrusters, until its rotation speed is `wanted` rad/s in local axes. */
-  function turnShip(wanted: Vector3, dt: number) {
+  function turnShip(wanted: Vector3, dt: number, acceleration = TURN_ACCELERATION) {
     const { orientation, thrusters } = state.ship;
-    const limit = TURN_ACCELERATION * dt;
+    const limit = acceleration * dt;
     if (limit <= 0) return;
     const change = wanted.sub(spin).clampLength(0, limit);
     thrusters.copy(change).divideScalar(limit);
     spin.add(change);
     const rate = spin.length();
     if (rate > 1e-6) orientation.multiply(new Quaternion().setFromAxisAngle(spin.clone().divideScalar(rate), rate * dt)).normalize();
+  }
+
+  /** Turns the ship to the orientation that the autopilot wants. The ship starts and stops the turn with its thrusters. */
+  function steer(dt: number) {
+    const { ship, environment } = state;
+    const before = lastAttitude;
+    lastAttitude = attitude?.clone() ?? null;
+    if (!attitude) {
+      if (mode.kind === 'free' || mode.kind === 'hold') return;
+      spin.set(0, 0, 0);
+      following.set(0, 0, 0);
+      return;
+    }
+    if (dt <= 0) return;
+    const rate = Math.min(AUTOPILOT_TURN_RATE * Math.sqrt(Math.max(1, state.timeScale)), MAX_AUTOPILOT_TURN_RATE);
+    const follow = before ? turnBetween(before, attitude).divideScalar(dt) : new Vector3();
+    if (follow.length() > MAX_AUTOPILOT_TURN_RATE) follow.set(0, 0, 0);
+    const behind = turnBetween(ship.orientation, attitude).addScaledVector(follow, -dt);
+    const angle = behind.length();
+    const wanted = behind.setLength(Math.min(rate, Math.sqrt(rate * angle), 4 * angle, angle / dt)).add(follow);
+    const toShip = ship.orientation.clone().invert();
+    following.copy(follow).applyQuaternion(toShip);
+    turnShip(wanted.applyQuaternion(toShip), dt, rate);
+    if (environment.density > THRUSTER_DENSITY) ship.thrusters.set(0, 0, 0);
   }
 
   function advanceLaunch(dt: number) {
@@ -939,10 +980,10 @@ export function createFlight(ctx: GameContext) {
   }
 
   function update(dt: FrameTime) {
-    frame = dt;
     handleInput(dt);
     advance(dt);
     refresh();
+    steer(dt.real);
     booster.update(dt);
     advanceLaunch(dt.game);
     const usual = timeLimit();

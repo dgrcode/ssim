@@ -44,7 +44,7 @@ export function createPlume(core: number, tail: number, style: PlumeStyle = {}) 
   };
   const geometry = new CylinderGeometry(1, 1, 1, 32, 48, true).translate(0, -0.5, 0);
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: solid ? NormalBlending : AdditiveBlending, side: DoubleSide });
-  const t = positionGeometry.y.negate();
+  const t = positionGeometry.y.negate().clamp(0, 1);
   const swell = sin(t.min(0.45).div(0.45).mul(Math.PI / 2));
   const radius = mix(u.radius, u.endRadius, mix(t, swell, u.diamonds.oneMinus().mul(0.5)));
   const wobble = mx_noise_float(vec3(positionGeometry.x.mul(2), t.mul(9).sub(u.time.mul(21)), positionGeometry.z.mul(2))).mul(t).mul(0.16).add(1);
