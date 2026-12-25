@@ -52,6 +52,29 @@ describe.each(GIANTS)('%s', (body) => {
     expect(LEVELS.indexOf(environment.alerts.pressure)).toBe(3);
   });
 
+  it('stops a fast dive in a short time of play, with the engines down', () => {
+    const sim = inOrbit(body);
+    sim.scale(30);
+    sim.ctx.input.thrust = 1;
+    sim.until(() => sim.state().ship.crashIndicator, 600, () => aim(sim, body, (_, up) => up.negate()));
+    sim.ctx.input.thrust = 0;
+    sim.send('setTimeScale', { scale: 1 });
+    sim.state().timeScale = 1;
+    let seconds = 0;
+    let turn = 0;
+    const last = sim.state().ship.orientation.clone();
+    sim.scale(1);
+    sim.until(() => sim.state().environment.speed < 1, 90, () => {
+      seconds += 1 / 60;
+      turn = Math.max(turn, last.angleTo(sim.state().ship.orientation));
+      last.copy(sim.state().ship.orientation);
+    });
+    expect(seconds).toBeLessThan(75);
+    expect(turn).toBeLessThan(0.02);
+    expect(sim.record.lowest).toBeGreaterThan(floor - 1);
+    expect(tilt(sim, body)).toBeLessThan(0.02);
+  });
+
   it('turns the ship upright again after the player turns it at the safety stop', () => {
     const sim = inOrbit(body);
     sim.scale(30);
@@ -59,7 +82,7 @@ describe.each(GIANTS)('%s', (body) => {
     sim.until(() => sim.state().ship.crashIndicator, 600, () => aim(sim, body, (_, up) => up.negate()));
     sim.ctx.input.thrust = 0;
     sim.scale(1);
-    sim.run(400);
+    sim.run(100);
     sim.ctx.input.pitch = 1;
     sim.run(2);
     sim.ctx.input.pitch = 0;

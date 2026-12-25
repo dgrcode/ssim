@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { BOOSTER_HEIGHT, directionFromLatLon, SITES, type Site } from '../core/sites';
-import type { BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } from '../core/types';
+import type { BodyData, BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } from '../core/types';
 import { ascentOrientation, ascentPosition, planAscent, type AscentPlan } from './ascent';
 import { sampleAtmosphere } from './atmosphere';
 import { createBooster, RETURN_FUEL } from './booster';
@@ -20,11 +20,17 @@ import {
 
 /** Deceleration of the safety system in m/s². */
 const SAFETY_ACCELERATION = 50;
+/** The longest time in game seconds of the vertical braking of a safety stop, above a body without a solid surface. */
+const SAFETY_STOP_TIME = 60;
 /** The speed in m/s at which the nose is 45° from the vertical during a safety stop. */
 const BRAKE_ATTITUDE_SPEED = 200;
 /** The real seconds after a manual rotation, before the safety system turns the ship again. */
 const RELEVEL_DELAY = 8;
 
+/** The deceleration in m/s² with which the safety system stops a fall at `speed` m/s. */
+function safetyDeceleration(body: BodyData, speed: number): number {
+  return body.hasSolidSurface ? SAFETY_ACCELERATION : Math.max(SAFETY_ACCELERATION, speed / SAFETY_STOP_TIME);
+}
 
 /** An orbit around a body. `u` is the direction at angle 0, and `rate` is in rad/s around `normal`. */
 interface Orbit {
@@ -51,9 +57,9 @@ type Mode =
   | { kind: 'free'; body: BodyId; position: Vector3; velocity: Vector3 }
   /**
    * The safety system holds the ship above a surface. The position and velocity are body-fixed.
-   * `idle` is the real time since the last manual rotation.
+   * `deceleration` is in m/s². `idle` is the real time since the last manual rotation.
    */
-  | { kind: 'hold'; body: BodyId; position: Vector3; velocity: Vector3; idle: number }
+  | { kind: 'hold'; body: BodyId; position: Vector3; velocity: Vector3; deceleration: number; idle: number }
   /** The orbit changes so that it ends at the start point of the descent. */
   | ({ kind: 'prep'; turn: Quaternion; t: number; duration: number } & Orbit)
   | { kind: 'descent'; body: BodyId; descent: Descent; t: number };
@@ -524,7 +530,7 @@ export function createFlight(ctx: GameContext) {
       const radius = position.length();
       const gap = radius - data.radius - floorAltitude(data);
       const climb = velocity.dot(position) / radius;
-      if ((gap <= 1 && climb <= 0) || (climb < 0 && climb * climb > 2 * SAFETY_ACCELERATION * gap)) {
+      if ((gap <= 1 && climb <= 0) || (climb < 0 && climb * climb > 2 * safetyDeceleration(data, -climb) * gap)) {
         mode = { kind: 'free', body, position, velocity };
         startHold(left);
         return;
@@ -553,9 +559,16 @@ export function createFlight(ctx: GameContext) {
     const time = state.time - dt;
     const toFixed = bodyOrientation(ctx, mode.body, time).invert();
     const surface = mode.velocity.clone().sub(new Vector3().crossVectors(spinVector(ctx, mode.body, time), mode.position));
+    const data = bodies[mode.body];
+    const radius = mode.position.length();
+    const fall = Math.max(0, -mode.velocity.dot(mode.position) / radius);
+    const gap = Math.max(1, radius - data.radius - floorAltitude(data));
+    const deceleration = data.hasSolidSurface
+      ? SAFETY_ACCELERATION
+      : Math.max(safetyDeceleration(data, fall), fall ** 2 / (2 * gap));
     mode = {
       kind: 'hold', body: mode.body, position: mode.position.clone().applyQuaternion(toFixed), velocity: surface.applyQuaternion(toFixed),
-      idle: RELEVEL_DELAY,
+      deceleration, idle: RELEVEL_DELAY,
     };
     state.ship.crashIndicator = true;
     advanceHold(dt);
@@ -563,14 +576,14 @@ export function createFlight(ctx: GameContext) {
 
   function advanceHold(dt: number) {
     if (mode.kind !== 'hold') return;
-    const { position, velocity } = mode;
+    const { position, velocity, deceleration } = mode;
     const floor = bodies[mode.body].radius + floorAltitude(bodies[mode.body]);
     for (let left = dt; left > 1e-9; ) {
       const h = Math.min(left, 0.5);
       left -= h;
       const up = position.clone().normalize();
       const climb = velocity.dot(up);
-      const limited = Math.max(climb, -Math.sqrt(2 * SAFETY_ACCELERATION * Math.max(0, position.length() - floor)));
+      const limited = Math.max(climb, -Math.sqrt(2 * deceleration * Math.max(0, position.length() - floor)));
       velocity.addScaledVector(up, -climb).multiplyScalar(Math.exp(-h / 2)).addScaledVector(up, Math.min(limited, 0));
       position.addScaledVector(velocity, h);
       if (position.length() < floor) {
