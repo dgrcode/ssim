@@ -15,6 +15,8 @@ const GIANTS = ['jupiter', 'saturn', 'uranus', 'neptune'] as const;
 const GROUND_PLACES = ['orbit', 'landing', 'surface', 'far', 'night'] as const;
 /** The start of the walk for `far`, in m to the east and to the south of the site. */
 const FAR_PLACE = { x: -30_000, z: 8_000 };
+/** On a body with a radius in m below this value, the walk for `far` is shorter in proportion. */
+const FAR_RADIUS = 200_000;
 /** The parts of a visit to a giant planet. In `clouds` the ship falls through the cloud tops. In `floor` it is at the safety stop. */
 const GIANT_PLACES = ['orbit', 'clouds', 'floor'] as const;
 
@@ -146,7 +148,8 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (place === 'surface' || place === 'far') morning();
   if (place === 'surface') return;
   if (place === 'far') {
-    bus.send('placeCaptain', FAR_PLACE);
+    const part = Math.min(1, data.radius / FAR_RADIUS);
+    bus.send('placeCaptain', { x: FAR_PLACE.x * part, z: FAR_PLACE.z * part });
     bus.send('exitShip');
     return;
   }

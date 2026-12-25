@@ -31,6 +31,8 @@ All eight planets, Pluto, and the main moons. The player can land and walk on ev
 - The 16 moons with a diameter above 1,000 km: Ganymede, Titan, Callisto, Io, the Moon, Europa, Triton, Titania, Rhea, Oberon, Iapetus, Charon, Umbriel, Ariel, Dione, Tethys.
 - Five smaller moons that are interesting: Enceladus, Miranda, Mimas, Phobos, Deimos.
 
+**Small bodies.** The player can land on all 21 bodies, walk, and drive. Phobos and Deimos have almost no gravity, so the autopilot holds the ship near them with gas jets. The suit and the quad also use small jets, so that a jump comes down. The planet of a moon is visible from each landing site. Titan has an orange sky and dense air that nobody can breathe.
+
 **Environment alerts.** The ship and the suit show pressure, temperature, speed, and the external atmosphere. Alerts consider temperature, pressure, atmospheric density combined with speed, and toxic or corrosive gas.
 
 - Yellow: warning.

@@ -66,6 +66,22 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Comments:** declarations can have a short docstring. Logic has no comments, except for an external constraint, a pointer to related logic, or a contract docstring. Use Simplified Technical English: short sentences and active voice.
 - **Markdown:** one paragraph on one line.
 
+## Moons, Pluto, and Charon
+
+- **Shared look:** `src/core/moons.ts` has `MOON_LOOKS` for the 19 moons without their own code, Pluto, and Charon: the color of the surface at the site, a second color, the number of craters, and `mapped`. It is in `src/core/` because the globes and the ground both use it.
+- **Orbits:** a `Motion` of the kind `orbit` is a Kepler ellipse around a parent, in a reference plane with its pole in equatorial J2000 coordinates. The node, the periapsis, and the mean longitude change at a constant rate. Mimas, Tethys, and Miranda also have a libration of the mean longitude. The elements in `motion-data.ts` are not the published mean elements. They are a least-squares fit to JPL Horizons vectors (relative to the parent, J2000 ecliptic, about one point in 13.5 days from 2024 to 2040). The start values are the mean elements of https://ssd.jpl.nasa.gov/sats/elem/. The largest error in that period is 0.5°. The accuracy before 2024 and after 2040 has no check. `tests/space-moons.test.ts` has reference values from Horizons.
+- **Pluto and Charon:** the Kepler elements of the Pluto entry are for the barycenter (Standish, table 1). `companion` moves Pluto away from it, so the barycenter is outside Pluto.
+- **Rotations:** the IAU values from `pck00011.tpc` of NAIF. Each moon keeps longitude 0 near the direction to its planet. The largest difference is 12° on Mimas, where the IAU libration and the fitted orbit do not agree fully.
+- **Other body data:** radius and GM from https://ssd.jpl.nasa.gov/sats/phys_par/. Surface temperatures and the daily cycle in `AIRLESS_GROUND` are approximate values from the Voyager, Galileo, Cassini, and New Horizons results. The air of Titan comes from Table 6.1.1 of Justus and Braun (https://ntrs.nasa.gov/citations/20070032693).
+- **Held orbit:** the Hill sphere of Phobos is only 5 km above its surface, and a free orbit there is not possible. `HELD_ORBIT_PERIOD` in `src/flight/config.ts` gives Phobos and Deimos an orbit that the autopilot holds with the jets. `orbitRate` in `src/flight/world.ts` is the one function for the speed of an autopilot orbit. When the player takes the controls in a held orbit, the ship gets the speed of a free orbit.
+- **Reference body:** the region of a moon is not less than 3 radii, so that the ship and the captain can use a very small moon as the reference body.
+- **Path around a planet:** a path to or from a moon can go through the center of the planet of that moon. `passOver` in `src/flight/path.ts` moves such a path over the north pole, without a jump.
+- **Jets on the ground:** the suit and the quad have gas jets that add to a weak gravity (`walkGravity` and `quadGravity` in `src/people/physics.ts`). A walker falls with at least 0.5 m/s², so a jump takes at most about 10 s. The quad has at least 1.3 m/s². The instruments show the real gravity.
+- **Globes:** `small-bodies.ts` makes one `PlanetDefinition` for each body. All of them share one unit sphere. A body with `mapped` false shows a calculated pattern. `titan.ts` has the haze of Titan.
+- **Ground:** `small-terrain.ts` builds the ground of all bodies from the table `SMALL_GROUNDS`. The ground of a small body is smaller than `EXTENT`, and its normals include the curve of the body.
+- **Sites:** all sites are on the side that faces the planet or Charon, so the player sees it in the sky. At the sites of the moons of Uranus, the Sun does not set during the present part of the Uranus year. The `night` debug start then uses the lowest Sun.
+- **Not spheres:** Phobos, Deimos, and other small moons are not spheres in reality. The game draws and lands on spheres.
+
 ## How to add a planet
 
 Mars is the example. Copy its pattern, and add to the tables below. Do not add a new `if` for one planet to shared code when a table can hold the difference.
@@ -78,6 +94,8 @@ Mars is the example. Copy its pattern, and add to the tables below. Do not add a
 6. **Ground, only with a solid surface:** a file such as `src/people/mars-terrain.ts`, and an entry in `BUILDERS` in `src/people/index.ts`, and in `STRUCTURES` in `src/people/surface.ts`. For marks, dust, and the quad, add `SOILS` in `src/people/soils.ts`, and `skin` in the builder. The height must not be below zero. The mean color must agree with the color that the planet material uses near the site.
 7. **Interface:** `BODY_ICONS` in `src/view/hud.ts` and `COLORS` in `src/view/orbitMap.ts`.
 8. **Checks:** presets in `dev/space.ts`, starts in `src/debug.ts`, and tests for the position, the landing, the take-off, and the ground.
+
+A moon without its own code needs less. Add it to `BodyId`, `bodies.ts`, `motion-data.ts`, `MOON_LOOKS`, `SITES`, `AIRLESS_GROUND`, `SMALL_GROUNDS`, `BODY_ICONS`, and `COLORS`. The other tables use `MOON_IDS`.
 
 ## Checks
 
