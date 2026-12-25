@@ -19,20 +19,27 @@ const KEYS: Keys = [
   [500, 200000, 0, 7380, 14, 90],
 ];
 
-/** The ascent through the dense air of Venus: a slow climb to the thin air above the clouds, and then the turn to the orbit. */
+/**
+ * The ascent through the dense air of Venus: a climb at a dynamic pressure near 57 kPa up to the clouds, and then the turn to the orbit.
+ * The speed in the dense air stays low, because the dynamic pressure increases with the square of the speed.
+ */
 const VENUS_KEYS: Keys = [
   [0, 0, 0, 0, 0, 0],
-  [60, 900, 30, 0, 0, 0],
-  [300, 10000, 42, 0, 0, 0],
-  [490, 20000, 60, 0, 0, 0],
-  [620, 30000, 90, 0, 0, 0],
-  [700, 39000, 130, 0, 2, 0],
-  [775, 53000, 230, 60, 4, 10],
-  [835, 68000, 330, 350, 8, 30],
-  [895, 90000, 420, 1300, 16, 55],
-  [995, 132000, 400, 3000, 18, 72],
-  [1095, 170000, 350, 4600, 17, 80],
-  [1345, 250000, 0, 7150, 12, 90],
+  [16, 270, 40, 0, 0, 0],
+  [122, 5000, 47, 0, 0, 0],
+  [222, 10000, 52.5, 0, 0, 0],
+  [307, 15000, 62, 0, 0, 0],
+  [381, 20000, 72, 0, 0, 0],
+  [443, 25000, 86, 0, 0, 0],
+  [495, 30000, 103, 0, 0, 0],
+  [537, 35000, 126, 0, 0, 0],
+  [572, 40000, 155, 0, 0, 0],
+  [620, 50000, 240, 60, 3, 12],
+  [656, 61000, 360, 270, 9, 32],
+  [690, 76000, 540, 1000, 19, 52],
+  [730, 106000, 880, 2100, 30, 66],
+  [808, 183000, 1080, 4500, 32, 80],
+  [900, 250000, 0, 7150, 22, 90],
 ];
 
 /** Each body uses the Earth ascent, unless it has an entry here. */

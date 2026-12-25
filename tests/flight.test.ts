@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOOSTER_HEIGHT, SITES, siteFrame } from '../src/core/sites';
-import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature } from '../src/flight/atmosphere';
+import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature, thinAirTemperature } from '../src/flight/atmosphere';
 import { sunVisible } from '../src/flight/environment';
 import { FAST_TRAVEL_FRACTION, SPEED_OF_LIGHT, TIME_SCALES } from '../src/flight/config';
 import { BODIES } from '../src/space/bodies';
@@ -502,6 +502,9 @@ describe('manual flight and safety', () => {
       expect(sim.record.lowest).toBeGreaterThan(150);
       expect(sim.state().ship.autopilot).toBe('hold');
       expect(sim.state().environment.speed).toBeLessThan(5);
+      const { ship, time } = sim.state();
+      const radial = ship.position.clone().sub(sim.ctx.ephemeris.position(body, time, new Vector3()));
+      expect(radial.angleTo(new Vector3(0, 1, 0).applyQuaternion(ship.orientation))).toBeLessThan(0.02);
 
       const up = () => {
         const { ship, time } = sim.state();
@@ -562,13 +565,30 @@ describe('atmosphere', () => {
     expect(at(269)).toBeCloseTo(-178, 0);
   });
 
-  it('makes the ground of Mercury hotter than the Moon, with a warning and no damage', () => {
+  it('makes the ground of Mercury hotter than the Moon, with alerts and no damage', () => {
     const sunlight = sunlightTemperature(0.387 * 1.496e11);
     const ground = AIRLESS_GROUND.mercury!;
     expect(airlessGroundTemperature(sunlight, 1, 0, 1, ground) - 273.15).toBeCloseTo(430, -1);
     expect(airlessGroundTemperature(sunlight, -1, 0, 1, ground) - 273.15).toBeCloseTo(-170, -1);
-    const hottest = airlessGroundTemperature(sunlightTemperature(0.3075 * 1.496e11), 1, 0, 1, ground);
-    expect(alertsFor(null, 0, 0, hottest, 0).temperature).toBe('warning');
+    const at = (au: number, up: number) => airlessGroundTemperature(sunlightTemperature(au * 1.496e11), up, Math.sqrt(1 - up * up), 1, ground);
+    const level = (temperature: number) => alertsFor(null, 0, 0, temperature, 0, BODIES.mercury.temperatureLimits).temperature;
+    for (const au of [0.3075, 0.387, 0.4667]) expect(level(at(au, 1))).toBe('critical');
+    expect(at(0.387, 0.38)).toBeCloseTo(550, -1);
+    expect(level(at(0.387, 0.38))).toBe('warning');
+    expect(level(at(0.387, -1))).toBe('normal');
+    expect(level(sunlightTemperature(0.3075 * 1.496e11))).toBe('normal');
+  });
+
+  it('makes Mars warm after noon and cold before sunrise, with colder air higher up', () => {
+    const at = (hour: number, altitude = 0) =>
+      thinAirTemperature(BODIES.mars, sampleAtmosphere(BODIES.mars, altitude)!, altitude, hour) - 273.15;
+    expect(at(13)).toBeCloseTo(-4, 0);
+    expect(at(5)).toBeCloseTo(-80, 0);
+    const day = Array.from({ length: 48 }, (_, i) => at(i / 2));
+    expect(day.indexOf(Math.max(...day))).toBe(26);
+    expect(at(13, 5000)).toBeLessThan(at(13) - 20);
+    expect(at(13, 20e3)).toBeLessThan(at(13, 5000));
+    expect(thinAirTemperature(BODIES.earth, sampleAtmosphere(BODIES.earth, 0)!, 0, 13)).toBe(288);
   });
 
   const venus = {

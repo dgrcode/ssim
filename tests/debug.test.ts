@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
+import { BOOSTER_LANDING_OFFSET } from '../src/flight/config';
+import { sitePoint } from '../src/flight/world';
 import { goToStart, STARTS } from '../src/debug';
 import { createSim } from './flight.harness';
 import { SITES, siteFrame } from '../src/core/sites';
@@ -103,11 +105,32 @@ test('the ship takes off from Venus on a booster, the booster lands, and the shi
   sim.record.alerts = {};
   sim.until(() => sim.state().launch.waitingFor === 'separation');
   sim.send('action');
-  sim.until(() => sim.state().phase === 'space' && sim.state().booster.landed);
-  expect(sim.record.alerts.aerodynamic).toBeLessThan(2);
+  let strongest = 0;
+  const speed = new Vector3();
+  let time = sim.state().time;
+  const velocity = () => sim.state().ship.velocity.clone().sub(sim.ctx.ephemeris.velocity('venus', sim.state().time, new Vector3()));
+  speed.copy(velocity());
+  sim.scale(10);
+  sim.until(() => sim.state().phase === 'space', 900, () => {
+    const { ship, time: now } = sim.state();
+    if (now - time < 1) return;
+    const up = ship.position.clone().sub(sim.ctx.ephemeris.position('venus', now, new Vector3()));
+    const next = velocity();
+    const felt = next.clone().sub(speed).divideScalar(now - time).addScaledVector(up.clone().normalize(), sim.ctx.bodies.venus.mu / up.lengthSq());
+    strongest = Math.max(strongest, felt.length() / 9.81);
+    speed.copy(next);
+    time = now;
+  });
+  expect(sim.state().launch.clock).toBeLessThan(910);
+  expect(strongest).toBeLessThan(4);
+  sim.scale(100);
+  sim.until(() => sim.state().booster.landed);
+  expect(sim.record.alerts.aerodynamic).toBeLessThan(3);
   expect(sim.altitude('venus')).toBeCloseTo(SITES.venus!.orbitAltitude, -4);
   const venus = sim.ctx.ephemeris.position('venus', sim.state().time, new Vector3());
-  expect(sim.state().booster.position.distanceTo(venus) - sim.ctx.bodies.venus.radius).toBeLessThan(100);
+  const spot = sitePoint(SITES.venus!, sim.ctx.bodies.venus, BOOSTER_LANDING_OFFSET)
+    .applyQuaternion(sim.ctx.ephemeris.orientation('venus', sim.state().time, new Quaternion())).add(venus);
+  expect(sim.state().booster.position.distanceTo(spot)).toBeLessThan(0.1);
   sim.scale(3000);
   sim.send('setTarget', { body: 'earth' });
   sim.send('land');

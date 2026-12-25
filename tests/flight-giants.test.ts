@@ -25,6 +25,13 @@ function aim(sim: Sim, body: BodyId, direction: (velocity: Vector3, up: Vector3)
   ship.orientation.setFromUnitVectors(new Vector3(0, 1, 0), direction(velocity, up).normalize());
 }
 
+/** The angle in rad between the nose and the vertical. */
+function tilt(sim: Sim, body: BodyId) {
+  const { ship, time } = sim.state();
+  const up = ship.position.clone().sub(sim.ctx.ephemeris.position(body, time, new Vector3()));
+  return up.angleTo(new Vector3(0, 1, 0).applyQuaternion(ship.orientation));
+}
+
 describe.each(GIANTS)('%s', (body) => {
   const floor = floorAltitude(BODIES[body]);
 
@@ -43,6 +50,50 @@ describe.each(GIANTS)('%s', (body) => {
     expect(environment.speed).toBeLessThan(5);
     expect(environment.pressure / 1e5).toBeCloseTo(60, 0);
     expect(LEVELS.indexOf(environment.alerts.pressure)).toBe(3);
+  });
+
+  it('stops a fast dive in a short time of play, with the engines down', () => {
+    const sim = inOrbit(body);
+    sim.scale(30);
+    sim.ctx.input.thrust = 1;
+    sim.until(() => sim.state().ship.crashIndicator, 600, () => aim(sim, body, (_, up) => up.negate()));
+    sim.ctx.input.thrust = 0;
+    sim.send('setTimeScale', { scale: 1 });
+    sim.state().timeScale = 1;
+    let seconds = 0;
+    let turn = 0;
+    const last = sim.state().ship.orientation.clone();
+    sim.scale(1);
+    sim.until(() => sim.state().environment.speed < 1, 90, () => {
+      seconds += 1 / 60;
+      turn = Math.max(turn, last.angleTo(sim.state().ship.orientation));
+      last.copy(sim.state().ship.orientation);
+    });
+    expect(seconds).toBeLessThan(75);
+    expect(turn).toBeLessThan(0.02);
+    expect(sim.record.lowest).toBeGreaterThan(floor - 1);
+    expect(tilt(sim, body)).toBeLessThan(0.02);
+  });
+
+  it('turns the ship upright again after the player turns it at the safety stop', () => {
+    const sim = inOrbit(body);
+    sim.scale(30);
+    sim.ctx.input.thrust = 1;
+    sim.until(() => sim.state().ship.crashIndicator, 600, () => aim(sim, body, (_, up) => up.negate()));
+    sim.ctx.input.thrust = 0;
+    sim.scale(1);
+    sim.run(100);
+    sim.ctx.input.pitch = 1;
+    sim.run(2);
+    sim.ctx.input.pitch = 0;
+    sim.run(3);
+    expect(tilt(sim, body)).toBeGreaterThan(1);
+    sim.run(12);
+    expect(tilt(sim, body)).toBeLessThan(0.02);
+    sim.ctx.input.thrust = 1;
+    sim.scale(30);
+    sim.until(() => sim.state().environment.altitude > floor + 20000, 600);
+    expect(sim.state().ship.autopilot).toBe('manual');
   });
 
   it('lets the player climb out manually', () => {
