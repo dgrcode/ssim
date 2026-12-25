@@ -106,3 +106,18 @@ export function titanRain(time: number): number {
   const t = Math.min(Math.max(Math.min(at, length - at) / ramp, 0), 1);
   return t * t * (3 - 2 * t);
 }
+
+/** A dark geyser of Triton: a column that the wind bends into a long cloud. */
+export interface Geyser extends Place {
+  /** The length in km of the cloud downwind. */
+  tail: number;
+}
+
+/** The two plumes that Voyager 2 saw (Soderblom et al. 1990). The wind blows to the west. */
+export const TRITON_GEYSERS: readonly Geyser[] = [
+  { name: 'Hili', latitude: -57, longitude: 28, tail: 110 },
+  { name: 'Mahilani', latitude: -50, longitude: 2, tail: 150 },
+];
+
+/** The height in km of the columns, and the half width in km of a column. */
+export const GEYSER = { height: 8, radius: 0.8 };

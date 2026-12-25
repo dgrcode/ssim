@@ -97,6 +97,9 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Haze of Titan:** from space, the main haze reaches about 200 km, and a thin blue-violet layer is apart from it at 420 km. Cassini saw this detached layer at 500 km in 2005 and lower later (West et al. 2011, Geophys. Res. Lett. 38, L06204). The haze opens on the way down between about 50 and 25 km. The sky of a body with `overcast` is drawn after the rings of a planet, so that the rings of Saturn do not show through it.
 - **Rain of Titan:** `src/space/titan-rain.ts`. Drops of 9.5 mm fall at 1.6 m/s (Lorenz 1993, Planet. Space Sci. 41, 647). A shower comes once in 15 minutes of game time and takes 4 minutes, much more often than in reality. The drops are in a cube of 16 m around the camera and stay fixed to the ground. There is no rain in the cabin view and above 1.5 km.
 
+- **Geysers of Triton:** `src/space/triton.ts`. Voyager 2 saw dark columns of about 8 km with clouds of 100 to 150 km that drift to the west (Soderblom et al. 1990, Science 250, 410). The game shows Hili (57° south, 28° east) and Mahilani (50° south, 2° east). These positions are approximate. A cloud is a sheet at 8 km, a column is a strip that turns to the camera, and the shader of the globe draws the shadow of the clouds. The geysers do not show from the site, which is more than 60° away.
+- **Haze of Pluto:** `src/space/pluto.ts`. New Horizons saw blue haze in many layers to more than 200 km, with a scale height of about 50 km (Gladstone et al. 2016, Science 351, aad8866). The grains scatter light forward, so the haze is a bright ring when the Sun is behind Pluto, and a blue glow above the horizon at dawn and dusk on the ground. The brightness is higher than in reality.
+
 ## How to add a planet
 
 Mars is the example. Copy its pattern, and add to the tables below. Do not add a new `if` for one planet to shared code when a table can hold the difference.

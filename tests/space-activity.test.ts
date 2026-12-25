@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SITES } from '../src/core/sites';
-import { cloudHorizon, directionOf, elevationOf, IO_HOT_SPOTS, IO_PLUMES, plumeReach, plumeTop, TIGER_STRIPES, TITAN_RAIN, titanRain, type Place } from '../src/space/activity';
+import { cloudHorizon, directionOf, elevationOf, GEYSER, IO_HOT_SPOTS, IO_PLUMES, plumeReach, plumeTop, TIGER_STRIPES, TITAN_RAIN, titanRain, TRITON_GEYSERS, type Place } from '../src/space/activity';
 import { BODIES } from '../src/space/bodies';
 
 const DEG = 180 / Math.PI;
@@ -65,5 +65,16 @@ describe('the rain of Titan', () => {
     }
     expect(wet / 9000).toBeGreaterThan(0.15);
     expect(wet / 9000).toBeLessThan(0.35);
+  });
+});
+
+describe('the geysers of Triton', () => {
+  it('has columns of 8 km with clouds of more than 100 km in the south', () => {
+    // Soderblom et al. (1990), Science 250, 410.
+    expect(GEYSER.height).toBe(8);
+    for (const geyser of TRITON_GEYSERS) {
+      expect(geyser.tail).toBeGreaterThanOrEqual(100);
+      expect(geyser.latitude).toBeLessThan(-40);
+    }
   });
 });

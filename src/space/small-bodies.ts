@@ -11,8 +11,10 @@ import { toBodyKm } from './globe';
 import { createEnceladusJets } from './enceladus';
 import { createIoPlumes, ioGlow } from './io';
 import type { PlanetDefinition, PlanetParts } from './planets';
+import { createPlutoHaze } from './pluto';
 import { sphereUv, SUN_IRRADIANCE as E, sunVisibility, type Float, type Vec3 } from './shading';
 import { SURROUNDINGS } from './surroundings';
+import { createTritonGeysers, geyserShadow } from './triton';
 
 /** A color in sRGB from 0 to 255, as linear RGB. */
 const linear = ([r, g, b]: readonly [number, number, number]) => {
@@ -24,6 +26,8 @@ const linear = ([r, g, b]: readonly [number, number, number]) => {
 const ACTIVITY: Partial<Record<MoonId, (parts: PlanetParts) => { meshes: Mesh[]; update(ctx: GameContext): void }>> = {
   io: createIoPlumes,
   enceladus: createEnceladusJets,
+  triton: createTritonGeysers,
+  pluto: createPlutoHaze,
 };
 
 /** The light that the planet of a moon reflects to its night side is stronger than in reality, so that it is visible. */
@@ -105,7 +109,8 @@ function smallBody(id: MoonId): PlanetDefinition {
       const horizon = clamp(dot(n, sun).mul(12).add(0.6), 0, 1);
       const reflectance = mix(nl, nl.mul(2).div(nl.add(view0)), atSite.oneMinus().mul(0.5)).mul(horizon);
       const point = n.mul(size.div(1000));
-      const lit = lightsNight ? sunVisibility(point, toParent, float(planet.radius / 1000), sun, sunRadius) : float(1);
+      let lit: Float = lightsNight ? sunVisibility(point, toParent, float(planet.radius / 1000), sun, sunRadius) : float(1);
+      if (id === 'triton') lit = lit.mul(geyserShadow(noise, n, sun).oneMinus());
       let light: Vec3 = vec3(reflectance.mul(lit).div(Math.PI).add(0.0015));
       if (lightsNight) {
         const up = normalize(toParent.sub(point));
