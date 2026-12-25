@@ -143,6 +143,7 @@ export function createVehicleModule(): GameModule {
     environment.space.value = body.atmosphere ? smooth(12_000, 70_000, altitude) : 1;
     const look = GROUND_LOOKS[body.id] ?? GROUND_LOOKS.earth;
     environment.ground.value.set(altitude > 30_000 ? look.highGround : look.ground);
+    environment.bounce.value = 1 + (look.bounce - 1) * (1 - smooth(500, 20_000, altitude));
     environment.horizon.value.set(look.horizon);
     environment.zenith.value.set(look.zenith);
     const nearPad = body.id === 'earth' ? 1 - smooth(200, 2000, altitude) : 0;

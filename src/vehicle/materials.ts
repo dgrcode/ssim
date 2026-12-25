@@ -14,6 +14,8 @@ export function createEnvironment() {
   /** From 0 (inside an atmosphere with a sky) to 1 (black sky). */
   const space = uniform(0);
   const ground = uniform(new Color(0x6b6256));
+  /** The light of the sunlit ground, relative to `ground`. It is 1 far from the ground. */
+  const bounce = uniform(1);
   /** The colors of the daylight sky. */
   const horizon = uniform(new Color(0.8, 0.84, 0.88));
   const zenith = uniform(new Color(0.28, 0.42, 0.72));
@@ -31,8 +33,9 @@ export function createEnvironment() {
     const blackSky = vec3(0.012, 0.014, 0.02);
     const above = mix(sky.add(clouds).mul(day.mul(0.95).add(0.05)), blackSky, space);
     const patches = mx_noise_float(direction.mul(7)).mul(float(1).sub(blur)).mul(0.25).add(1);
-    const below = ground.mul(patches).mul(day.mul(0.9).add(0.1));
-    const haze = horizon.mul(1.03).mul(day).mul(float(1).sub(space));
+    const below = ground.mul(patches).mul(day.mul(bounce).mul(0.9).add(0.1));
+    const lit = space.mul(smoothstep(1, 2, bounce));
+    const haze = mix(horizon.mul(1.03).mul(day).mul(float(1).sub(space)), below, lit);
     const base = mix(below, above, smoothstep(soft.negate(), soft, h));
     const edge = max(float(1).sub(h.abs().div(soft.add(0.09))), 0).mul(0.45);
     const studio = smoothstep(0.25, 0.9, dot(direction, sun)).mul(0.35).mul(day.max(space));
@@ -40,7 +43,7 @@ export function createEnvironment() {
     return mix(base, haze, edge).add(studio).add(lamps);
   })();
 
-  return { up, sun, day, space, ground, horizon, zenith, flood, node };
+  return { up, sun, day, space, ground, bounce, horizon, zenith, flood, node };
 }
 
 export type Environment = ReturnType<typeof createEnvironment>;
