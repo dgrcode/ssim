@@ -50,7 +50,9 @@ export function formatPressure(pascal: number): Reading {
 }
 
 export function formatGravity(metresPerSecondSquared: number): Reading {
-  return { value: (metresPerSecondSquared / G0).toFixed(2), unit: 'g' };
+  const g = metresPerSecondSquared / G0;
+  const digits = g >= 0.0995 || g < 0.00005 ? 2 : g >= 0.00995 ? 3 : 4;
+  return { value: g.toFixed(digits), unit: 'g' };
 }
 
 /** A duration with the two largest units, for example `3 d 4 h`. `null` gives a dash. */

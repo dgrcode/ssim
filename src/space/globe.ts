@@ -45,6 +45,19 @@ function capGeometry(radius: number, segments: number, growth: number, maxStep: 
 
 const UP = new Vector3(0, 1, 0);
 
+const detailed = (radius: number, quality: Quality) => (quality === 'low' ? capGeometry(radius, 256, 0.06, 0.02) : capGeometry(radius, 512, 0.035, 0.012));
+/** For a globe that is only a few pixels wide. */
+const simple = (radius: number) => capGeometry(radius, 48, 0.3, 0.1);
+
+/** The geometries with the radius 1, which the shared globes use. */
+const shared = new Map<string, BufferGeometry>();
+
+function sharedGeometry(key: string, make: () => BufferGeometry): BufferGeometry {
+  const geometry = shared.get(key) ?? make();
+  shared.set(key, geometry);
+  return geometry;
+}
+
 /** The camera and the frame of one body, for its shaders. */
 export function createBodyFrame() {
   return {
@@ -77,10 +90,13 @@ export function toBodyKm(frame: BodyFrame, world: Vector3, out: Vector3): Vector
 /** The apparent radius in rad below which a globe has a simple shape. */
 const DOT_SIZE = 0.004;
 
-export function createGlobe(id: BodyId, quality: Quality, frame: BodyFrame, material: NodeMaterial, radius: number) {
-  const geometry = quality === 'low' ? capGeometry(radius, 256, 0.06, 0.02) : capGeometry(radius, 512, 0.035, 0.012);
-  /** For a globe that is only a few pixels wide. */
-  const dot = capGeometry(radius, 48, 0.3, 0.1);
+/**
+ * The globe of a body. With `unit`, the mesh has the radius 1 and the mesh scale gives the size,
+ * so the material must multiply `positionLocal` by `radius` to get meters.
+ */
+export function createGlobe(id: BodyId, quality: Quality, frame: BodyFrame, material: NodeMaterial, radius: number, unit = false) {
+  const geometry = unit ? sharedGeometry(quality, () => detailed(1, quality)) : detailed(radius, quality);
+  const dot = unit ? sharedGeometry('dot', () => simple(1)) : simple(radius);
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.name = id;
@@ -105,7 +121,7 @@ export function createGlobe(id: BodyId, quality: Quality, frame: BodyFrame, mate
 
     mesh.quaternion.setFromUnitVectors(UP, up);
     ctx.toRender(local.copy(up).multiplyScalar(radius - sink).add(frame.center), mesh.position);
-    mesh.scale.setScalar((radius - sink) / radius);
+    mesh.scale.setScalar(unit ? radius - sink : (radius - sink) / radius);
 
     frame.meshToBody.value.setFromMatrix4(rotation.makeRotationFromQuaternion(turn.copy(frame.toBody).multiply(mesh.quaternion)));
     frame.nadir.value.copy(up).applyQuaternion(frame.toBody);

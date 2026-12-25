@@ -8,16 +8,20 @@ import { createSim, launch } from './flight.harness';
 const still = { dragX: 0, dragY: 0, zoom: 0, stickX: 0, stickY: 0 };
 const DEG = Math.PI / 180;
 
-/** Flies with a camera and records each frame in which the view changes suddenly. */
-function trip(view: 'outside' | 'inside') {
-  const sim = createSim();
+/** Flies with a camera and records each frame in which the view changes suddenly. With `orbit`, it starts in the orbit of that body. */
+function trip(view: 'outside' | 'inside', orbit?: BodyId) {
+  const sim = createSim(orbit && (({ state }) => {
+    state.phase = 'space';
+    state.ship.referenceBody = orbit;
+    state.booster.returning = true;
+  }));
   const { ctx } = sim;
   const rig = new CameraRig();
   if (view === 'inside') rig.toggle();
   const jumps: string[] = [];
   let look = still;
   let last: { q: Quaternion; offset: Vector3; ups: Map<BodyId, Vector3>; fov: number; turn: number } | null = null;
-  const near = (['earth', 'moon', 'mars', 'venus', 'jupiter', 'saturn', 'mercury'] as const);
+  const near = (['earth', 'moon', 'mars', 'venus', 'jupiter', 'saturn', 'mercury', 'phobos', 'io', 'europa', 'titan'] as const);
   const step = () => {
     sim.step();
     rig.update(ctx, 1 / 60, look);
@@ -86,5 +90,21 @@ describe('camera on a complete trip', () => {
     go('mars', true, 100);
     go('saturn', true, 1000);
     expect(found).toEqual({ moon: [], landing: [], 'take-off': [], mars: [], saturn: [] });
+  }, 60000);
+
+  it.each([['outside', 'mars'], ['inside', 'mars'], ['outside', 'jupiter'], ['inside', 'jupiter']] as const)('%s does not jump near the moons of %s', (view, planet) => {
+    const t = trip(view, planet);
+    t.run(3);
+    t.jumps.length = 0;
+    const stops: [BodyId, boolean][] = planet === 'mars' ? [['phobos', false], ['mars', false]] : [['io', false], ['europa', false], ['titan', true]];
+    for (const [body, fast] of stops) {
+      t.sim.send('setTarget', { body });
+      t.run(1);
+      if (fast) t.sim.send('toggleFastTravel');
+      t.sim.scale(1000);
+      t.until(() => t.ctx.state.ship.autopilot === 'orbit' && t.ctx.state.ship.referenceBody === body);
+      t.run(3);
+    }
+    expect(t.jumps).toEqual([]);
   }, 60000);
 });

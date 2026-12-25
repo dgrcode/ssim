@@ -87,6 +87,8 @@ export interface LabelRequest {
   height: number;
   /** The distance from the marker to the label. */
   gap?: number;
+  /** A label that must be farther than this from its marker is absent, in px. */
+  leader?: number;
 }
 
 export interface Rect {
@@ -107,7 +109,7 @@ export type LabelMemory = Map<string, { dx: number; dy: number }>;
 const MARGIN = 4;
 /** A label stays at its offset until a different position is this much nearer to its marker, in px. */
 const STAY = 40;
-/** A label that must be farther than this from its marker is absent, in px. */
+/** The usual `leader` of a label. */
 const MAX_LEADER = 260;
 /** The box that an edge arrow needs, in px. */
 const ARROW = 32;
@@ -118,11 +120,17 @@ const inside = (start: number, size: number, limit: number) => Math.min(Math.max
 
 /**
  * The free rectangle with the lowest cost. A free rectangle with the lowest cost touches the start position, the edge of the window,
- * or a side of a taken rectangle, so the search uses only these positions.
+ * or a side of a taken rectangle, so the search uses only these positions. With `near`, the search ignores positions that are farther
+ * than `near.leader` from that point.
  */
-function cheapest(width: number, height: number, vp: { width: number; height: number }, taken: readonly Rect[], x: number, y: number, cost: (rect: Rect) => number): Rect | undefined {
-  const xs = [x, 0, vp.width, ...taken.flatMap((t) => [t.x - width, t.x + t.width])].map((v) => inside(v, width, vp.width));
-  const ys = [y, 0, vp.height, ...taken.flatMap((t) => [t.y - height, t.y + t.height])].map((v) => inside(v, height, vp.height));
+function cheapest(width: number, height: number, vp: { width: number; height: number }, taken: readonly Rect[], x: number, y: number, cost: (rect: Rect) => number, near?: { x: number; y: number; leader: number }): Rect | undefined {
+  if (near) {
+    const reach = { x: near.x - near.leader - width, y: near.y - near.leader - height, width: 2 * (near.leader + width), height: 2 * (near.leader + height) };
+    taken = taken.filter((t) => overlaps(t, reach));
+  }
+  const within = (v: number, center: number, size: number) => !near || (v <= center + near.leader && v >= center - near.leader - size);
+  const xs = [x, 0, vp.width, ...taken.flatMap((t) => [t.x - width, t.x + t.width])].map((v) => inside(v, width, vp.width)).filter((v) => within(v, near?.x ?? 0, width));
+  const ys = [y, 0, vp.height, ...taken.flatMap((t) => [t.y - height, t.y + t.height])].map((v) => inside(v, height, vp.height)).filter((v) => within(v, near?.y ?? 0, height));
   let best: Rect | undefined;
   let lowest = Infinity;
   for (const left of xs) {
@@ -151,17 +159,17 @@ export function layoutLabels(requests: readonly LabelRequest[], vp: { width: num
   const taken: Rect[] = [...blocked];
   const result = new Map<string, Rect>();
   const free = (rect: Rect) => !taken.some((t) => overlaps(rect, t));
-  for (const { id, x, y, width, height, gap = defaultGap } of requests) {
+  for (const { id, x, y, width, height, gap = defaultGap, leader = MAX_LEADER } of requests) {
     const at = (left: number, top: number): Rect => ({ x: inside(left, width, vp.width), y: inside(top, height, vp.height), width, height });
     let rect = [at(x + gap, y - height / 2), at(x - gap - width, y - height / 2), at(x - width / 2, y - gap - height), at(x - width / 2, y + gap)].find(free)
-      ?? cheapest(width, height, vp, taken, x - width / 2, y - height / 2, (r) => distanceTo(x, y, r) + 0.01 * Math.hypot(r.x + width / 2 - x, r.y + height / 2 - y));
+      ?? cheapest(width, height, vp, taken, x - width / 2, y - height / 2, (r) => distanceTo(x, y, r) + 0.01 * Math.hypot(r.x + width / 2 - x, r.y + height / 2 - y), { x, y, leader });
     const last = memory?.get(id);
     if (last) {
       const same = at(x + last.dx, y + last.dy);
-      if (!free(same)) rect = cheapest(width, height, vp, taken, same.x, same.y, (r) => distanceTo(x, y, r) + Math.hypot(r.x - same.x, r.y - same.y)) ?? rect;
+      if (!free(same)) rect = cheapest(width, height, vp, taken, same.x, same.y, (r) => distanceTo(x, y, r) + Math.hypot(r.x - same.x, r.y - same.y), { x, y, leader }) ?? rect;
       else if (!rect || distanceTo(x, y, same) <= distanceTo(x, y, rect) + STAY) rect = same;
     }
-    if (!rect || distanceTo(x, y, rect) > MAX_LEADER) {
+    if (!rect || distanceTo(x, y, rect) > leader) {
       memory?.delete(id);
       continue;
     }

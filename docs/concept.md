@@ -31,6 +31,8 @@ All eight planets, Pluto, and the main moons. The player can land and walk on ev
 - The 16 moons with a diameter above 1,000 km: Ganymede, Titan, Callisto, Io, the Moon, Europa, Triton, Titania, Rhea, Oberon, Iapetus, Charon, Umbriel, Ariel, Dione, Tethys.
 - Five smaller moons that are interesting: Enceladus, Miranda, Mimas, Phobos, Deimos.
 
+**Small bodies.** The player can land on all 21 bodies, walk, and drive. Phobos and Deimos have almost no gravity, so the autopilot holds the ship near them with gas jets. The suit and the quad also use small jets, so that a jump comes down. The planet of a moon is visible from each landing site. Titan has an orange sky and dense air that nobody can breathe.
+
 **Environment alerts.** The ship and the suit show pressure, temperature, speed, and the external atmosphere. Alerts consider temperature, pressure, atmospheric density combined with speed, and toxic or corrosive gas.
 
 - Yellow: warning.
@@ -107,7 +109,8 @@ Launch to orbit is automatic. In space, the player has three options at any time
 - Select "land". The ship lands on the target.
 - Fly manually with WASD or the arrow keys, for example to leave an orbit. The Q and E keys roll the ship, and the Shift key starts the engines. A gamepad does the same.
 - To leave an orbit, the player points the ship along the flight direction, and holds Shift until the ship has the escape speed. This takes 160 s at 1x. The screen shows the keys, the flight direction, and the escape speed.
-- A round map on the right side shows the nearest body and the orbit of the ship. The map is visible up to 30 radii from the body. A green orbit is stable without engines. A red orbit that blinks ends on the surface, and the map shows the time until the impact. A yellow orbit goes through the atmosphere. A white orbit leaves the body, or the autopilot changes it.
+- The target list shows the Sun and the planets. A tap on a planet with moons shows that planet and its moons, and a second tap selects one of them. The moons of the system where the ship is show when the list opens. A dot below a planet is one moon.
+- A round map on the right side shows the nearest body and the orbit of the ship. The map is visible up to 30 radii from the body. A green orbit is stable without engines. A red orbit that blinks ends on the surface, and the map shows the time until the impact. A yellow orbit goes through the atmosphere. A white orbit leaves the body, or the autopilot changes it. At a very small moon, the autopilot holds the orbit with the gas jets, and the map shows a white circle.
 - Jets of cold gas start and stop each rotation in space, in manual flight and under the autopilot.
 - Change the time speed with the `.` key (faster) and the `,` key (slower). The keys 1 to 7 select a speed directly.
 
@@ -212,7 +215,8 @@ An electric quad stands near the ship on the Moon, Mercury, Venus, and Mars. The
 - The gravity is real. The quad brakes slowly, slides in fast turns, and flies far from the edge of a crater. It does not turn over, so that a small child can drive it.
 - The wheels leave tracks and throw dust. Without air, the fine dust does not float: it flies in arcs and falls as fast as a stone. This is the same on the Moon and on Mercury.
 - Large rocks stop the quad and the people. The wheels go over small rocks.
-- The headlights become bright in a shadow and at night.
+- The headlights become bright in a shadow and at night. After a drive, they stay on in the dark when the captain gets off.
+- The headlights throw shadows: of rocks, people, the ship, the base, hills, and crater rims. A shadow has a softer edge farther from the quad. The lamps on the helmets show no shadows, because a shadow is hidden behind its object for the person who holds the lamp.
 - The temperature on the Moon follows the Sun: about 117 °C at noon, and about -170 °C at midnight. In the shadow of a hill, it falls to about -100 °C. In orbit, the ship becomes cold in the shadow of a planet or a moon.
 - The night on the Moon is almost black. The lamps on the helmets go on automatically in the dark, and they show the ground where the person looks. The lights of the base stay visible from far away. Floodlights show the pad and the ship.
 - The captain walks to the side of the quad, holds the handlebar, steps on the foot board, and brings the other leg over the seat. To get off, they do the same in the opposite direction.
@@ -228,6 +232,7 @@ The view from inside the helmet shows what a person in a suit sees. The data is 
 - The data follows the round shape of the glass. The scales for the temperature and the gravity are arcs along the rim.
 - An arrow on the glass shows the direction to an object out of view. For an object behind the person, the arrow points to the bottom.
 - Marks on the glass show the Sun, the planets, the moons, and the ship. The cabin uses the same marks.
+- Only the moons of the system where the ship is have marks, and the target. When moons are close together on the screen, only the most important mark shows.
 - The glass is darker on a body with an atmosphere, so that the data is clear in front of a bright sky.
 
 ## 27. Saved astronauts and crews

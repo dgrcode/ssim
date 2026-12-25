@@ -6,6 +6,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { float, texture, uv, vec2, vec3 } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { NO_LAMP_SHADOW } from '../core/lampShadow';
 import type { Dims } from './dims';
 import { litMaterial } from './materials';
 import { HALF_BASE, HALF_TRACK, REAR_STEER, WHEEL_PLACES, WHEEL_RADIUS, type Quad } from './quad';
@@ -263,6 +264,7 @@ export class QuadModel {
     this.group.add(this.bar);
     this.column = rod(0.02, 'frame');
     this.setBar(new Vector3(0, 1.08, -0.26));
+    this.group.traverse((part) => (part.userData[NO_LAMP_SHADOW] = true));
   }
 
   setBar(place: Vector3): void {

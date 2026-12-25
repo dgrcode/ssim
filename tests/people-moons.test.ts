@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { MOON_IDS } from '../src/core/moons';
+import { SITES } from '../src/core/sites';
+import { createWalker, JUMP_SPEED, quadGravity, stepWalker, walkGravity } from '../src/people/physics';
+import { smallExtent, smallRelief } from '../src/people/small-terrain';
+import { SOILS } from '../src/people/soils';
+import { STRUCTURES } from '../src/people/surface';
+import { BODIES } from '../src/space/bodies';
+
+const gravityOf = (body: (typeof MOON_IDS)[number]) => BODIES[body].mu / BODIES[body].radius ** 2;
+
+describe('the ground of the moons and of Pluto', () => {
+  it.each(MOON_IDS)('%s: a flat site, ground that is never low, and a walker who comes down', (body) => {
+    const relief = smallRelief(body);
+    const { flatRadius } = SITES[body]!;
+    let highest = 0;
+    for (let x = -2000; x <= 2000; x += 47) {
+      for (let z = -2000; z <= 2000; z += 53) {
+        const height = relief(x, z, flatRadius);
+        expect(height).toBeGreaterThanOrEqual(0);
+        highest = Math.max(highest, height);
+        if (Math.hypot(x, z) < 40) expect(height).toBe(0);
+      }
+    }
+    expect(highest).toBeGreaterThan(3);
+    for (const { x, z, r } of STRUCTURES[body]!) expect(relief(x, z, flatRadius), `${x} ${z}`).toBeLessThan(r > 2 ? 1.5 : 1);
+
+    const gravity = walkGravity(gravityOf(body));
+    const world = { gravity, ground: () => 0 };
+    const walker = createWalker();
+    let top = 0;
+    let time = 0;
+    do {
+      stepWalker(walker, { vx: 0, vz: 0, jump: time === 0 }, world, 1 / 60);
+      top = Math.max(top, walker.y);
+      time += 1 / 60;
+    } while (!walker.grounded && time < 60);
+    expect(top).toBeLessThan(JUMP_SPEED ** 2 / (2 * 0.5) + 0.1);
+    expect(time).toBeLessThan(11);
+    expect(SOILS[body]!.drag > 0).toBe(BODIES[body].atmosphere !== null);
+  });
+
+  it('adds jets only to a weak gravity', () => {
+    expect(walkGravity(9.81)).toBe(9.81);
+    expect(walkGravity(1.62)).toBe(1.62);
+    expect(quadGravity(1.62)).toBe(1.62);
+    expect(walkGravity(gravityOf('phobos'))).toBe(0.5);
+    expect(quadGravity(gravityOf('phobos'))).toBe(1.3);
+  });
+
+  it('keeps the ground smaller than a small body', () => {
+    for (const body of MOON_IDS) expect(smallExtent(BODIES[body].radius), body).toBeGreaterThanOrEqual(2500);
+    expect(smallExtent(BODIES.phobos.radius)).toBeLessThan(BODIES.phobos.radius / 2);
+  });
+});

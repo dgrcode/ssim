@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { BodyId, GameContext } from '../core/types';
 import { perpendicular, rotated, smoothstep } from './math';
-import { bodyIds, bodyPosition } from './world';
+import { bodyIds, bodyOrientation, bodyPosition, orbitRate } from './world';
 
 /** A transfer path starts in an orbit around a body, or at a free point that moves with a body. */
 export type Departure =
@@ -44,7 +44,7 @@ export function pathLength(ctx: GameContext, path: TransferPath, p: PathProgress
 export function arrivalFrame(ctx: GameContext, path: TransferPath, p: PathProgress, time = ctx.state.time) {
   const exit = departureOrigin(ctx, path.from, p, time).sub(bodyPosition(ctx, path.to, time)).normalize();
   const normal = perpendicular(exit, new Vector3(0, 1, 0));
-  const rate = Math.sqrt(ctx.bodies[path.to].mu / path.radius ** 3);
+  const rate = orbitRate(ctx.bodies[path.to], path.radius);
   const angle = rate * p.settle * Math.exp(-p.left / p.settle) * smoothstep((p.s - 0.6) / 0.3);
   return { u: rotated(exit, normal, angle), normal, rate };
 }
@@ -71,13 +71,37 @@ export function pathPosition(ctx: GameContext, path: TransferPath, p: PathProgre
       out = origin.addScaledVector(u, from.radius + length * p.s);
     }
   }
-  return avoidBodies(ctx, out, time, from.kind === 'orbit' ? [path.to, from.body] : [path.to]);
+  const except = from.kind === 'orbit' ? [path.to, from.body] : [path.to];
+  const over = [from.body, path.to].flatMap((id) => (ctx.bodies[id].kind === 'moon' ? [ctx.bodies[id].parent!] : []));
+  return avoidBodies(ctx, out, time, except, over);
 }
 
-/** Moves a point out of the region around each body that is not in `except`. */
-function avoidBodies(ctx: GameContext, point: Vector3, time: number, except: BodyId[]): Vector3 {
+/**
+ * Lifts a point to the north of a body, out of the region around it. The result changes continuously with the point,
+ * also for a point that goes past the center.
+ */
+function passOver(ctx: GameContext, point: Vector3, time: number, id: BodyId): void {
+  const center = bodyPosition(ctx, id, time);
+  const keep = ctx.bodies[id].radius * 1.2;
+  const pole = new Vector3(0, 1, 0).applyQuaternion(bodyOrientation(ctx, id, time));
+  const away = point.clone().sub(center);
+  const along = away.dot(pole);
+  const across = away.addScaledVector(pole, -along).length();
+  if (across >= keep) return;
+  const height = Math.sqrt(keep * keep - across * across);
+  if (along >= height || along <= -2 * height) return;
+  const lifted = along < -height ? -2 * height + (along + 2 * height) * 3 : height;
+  point.addScaledVector(pole, lifted - along);
+}
+
+/** Moves a point out of the region around each body that is not in `except`. It passes over the bodies in `over`. */
+function avoidBodies(ctx: GameContext, point: Vector3, time: number, except: BodyId[], over: BodyId[]): Vector3 {
   for (const id of bodyIds(ctx)) {
     if (except.includes(id)) continue;
+    if (over.includes(id)) {
+      passOver(ctx, point, time, id);
+      continue;
+    }
     const center = bodyPosition(ctx, id, time);
     const keep = ctx.bodies[id].radius * (ctx.bodies[id].kind === 'star' ? 4 : 1.2);
     const away = point.clone().sub(center);

@@ -1,11 +1,12 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { isMoon } from '../core/moons';
 import { BOOSTER_HEIGHT, directionFromLatLon, SITES, type Site } from '../core/sites';
 import type { BodyData, BodyId, FrameTime, GameContext, LaunchEventId, TimeLimitReason } from '../core/types';
 import { ascentOrientation, ascentPosition, planAscent, type AscentPlan } from './ascent';
 import { sampleAtmosphere } from './atmosphere';
 import { createBooster, RETURN_FUEL } from './booster';
 import {
-  BOOSTER_LANDING_OFFSET, DENSE_LANDING, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, LAUNCH_TIMES, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
+  BOOSTER_LANDING_OFFSET, DENSE_LANDING, EARTH_PARKING_ALTITUDE, FAST_TRAVEL_FRACTION, FAST_TRAVEL_RAMP, HELD_ORBIT_PERIOD, LAUNCH_TIMES, MANUAL_ACCELERATION, MOMENT_LEAD, ORBIT_ALTITUDE,
   SHIP_LANDING_OFFSET, SPEED_OF_LIGHT, SUN_ORBIT_RADII, THRUST_BUILD_UP, TIME_SCALES, TRANSFER_ACCELERATION, TURN_ACCELERATION, TURN_RATE,
 } from './config';
 import { descentPosition, planDescent, type Descent } from './descent';
@@ -14,7 +15,7 @@ import { clamp, hermite, lookOrientation, perpendicular, rotated, smoothstep } f
 import { arrivalFrame, pathLength, pathPosition, type Departure, type PathProgress, type TransferPath } from './path';
 import { createTimeScaleSmoother } from './timescale';
 import {
-  bodyFixedFrame, bodyOrientation, bodyPosition, bodyVelocity, floorAltitude, referenceBodyAt, relativeGravity,
+  bodyFixedFrame, bodyOrientation, bodyPosition, bodyVelocity, floorAltitude, orbitRate, referenceBodyAt, relativeGravity,
   sitePoint, spinVector,
 } from './world';
 
@@ -110,7 +111,7 @@ export function createFlight(ctx: GameContext) {
   });
   const orbitRadius = (id: BodyId) =>
     id === 'sun' ? bodies[id].radius * SUN_ORBIT_RADII : bodies[id].radius + (ORBIT_ALTITUDE[id] ?? bodies[id].radius * 0.05);
-  const circularRate = (id: BodyId, radius: number) => Math.sqrt(bodies[id].mu / radius ** 3);
+  const circularRate = (id: BodyId, radius: number) => orbitRate(bodies[id], radius);
 
   function siteOf(body: BodyId): Site | undefined {
     return bodies[body].hasSolidSurface ? SITES[body] : undefined;
@@ -156,7 +157,8 @@ export function createFlight(ctx: GameContext) {
 
   function goFree(body: BodyId, circular: boolean) {
     const { position, velocity } = rel(body);
-    if (circular) {
+    const leavesHeldOrbit = mode.kind === 'orbit' && HELD_ORBIT_PERIOD[mode.body] !== undefined;
+    if (circular || leavesHeldOrbit) {
       const radial = position.clone().normalize();
       velocity.crossVectors(new Vector3(0, 1, 0), radial).setLength(Math.sqrt(bodies[body].mu / position.length()));
     }
@@ -171,7 +173,7 @@ export function createFlight(ctx: GameContext) {
     const momentum = new Vector3().crossVectors(position, velocity);
     const normal = momentum.lengthSq() > 1 ? momentum.clone().normalize() : perpendicular(u, new Vector3(0, 1, 0));
     const lowestOrbit = data.hasSolidSurface ? 100e3 : data.atmosphere!.top;
-    const radius = body === 'sun' ? r0 : clamp(r0, data.radius + lowestOrbit, data.radius + 2000e3);
+    const radius = body === 'sun' ? r0 : isMoon(body) ? orbitRadius(body) : clamp(r0, data.radius + lowestOrbit, data.radius + 2000e3);
     const w0 = momentum.length() / (r0 * r0);
     const w1 = circularRate(body, radius);
     const duration = clamp(Math.max(velocity.distanceTo(new Vector3().crossVectors(normal, u).multiplyScalar(w1 * radius)) / 15, Math.abs(radius - r0) / 500), 60, 900);

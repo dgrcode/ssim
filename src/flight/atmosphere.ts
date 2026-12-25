@@ -103,6 +103,27 @@ const MOON_GROUND: AirlessGround = { noon: 1.4, sunset: 125, sunrise: 95 };
 /** A body without an entry uses the values of the Moon. */
 export const AIRLESS_GROUND: Partial<Record<BodyId, AirlessGround>> = {
   mercury: { noon: 1.57, sunset: 130, sunrise: 95 },
+  // From Voyager, Galileo, Cassini, and New Horizons results. See `docs/architecture.md`.
+  pluto: { noon: 1.1, sunset: 40, sunrise: 37 },
+  phobos: { noon: 1.2, sunset: 200, sunrise: 160 },
+  deimos: { noon: 1.2, sunset: 200, sunrise: 160 },
+  io: { noon: 1.07, sunset: 105, sunrise: 90 },
+  europa: { noon: 1.05, sunset: 100, sunrise: 86 },
+  ganymede: { noon: 1.25, sunset: 105, sunrise: 80 },
+  callisto: { noon: 1.35, sunset: 105, sunrise: 80 },
+  mimas: { noon: 1.0, sunset: 65, sunrise: 45 },
+  enceladus: { noon: 0.88, sunset: 55, sunrise: 40 },
+  tethys: { noon: 1.0, sunset: 68, sunrise: 50 },
+  dione: { noon: 1.05, sunset: 70, sunrise: 52 },
+  rhea: { noon: 1.1, sunset: 70, sunrise: 52 },
+  iapetus: { noon: 1.4, sunset: 85, sunrise: 55 },
+  miranda: { noon: 1.35, sunset: 55, sunrise: 40 },
+  ariel: { noon: 1.3, sunset: 55, sunrise: 40 },
+  umbriel: { noon: 1.35, sunset: 58, sunrise: 42 },
+  titania: { noon: 1.38, sunset: 60, sunrise: 42 },
+  oberon: { noon: 1.32, sunset: 58, sunrise: 42 },
+  triton: { noon: 0.74, sunset: 38, sunrise: 38 },
+  charon: { noon: 1.15, sunset: 42, sunrise: 35 },
 };
 
 /** The heat in the shadow of a hill, relative to the heat in the sunlight. */

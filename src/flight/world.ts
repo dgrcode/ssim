@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Site } from '../core/sites';
 import { directionFromLatLon } from '../core/sites';
+import { HELD_ORBIT_PERIOD } from './config';
 import type { BodyData, BodyId, GameContext } from '../core/types';
 
 export const bodyIds = (ctx: GameContext) => Object.keys(ctx.bodies) as BodyId[];
@@ -20,7 +21,16 @@ export function spinVector(ctx: GameContext, id: BodyId, time = ctx.state.time):
 
 const influenceCache = new WeakMap<GameContext, Map<BodyId, { hour: number; radius: number }>>();
 
-/** The radius of the region in which the gravity of a body is the strongest influence. It changes slowly, so it is cached. */
+/** The speed in rad/s of the circular orbit of the autopilot at `radius` m from the center of a body. */
+export function orbitRate(body: BodyData, radius: number): number {
+  const held = HELD_ORBIT_PERIOD[body.id];
+  return held ? (2 * Math.PI) / held : Math.sqrt(body.mu / radius ** 3);
+}
+
+/**
+ * The radius of the region in which a body is the reference body: where its gravity is the strongest influence.
+ * It is not less than 3 radii. It changes slowly, so it is cached.
+ */
 export function influenceRadius(ctx: GameContext, id: BodyId): number {
   const body = ctx.bodies[id];
   if (!body.parent) return Infinity;
@@ -30,7 +40,7 @@ export function influenceRadius(ctx: GameContext, id: BodyId): number {
   const known = cache.get(id);
   if (known?.hour === hour) return known.radius;
   const distance = bodyPosition(ctx, id, hour * 3600).distanceTo(bodyPosition(ctx, body.parent, hour * 3600));
-  const radius = distance * (body.mu / ctx.bodies[body.parent].mu) ** 0.4;
+  const radius = Math.max(distance * (body.mu / ctx.bodies[body.parent].mu) ** 0.4, 3 * body.radius);
   cache.set(id, { hour, radius });
   return radius;
 }

@@ -7,6 +7,8 @@ import { GIANTS } from './giants';
 import { createBodyFrame, createGlobe, type BodyFrame } from './globe';
 import { MARS } from './mars';
 import { MERCURY } from './mercury';
+import { SMALL_BODIES } from './small-bodies';
+import { TITAN } from './titan';
 import { VENUS } from './venus';
 import { marchAtmosphere, sphereDistance, SUN_IRRADIANCE as E } from './shading';
 
@@ -43,22 +45,26 @@ export interface PlanetDefinition {
   createSky?(parts: PlanetParts, toBody: ReturnType<typeof uniform<'mat4', Matrix4>>): NodeMaterial;
   /** The altitude in m below which clouds hide the Sun and the stars. */
   overcast?: number;
-  /** Only the 2k map exists. */
+  /** Only the small map exists. */
   onlySmallMap?: boolean;
+  /** The sizes of the small and the large map file. `null` for a planet without map files. The default is `2k` and `8k`. */
+  maps?: readonly [string, string] | null;
   /** The part of the view that clouds around the camera hide, from 0 to 1. At 1, the globe is not visible. */
   cover?(altitude: number): number;
+  /** The globe has the geometry of a sphere with the radius 1, which all such planets share. */
+  sharedMesh?: boolean;
   /** More meshes of the planet. */
   createExtras?(parts: PlanetParts, ctx: GameContext): { meshes: Mesh[]; update(): void };
 }
 
 /** Add an entry here to draw a planet. */
-export const PLANETS: readonly PlanetDefinition[] = [MERCURY, VENUS, MARS, ...GIANTS];
+export const PLANETS: readonly PlanetDefinition[] = [MERCURY, VENUS, MARS, ...GIANTS, TITAN, ...SMALL_BODIES];
 
 /** The apparent radius in rad at which each texture loads. The large texture goes away below `release`. */
 const LOAD = { small: 1e-4, large: 0.02, release: 0.005 };
 
 /** Loads the color map of a planet when the camera comes near. */
-function createMap({ map, tint, onlySmallMap }: PlanetDefinition, high: boolean, anisotropy: number) {
+function createMap({ map, tint, onlySmallMap, maps = ['2k', '8k'] }: PlanetDefinition, high: boolean, anisotropy: number) {
   const setUp = (t: Texture) => {
     t.colorSpace = SRGBColorSpace;
     t.wrapS = RepeatWrapping;
@@ -71,17 +77,17 @@ function createMap({ map, tint, onlySmallMap }: PlanetDefinition, high: boolean,
   };
   const node = texture(setUp(new DataTexture(new Uint8Array([...tint, 255]), 1, 1)));
   const loader = new TextureLoader().setPath(`${import.meta.env.BASE_URL}textures/`);
-  const loaded: Partial<Record<'2k' | '8k', Texture>> = {};
+  const loaded: Partial<Record<'small' | 'large', Texture>> = {};
   const asked = new Set<string>();
-  let wanted: '2k' | '8k' | null = null;
+  let wanted: 'small' | 'large' | null = null;
 
-  const load = async (size: '2k' | '8k') => {
-    if (asked.has(size)) return;
+  const load = async (size: 'small' | 'large') => {
+    if (!maps || asked.has(size)) return;
     asked.add(size);
     try {
-      loaded[size] = setUp(await loader.loadAsync(`${size}_${map}.jpg`));
+      loaded[size] = setUp(await loader.loadAsync(`${maps[size === 'small' ? 0 : 1]}_${map}.jpg`));
     } catch {
-      console.warn(`The texture ${size}_${map}.jpg did not load.`);
+      console.warn(`The ${size} texture of ${map} did not load.`);
     }
   };
 
@@ -89,19 +95,19 @@ function createMap({ map, tint, onlySmallMap }: PlanetDefinition, high: boolean,
     node,
     update(apparentRadius: number) {
       if (apparentRadius > LOAD.small) {
-        wanted ??= '2k';
-        void load('2k');
+        wanted ??= 'small';
+        void load('small');
       }
       if (high && !onlySmallMap && apparentRadius > LOAD.large) {
-        wanted = '8k';
-        void load('8k');
-      } else if (wanted === '8k' && apparentRadius < LOAD.release) wanted = '2k';
-      const best = (wanted === '8k' && loaded['8k']) || loaded['2k'];
+        wanted = 'large';
+        void load('large');
+      } else if (wanted === 'large' && apparentRadius < LOAD.release) wanted = 'small';
+      const best = (wanted === 'large' && loaded.large) || loaded.small;
       if (best && node.value !== best) node.value = best;
-      if (wanted === '2k' && loaded['8k']) {
-        loaded['8k'].dispose();
-        delete loaded['8k'];
-        asked.delete('8k');
+      if (wanted === 'small' && loaded.large) {
+        loaded.large.dispose();
+        delete loaded.large;
+        asked.delete('large');
       }
     },
   };
@@ -167,7 +173,7 @@ export function createPlanets(ctx: GameContext, noise: Data3DTexture, craters: D
     const sunRadius = uniform(0.00465);
     const altitude = uniform(0);
     const parts: PlanetParts = { map: map.node, tables, noise, craters, frame, pixelAngle, sunRadius, altitude, steps };
-    const globe = createGlobe(id, quality, frame, definition.createMaterial(parts), radius);
+    const globe = createGlobe(id, quality, frame, definition.createMaterial(parts), radius, definition.sharedMesh);
     const toBody = uniform(new Matrix4().identity());
     const sky = definition.createSky?.(parts, toBody) ?? (tables && createAirSky(tables, frame, toBody, steps));
     const dome = tables && sky && createDome(id, sky, toBody, tables, frame);

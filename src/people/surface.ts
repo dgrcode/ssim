@@ -6,10 +6,12 @@ import { EARTH_LANDING_SPOT, SHIP_DOOR_LOCAL, TOWER_POSITION } from '../vehicle/
 import { Anchored } from './anchored';
 import { assignCarriers, holdBaby, type Actor } from './cast';
 import { lighting, shellMaterial } from './materials';
-import { avoidCircle, createWalker, JUMP_SPEED, stepWalker, topSpeed, type Walker, type WalkCommand, type WalkWorld } from './physics';
+import { avoidCircle, createWalker, JUMP_SPEED, quadGravity, stepWalker, topSpeed, walkGravity, type Walker, type WalkCommand, type WalkWorld } from './physics';
 import { contactForward, cycleLength, footContact, gaitOf, type Motion } from './pose';
 import { DISMOUNT_SECONDS, MOUNT_SECONDS, mountFrame, PLANTS, STAND_X, STEP, type Stand } from './mount';
 import { setLamps, type Lamp } from '../core/lamps';
+import { headlightShadow } from '../core/lampShadow';
+import { MOON_IDS } from '../core/moons';
 import { Quad, QUAD_CLEARANCE, WHEEL_PLACES, HALF_BASE, HALF_TRACK, type QuadWorld } from './quad';
 import { barTurn, fitRider, LAMP, QuadModel, type Fit } from './quad-model';
 import type { Rock, RockField } from './rock-field';
@@ -43,6 +45,7 @@ export const STRUCTURES: Partial<Record<BodyId, Circle[]>> = {
   moon: [...BASE, ...FIELD],
   mars: [...BASE, ...FIELD],
   mercury: [...BASE, ...FIELD],
+  ...Object.fromEntries(MOON_IDS.map((id) => [id, [...BASE, ...FIELD]])),
   venus: [
     ...BASE, ...FIELD, { x: 0, z: 0, r: 9 }, { x: -45, z: -60, r: 7 }, { x: EARTH_LANDING_SPOT.x, z: EARTH_LANDING_SPOT.z, r: 6 },
     { x: 40, z: -105, r: 6 }, { x: 62, z: -105, r: 6 },
@@ -109,8 +112,24 @@ function buildLift() {
 
 /** The headlights look a little down, so that they show the ground in front of the wheels. */
 const QUAD_LAMP = { direction: new Vector3(0, -0.13, -1).normalize(), power: 3, reach: 16 };
+/** The headlights have no shadows below the first power, and full shadows from the second. */
+const SHADOW_POWER = [0.2, 1.2] as const;
+/** The distance in m from the captain to the quad, above which the headlights have no shadows. */
+const SHADOW_RANGE = 120;
 /** `pitch` applies when the camera is not in the helmet. */
 const HELMET_LAMP = { pitch: -0.35, power: 1.3, reach: 7 };
+
+/** The power of the headlights. `parked` means that the captain got off, after they drove the quad. */
+export function headlightPower(dark: boolean, driving: boolean, parked: boolean): number {
+  if (dark && (driving || parked)) return QUAD_LAMP.power;
+  return driving ? 0.12 : 0;
+}
+
+/** The strength of the shadows of the headlights, from 0 to 1, for their power and the distance to the captain. */
+export function headlightShadows(power: number, distance: number): number {
+  const [from, to] = SHADOW_POWER;
+  return distance > SHADOW_RANGE ? 0 : Math.min(1, Math.max(0, (power - from) / (to - from)));
+}
 
 /** Turns a walker back to land before the water becomes deeper than the boots. */
 function guideFromSea(walker: Walker, flatRadius: number, dt: number) {
@@ -133,6 +152,7 @@ export class Surface {
   private outward = new Vector3();
   private site: Site | null = null;
   private jumpHeld = false;
+  private center: Place = { x: 0, z: 0 };
   private quad: { body: Quad; model: QuadModel } | null = null;
   private driving = false;
   /** True while the quad brakes before the captain gets off. */
@@ -154,6 +174,8 @@ export class Surface {
   private shadeCheck = 0;
   private dark = false;
   private quadPower = 0;
+  /** True after the captain drove the quad. Its headlights then stay on in the dark. */
+  private parked = false;
   /** From 0 (off) to 1 (on). */
   private helmetPower = 0;
 
@@ -261,6 +283,7 @@ export class Surface {
     this.seated = this.glance = 0;
     this.below.clear();
     this.quadPower = 0;
+    this.parked = false;
     const drivable = SOILS[site.body] !== undefined;
     if (this.quad) this.quad.model.group.visible = drivable;
     if (!drivable || !this.captain) return;
@@ -269,12 +292,14 @@ export class Surface {
       this.group.add(this.quad.model.group);
     }
     const { mu, radius } = ctx.bodies[site.body];
-    const gravity = mu / (radius * radius);
+    const gravity = quadGravity(mu / (radius * radius));
     const { x, z } = this.outward;
     this.quad.body.place(this.foot.x + x * 5.5 - z * 3.4, this.foot.z + z * 5.5 + x * 3.4, this.yaw + 0.35, { gravity, ground });
     this.fit = fitRider(this.captain.actor.person.dims);
     this.quad.model.setBar(this.fit.bar);
     this.quad.model.update(this.quad.body, gravity);
+    headlightShadow.reset();
+    headlightShadow.prepare();
   }
 
   private get canMount(): boolean {
@@ -401,18 +426,23 @@ export class Surface {
       }
     });
 
-    this.quadPower += ((this.driving ? (this.dark ? QUAD_LAMP.power : 0.12) : 0) - this.quadPower) * Math.min(1, dt * 5);
+    this.parked ||= this.driving && this.seated >= 1;
+    this.quadPower += (headlightPower(this.dark, this.driving, this.parked) - this.quadPower) * Math.min(1, dt * 5);
   }
 
   /** Points the lamps of the quad and of the helmets. The captain comes first, because the number of lamps has a limit. */
-  private updateLamps(ctx: GameContext, dt: number) {
+  private updateLamps(ctx: GameContext, dt: number, ground: (x: number, z: number) => number) {
     const hasLamps = this.site?.body !== 'earth';
     this.helmetPower += ((hasLamps && this.dark ? 1 : 0) - this.helmetPower) * Math.min(1, dt * 5);
     lighting.lamps.value = this.helmetPower;
     const lamps: Lamp[] = [];
     if (this.quad?.model.group.visible) {
       const place = new Matrix4().compose(this.quad.body.position, this.quad.body.orientation, new Vector3(1, 1, 1));
-      lamps.push({ position: LAMP.clone().applyMatrix4(place), direction: QUAD_LAMP.direction.clone().transformDirection(place), power: this.quadPower, reach: QUAD_LAMP.reach });
+      const position = LAMP.clone().applyMatrix4(place);
+      const direction = QUAD_LAMP.direction.clone().transformDirection(place);
+      const shadow = headlightShadows(this.quadPower, Math.hypot(this.place.x - position.x, this.place.z - position.z));
+      if (shadow > 0) headlightShadow.setHorizon(position, direction, ground, this.center);
+      lamps.push({ position, direction, power: this.quadPower, reach: QUAD_LAMP.reach, shadow });
     }
     for (const member of [...this.members].sort((a, b) => Number(b === this.captain) - Number(a === this.captain))) {
       const { group, person, isBaby } = member.actor;
@@ -479,13 +509,16 @@ export class Surface {
     if (this.leaving && this.seated <= 0) this.getOff(member, ground);
   }
 
-  update(ctx: GameContext, frame: SiteFrame, dt: number, ground: (x: number, z: number) => number, regolith: Regolith | null, rocks: RockField | null) {
+  /** `center` is the center of the ground on the map of the site. */
+  update(ctx: GameContext, frame: SiteFrame, dt: number, ground: (x: number, z: number) => number, center: Place, regolith: Regolith | null, rocks: RockField | null) {
+    this.center = center;
     const site = this.site;
     const captain = this.captain;
     if (!site) return;
     this.time += dt;
     const body = ctx.bodies[site.body];
-    const gravity = body.mu / (body.radius * body.radius);
+    const real = body.mu / (body.radius * body.radius);
+    const gravity = walkGravity(real);
     const descent = Math.min(1, this.time / LIFT_SECONDS);
     const eased = descent * descent * (3 - 2 * descent);
     const liftY = this.door.y + (this.foot.y - this.door.y) * eased;
@@ -499,7 +532,7 @@ export class Surface {
     const world: WalkWorld = { gravity, ground };
     const { input } = ctx;
 
-    this.updateQuad(ctx, frame, dt, { gravity, ground: rocks ? (x, z) => ground(x, z) + rocks.bump(x, z, this.below) : ground }, regolith, rocks);
+    this.updateQuad(ctx, frame, dt, { gravity: quadGravity(real), ground: rocks ? (x, z) => ground(x, z) + rocks.bump(x, z, this.below) : ground }, regolith, rocks);
 
     if (captain) {
       if (!this.driving) this.yaw -= input.lookX * 2.2 * dt;
@@ -633,7 +666,7 @@ export class Surface {
       out.grounded = riding || c.walker.grounded;
       c.actor.setBodyVisible(ctx.state.view !== 'first-person');
     }
-    this.updateLamps(ctx, dt);
+    this.updateLamps(ctx, dt, ground);
     this.group.quaternion.copy(frame.orientation);
     this.group.eye = ctx.cameraPosition;
     this.group.world.copy(frame.origin);

@@ -4,6 +4,7 @@ import { BOOSTER_LANDING_OFFSET } from '../src/flight/config';
 import { sitePoint } from '../src/flight/world';
 import { goToStart, STARTS } from '../src/debug';
 import { createSim } from './flight.harness';
+import { isMoon, MOON_IDS } from '../src/core/moons';
 import { SITES, siteFrame } from '../src/core/sites';
 import type { BodyId, GameContext, GameState } from '../src/core/types';
 
@@ -16,7 +17,9 @@ const contextAt = (start: Start) => {
 };
 const stateAt = (start: Start) => contextAt(start).state;
 
-const GROUND_BODIES = ['earth', 'moon', 'mercury', 'venus', 'mars'] as const;
+/** The moons stand for all of `MOON_IDS`: the held orbit, dense air, and the sites where the Sun does not set. */
+const MOONS = ['phobos', 'titan', 'miranda', 'pluto'] as const;
+const GROUND_BODIES = ['earth', 'moon', 'mercury', 'venus', 'mars', ...MOONS] as const;
 const GIANTS = ['jupiter', 'saturn', 'uranus', 'neptune'] as const;
 
 /** The sine of the angle of the Sun above the horizon at the site of `body`. */
@@ -43,19 +46,30 @@ for (const body of GIANTS) {
   EXPECTED[`${body}-floor`] = { phase: 'space', ship: { referenceBody: body, autopilot: 'hold' }, environment: { alerts: { pressure: 'failure' } } };
 }
 
-test.each(STARTS)('the debug start %s gives the correct state', (start) => {
+const tested = STARTS.filter((start) => {
+  const body = start.split('-')[0]!;
+  return !isMoon(body as BodyId) || (MOONS as readonly string[]).includes(body);
+});
+
+test.each(tested)('the debug start %s gives the correct state', (start) => {
   const ctx = contextAt(start);
   expect(EXPECTED[start]).toBeDefined();
   expect(ctx.state).toMatchObject(EXPECTED[start]!);
   const [body, place] = start.split('-') as [BodyId, string];
   if (place === 'landing' || place === 'surface') expect(sunHeight(ctx.state, ctx, body)).toBeGreaterThan(0.4);
-  if (place === 'night') expect(sunHeight(ctx.state, ctx, body)).toBeLessThan(-0.29);
+  if (place === 'night') expect(sunHeight(ctx.state, ctx, body)).toBeLessThan(body === 'miranda' ? 0.2 : -0.29);
   if (place === 'clouds') expect(Math.abs(ctx.state.environment.altitude)).toBeLessThan(25_000);
 }, 15_000);
+
+test('each moon has the starts of a visit', () => {
+  for (const body of MOON_IDS) expect(STARTS.filter((start) => start.startsWith(`${body}-`))).toHaveLength(5);
+});
 
 test.each<[Start, BodyId, number, number]>([
   ['mercury-surface', 'mercury', 450, 750],
   ['moon-night', 'moon', 100, 125],
+  ['titan-surface', 'titan', 90, 97],
+  ['pluto-night', 'pluto', 35, 50],
 ])('the debug start %s has the correct temperature', (start, landedOn, low, high) => {
   const state = stateAt(start);
   expect(state).toMatchObject({ phase: 'landed', ship: { landedOn, crashIndicator: false } });
