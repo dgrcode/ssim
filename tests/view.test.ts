@@ -6,7 +6,7 @@ import { rimAt, rimLine } from '../src/view/visorShape';
 import { BODIES } from '../src/space/bodies';
 import { keepOutsideCylinder } from '../src/view/clearance';
 import { createState } from '../src/core/state';
-import type { PersonType } from '../src/core/types';
+import type { BodyData, BodyId, PersonType } from '../src/core/types';
 import { addCrew, assign, captainOf, changeAstronaut, defaultRoster, deleteAstronaut, deleteCrew, makeCaptain, MAX_CREW, parseRoster, peopleOf, recruit, unassign, type Roster } from '../src/view/roster';
 import { formatClock, formatDistance, formatDuration, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
 import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES, timeStepKey } from '../src/view/mapping';
@@ -15,6 +15,7 @@ import { gasFormula } from '../src/view/readouts';
 import { nextFocus } from '../src/view/nav';
 import { cabinShake, outsideShake, shakeAngles } from '../src/view/shake';
 import { canFastTravel, selectShot, showsAutopilot } from '../src/view/shots';
+import { bodySystems, openSystem, systemOf } from '../src/view/targets';
 import { outline, projectLocal, runningEngines } from '../src/view/gauges';
 import { arcPoint, eventAngle, flatArc, panelLayout, placeLabels, spreadAngles, timelineSpan } from '../src/view/timeline';
 
@@ -511,5 +512,41 @@ describe('helmet projection', () => {
       expect(left!.x).toBe(0);
       expect(right!.x - left!.width).toBeGreaterThan(width * 0.08);
     }
+  });
+});
+
+/** Bodies with made-up distances, in the order of the ids, to test the rules for moons. */
+function fakeBodies() {
+  const body = (id: string, kind: 'star' | 'planet' | 'moon', parent: string | null, far: number) => ({ id, name: id, kind, parent, radius: 1000, far });
+  const list = [
+    body('sun', 'star', null, 0), body('jupiter', 'planet', 'sun', 5), body('earth', 'planet', 'sun', 1), body('moon', 'moon', 'earth', 1),
+    body('europa', 'moon', 'jupiter', 2), body('io', 'moon', 'jupiter', 1), body('pluto', 'planet', 'sun', 40), body('charon', 'moon', 'pluto', 1),
+    body('mercury', 'planet', 'sun', 0.4),
+  ];
+  const bodies = Object.fromEntries(list.map((b) => [b.id, b])) as unknown as Record<BodyId, BodyData>;
+  const far = (id: BodyId) => list.find((b) => b.id === id)!.far;
+  return { bodies, distance: (_from: BodyId, to: BodyId) => far(to), id: (name: string) => name as BodyId };
+}
+
+describe('target list', () => {
+  const { bodies, distance, id } = fakeBodies();
+  const systems = bodySystems(bodies, distance);
+
+  it('puts the Sun and the planets first, each with its moons, in the order of distance', () => {
+    expect(systems.map((s) => [s.head.id, ...s.moons.map((m) => m.id)].join(' '))).toEqual(['sun', 'mercury', 'earth moon', 'jupiter io europa', 'pluto charon']);
+  });
+
+  it('opens the system of the ship, or the system of a target moon', () => {
+    expect(openSystem(systems, bodies, null, id('io'))).toBe('jupiter');
+    expect(openSystem(systems, bodies, id('jupiter'), id('earth'))).toBe('earth');
+    expect(openSystem(systems, bodies, id('europa'), id('earth'))).toBe('jupiter');
+    expect(openSystem(systems, bodies, id('pluto'), id('mercury'))).toBe('pluto');
+    expect(openSystem(systems, bodies, id('mercury'), id('sun'))).toBeNull();
+  });
+
+  it('counts a moon as part of the system of its planet', () => {
+    expect(systemOf(id('charon'), bodies)).toBe('pluto');
+    expect(canFastTravel(id('io'), id('europa'), bodies)).toBe(false);
+    expect(canFastTravel(id('io'), id('earth'), bodies)).toBe(true);
   });
 });
