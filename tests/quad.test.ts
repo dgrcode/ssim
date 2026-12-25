@@ -34,6 +34,18 @@ describe('Moon quad', () => {
     expect(quad.wheels.every((w) => w.grounded)).toBe(true);
   });
 
+  it('does not jump up when it is put on a steep slope in a weak gravity', () => {
+    const world: QuadWorld = { gravity: 1.3, ground: (x, z) => Math.max(0, x - 10) * 0.9 + Math.max(0, z - 10) * 0.6 };
+    const quad = new Quad();
+    for (const yaw of [0, 1.1, 2.6, 4]) {
+      quad.place(10, 10, yaw, world);
+      for (let i = 0; i < 90; i++) {
+        quad.update(drive({ brake: true }), world, 1 / 30);
+        expect(quad.position.y - world.ground(quad.position.x, quad.position.z)).toBeLessThan(0.7);
+      }
+    }
+  });
+
   it('accepts a frame with no duration', () => {
     const quad = parked();
     quad.update(drive({ drive: 1 }), flat, 0);
