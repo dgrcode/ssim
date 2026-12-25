@@ -23,6 +23,8 @@ export interface Surface {
   color: Color;
   /** How near the point is to a rim, a cliff, or a ridge, from 0 to 1. */
   rubble: number;
+  /** How much a band of grooves covers the point, from 0 to 1. A later band does not go across an earlier one. */
+  grooved: number;
 }
 
 export type Feature = (at: Surface) => void;
@@ -120,7 +122,7 @@ function profile(kind: Profile, t: number, count: number): number {
   const a = Math.abs(t);
   switch (kind) {
     case 'double':
-      return Math.exp(-(((a - 0.5) / 0.24) ** 2));
+      return Math.exp(-((Math.abs(a - 0.42) / 0.22) ** 1.35)) + (a < 1 ? 0.04 * Math.sin(a * 34) * (1 - a) : 0);
     case 'crack':
       return a < 1 ? -((1 - a) ** 1.3) : 0;
     case 'trench':
@@ -130,7 +132,7 @@ function profile(kind: Profile, t: number, count: number): number {
     case 'scarp':
       return smooth(-0.1, 0.1, t) * smooth(1, 0.15, t);
     case 'grooves':
-      return a < 1 ? (0.5 - 0.5 * Math.cos(t * Math.PI * count)) * smooth(1, 0.7, a) : 0;
+      return a < 1 ? (0.5 - 0.5 * Math.cos(t * Math.PI * count + 1.4 * Math.sin(t * 5.3))) * smooth(1, 0.7, a) : 0;
   }
 }
 
@@ -150,7 +152,8 @@ export function lines({ profile: kind, angle, spacing, width, height, seed, star
       const t = (u - (k + (hash2(k, 0, seed) - 0.5) * 0.7) * spacing) / wide;
       const reach = Math.max(1.2, tint?.reach ?? 0);
       if (t > reach || t < -reach) continue;
-      const piece = length ? smooth(0.36, 0.52, noise(v / length, k * 7.31, seed + 3)) : 1;
+      let piece = length ? smooth(0.36, 0.52, noise(v / length, k * 7.31, seed + 3)) : 1;
+      if (kind === 'grooves') piece *= 1 - at.grooved;
       if (piece === 0) continue;
       const gain = fade * piece * (0.6 + 0.8 * hash2(k, 2, seed));
       const rise = profile(kind, t, count);
@@ -158,6 +161,11 @@ export function lines({ profile: kind, angle, spacing, width, height, seed, star
       const a = Math.abs(t);
       if (kind !== 'round') at.rubble = Math.max(at.rubble, smooth(1.3, 0.8, a) * piece * fade);
       if (tint) at.color.lerp(tint.color, smooth(tint.reach, tint.reach * 0.35, a) * tint.amount * piece * fade);
+      if (kind === 'grooves') {
+        const cover = smooth(1.15, 0.85, a) * piece;
+        at.color.multiplyScalar(1 + (rise - 0.5) * 0.34 * cover * fade);
+        at.grooved = Math.max(at.grooved, cover);
+      }
     }
   };
 }
@@ -222,6 +230,8 @@ export interface CellSpec {
   start: Start;
   /** The color of the lines between the cells. */
   edge?: Color;
+  /** The color of the tops of the plates. */
+  top?: Color;
   /** The part of the ground that the cells cover, from 0 to 1, in regions of `region` m. The default is all ground. */
   cover?: number;
   region?: number;
@@ -230,7 +240,7 @@ export interface CellSpec {
 const covered = (at: Surface, cover: number, region: number, seed: number) => (cover >= 1 ? 1 : smooth(0.48, 0.56, fbm(at.x / region, at.z / region, seed + 9) + cover - 0.5));
 
 /** Broken plates of ice with steep sides. Each plate has its own height and tilt. */
-export function plates({ cell, height, seed, start: [from, to], edge, cover = 1, region = 900 }: CellSpec): Feature {
+export function plates({ cell, height, seed, start: [from, to], edge, top: cap, cover = 1, region = 900 }: CellSpec): Feature {
   return (at) => {
     const fade = smooth(from, to, at.d) * covered(at, cover, region, seed);
     if (fade === 0) return;
@@ -243,6 +253,7 @@ export function plates({ cell, height, seed, start: [from, to], edge, cover = 1,
     const tilt = (c.dx * (hash2(c.i, c.j, seed + 3) - 0.5) + c.dz * (hash2(c.i, c.j, seed + 6) - 0.5)) / cell;
     at.height += fade * top * height * Math.max(0.1, lift + tilt);
     at.rubble = Math.max(at.rubble, fade * (1 - top));
+    if (cap) at.color.lerp(cap, fade * top * (0.4 + 0.6 * hash2(c.i, c.j, seed + 7)));
     if (edge) at.color.lerp(edge, fade * (1 - top) * 0.85);
   };
 }

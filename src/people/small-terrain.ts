@@ -25,7 +25,7 @@ const SOFT_FLOOR = 2;
 export function smallSurface(body: MoonId) {
   const { features, lift } = SMALL_GROUNDS[body];
   const soil = soilColor(body);
-  const at: Surface = { x: NaN, z: NaN, d: 0, height: 0, color: new Color(), rubble: 0 };
+  const at: Surface = { x: NaN, z: NaN, d: 0, height: 0, color: new Color(), rubble: 0, grooved: 0 };
   const point = (x: number, z: number): Surface => {
     if (x === at.x && z === at.z) return at;
     at.x = x;
@@ -33,6 +33,7 @@ export function smallSurface(body: MoonId) {
     at.d = Math.hypot(x, z);
     at.height = smooth(90, 200, at.d) * 2 + smooth(160, 500, at.d) * 9 + smooth(500, 1500, at.d) * lift;
     at.rubble = 0;
+    at.grooved = 0;
     at.color.copy(soil);
     for (const feature of features) feature(at);
     const fade = smooth(40, 90, at.d);

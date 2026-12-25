@@ -3,6 +3,8 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RG
 import { seeded } from './look';
 
 const SIZE = 512;
+/** The number of polygons between cracks along one side of the tile. */
+const CRACK_CELLS = 6;
 /** The largest slope that the tile can hold, for a tile with a width of 1. */
 export const TILE_SLOPE = 8;
 
@@ -34,6 +36,21 @@ function lattice(period: number, random: () => number) {
   };
 }
 
+/** How near a point is to a crack between the polygons, from 0 to 1. `corners` has one point for each cell. */
+function crackAt(corners: Float32Array, x: number, y: number): number {
+  let first = Infinity;
+  let second = Infinity;
+  for (let j = Math.floor(y) - 1; j <= Math.floor(y) + 1; j++) {
+    for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++) {
+      const n = (wrap(j, CRACK_CELLS) * CRACK_CELLS + wrap(i, CRACK_CELLS)) * 2;
+      const d = Math.hypot(i + corners[n]! - x, j + corners[n + 1]! - y);
+      if (d < first) [first, second] = [d, first];
+      else if (d < second) second = d;
+    }
+  }
+  return Math.max(0, 1 - (second - first) * 16);
+}
+
 /**
  * The pixels of the tile. Red and green are the slope to the east and to the south (0.5 is flat, the range is `TILE_SLOPE`).
  * Blue is the brightness with a mean of 0.5. Alpha is not used.
@@ -42,7 +59,7 @@ export function detailPixels({ pits, lumps, cracks, stones }: Detail, size = SIZ
   const random = seeded(4021);
   const octaves = [8, 17, 37, 79].map((period) => ({ period, noise: lattice(period, random) }));
   const bend = [lattice(9, random), lattice(9, random)] as const;
-  const crack = lattice(7, random);
+  const corners = Float32Array.from({ length: CRACK_CELLS * CRACK_CELLS * 2 }, () => random());
   const fine = lattice(131, random);
   const height = new Float32Array(size * size);
   const bright = new Float32Array(size * size);
@@ -52,10 +69,10 @@ export function detailPixels({ pits, lumps, cracks, stones }: Detail, size = SIZ
       const v = j / size;
       let h = 0;
       for (const { period, noise } of octaves) h += (noise(u * period, v * period) * lumps * 8) / period;
-      const line = Math.max(0, 1 - Math.abs(crack(u * 7 + bend[0](u * 9, v * 9) * 0.8, v * 7 + bend[1](u * 9, v * 9) * 0.8)) * 14);
+      const line = cracks ? crackAt(corners, u * CRACK_CELLS + bend[0](u * 9, v * 9) * 0.22, v * CRACK_CELLS + bend[1](u * 9, v * 9) * 0.22) : 0;
       h -= line * cracks;
       height[n] = h;
-      bright[n] = fine(u * 131, v * 131) * 0.16 + octaves[1]!.noise(u * 17 + 3, v * 17 + 5) * 0.14 - (cracks ? line * 0.25 : 0);
+      bright[n] = fine(u * 131, v * 131) * 0.16 + octaves[1]!.noise(u * 17 + 3, v * 17 + 5) * 0.14 - line * Math.min(0.25, cracks * 30);
     }
   }
   const stamp = (x: number, y: number, r: number, shape: (q: number, n: number) => void) => {
