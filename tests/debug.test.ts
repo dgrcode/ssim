@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
 import { BOOSTER_LANDING_OFFSET } from '../src/flight/config';
+import { sunVisible } from '../src/flight/environment';
 import { sitePoint } from '../src/flight/world';
 import { goToStart, STARTS } from '../src/debug';
 import { createSim } from './flight.harness';
@@ -59,6 +60,12 @@ test.each(tested)('the debug start %s gives the correct state', (start) => {
   if (place === 'landing' || place === 'surface') expect(sunHeight(ctx.state, ctx, body)).toBeGreaterThan(0.4);
   if (place === 'night') expect(sunHeight(ctx.state, ctx, body)).toBeLessThan(body === 'miranda' ? 0.2 : -0.29);
   if (place === 'clouds') expect(Math.abs(ctx.state.environment.altitude)).toBeLessThan(25_000);
+}, 15_000);
+
+test.each(['ganymede', 'tethys'] as const)('the surface start of %s is not in an eclipse', (body) => {
+  const ctx = contextAt(`${body}-surface`);
+  expect(sunVisible(ctx, ctx.state.ship.position)).toBe(1);
+  expect(sunHeight(ctx.state, ctx, body)).toBeGreaterThan(0.1);
 }, 15_000);
 
 test('each moon has the starts of a visit', () => {

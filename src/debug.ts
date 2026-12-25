@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { isMoon, MOON_IDS, type MoonId } from './core/moons';
 import { SITES, siteFrame } from './core/sites';
 import { nextMorning } from './core/startTime';
+import { sunVisible } from './flight/environment';
 import { floorAltitude } from './flight/world';
 import type { BodyId, GameContext, GameModule, GameState } from './core/types';
 import { defaultCaptain } from './view/crew';
@@ -39,6 +40,8 @@ const NIGHT_HEIGHT = -0.3;
 const MAX_STEPS = 60_000;
 /** The longest time that a `night` start searches for the night. */
 const NIGHT_HOURS = 24 * 400;
+/** The longest search for the end of an eclipse, in steps of 10 minutes. */
+const ECLIPSE_STEPS = 144;
 /** The altitude in m of the ship at the `clouds` starts. */
 const CLOUD_ALTITUDE = 20_000;
 
@@ -66,6 +69,13 @@ function sunExtreme(ctx: GameContext, body: BodyId, highest: boolean): number {
   }
   state.time = from;
   return best;
+}
+
+/** Moves the time to the end of an eclipse at the site of `body`. */
+function skipEclipse(ctx: GameContext, body: BodyId): void {
+  const { state, bodies, ephemeris } = ctx;
+  const dark = () => sunVisible(ctx, siteFrame(SITES[body]!, bodies[body], ephemeris, state.time).origin) < 1;
+  for (let i = 0; i < ECLIPSE_STEPS && sunHeight(ctx, body) > 0 && dark(); i++) state.time += 600;
 }
 
 /** Runs only the flight module, without pictures, until `done` returns true. It selects `scale` for each step. */
@@ -136,6 +146,7 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
     const time = nextMorning(SITES[body]!, data, ctx.ephemeris, state.time);
     // At some sites, the Sun does not rise 30° above the horizon in this part of the year of the planet.
     state.time = time === state.time ? sunExtreme(ctx, body, true) : time;
+    skipEclipse(ctx, body);
     flight.update(ctx, { real: STEP, game: 0 });
   };
   if (place === 'landing') {
