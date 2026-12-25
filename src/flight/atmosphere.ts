@@ -28,6 +28,37 @@ export function sampleAtmosphere(body: BodyData, altitude: number): AirSample | 
   };
 }
 
+/** The daily cycle of the air near the ground, for a body with a thin atmosphere. */
+export interface ThinAirDay {
+  /** The local solar time in hours and the temperature in K at the ground. The times increase from 0 to 24. */
+  hours: readonly (readonly [number, number])[];
+  /** The altitude in m at which the difference from the mean air temperature decreases to 37%. */
+  depth: number;
+}
+
+/** A body without an entry has the same air temperature at all times of the day. See `docs/architecture.md`. */
+export const THIN_AIR_DAY: Partial<Record<BodyId, ThinAirDay>> = {
+  mars: {
+    hours: [
+      [0, 200], [2, 196], [4, 193], [5, 193], [6, 197], [8, 226], [10, 250], [12, 264], [13, 269], [14, 267], [16, 253], [18, 230],
+      [20, 213], [22, 205], [24, 200],
+    ],
+    depth: 2000,
+  },
+};
+
+/** The air temperature in K at the local solar time `hour`. `air` is the sample at `altitude` m. */
+export function thinAirTemperature(body: BodyData, air: AirSample, altitude: number, hour: number): number {
+  const day = THIN_AIR_DAY[body.id];
+  if (!day) return air.temperature;
+  let i = 1;
+  while (i < day.hours.length - 1 && hour > day.hours[i]![0]) i++;
+  const [h0, t0] = day.hours[i - 1]!;
+  const [h1, t1] = day.hours[i]!;
+  const ground = t0 + ((t1 - t0) * (hour - h0)) / (h1 - h0);
+  return air.temperature + (ground - body.surfaceTemperature) * Math.exp(-Math.max(0, altitude) / day.depth);
+}
+
 /** Pressure and density change exponentially between two levels. */
 function sampleProfile(levels: readonly AtmosphereLevel[], altitude: number): AirSample {
   let i = 1;

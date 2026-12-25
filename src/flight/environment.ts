@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { BodyId, GameContext } from '../core/types';
 import { discVisibility } from '../core/discVisibility';
-import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, spaceTemperature, sunlightTemperature } from './atmosphere';
+import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, spaceTemperature, sunlightTemperature, thinAirTemperature } from './atmosphere';
 import { SPEED_OF_LIGHT } from './config';
 import { clamp } from './math';
 import { bodyIds, bodyPosition, bodyVelocity, referenceBodyAt, relativeGravity, spinVector } from './world';
@@ -29,6 +29,15 @@ export function sunVisible(ctx: GameContext, position: Vector3): number {
   }, 1);
 }
 
+/** The local solar time in hours at `relative` to the center of a body. */
+function solarHour(ctx: GameContext, id: BodyId, relative: Vector3): number {
+  const axis = spinVector(ctx, id).normalize();
+  const meridian = relative.clone().addScaledVector(axis, -relative.dot(axis)).normalize();
+  const east = axis.cross(meridian);
+  const toSun = bodyPosition(ctx, 'sun').sub(bodyPosition(ctx, id));
+  return 12 - (Math.atan2(toSun.dot(east), toSun.dot(meridian)) * 12) / Math.PI;
+}
+
 /** Writes all readings for the ship, or for the captain in the phase `surface`. */
 export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, warmth: Warmth): void {
   const { state, bodies } = ctx;
@@ -53,7 +62,8 @@ export function updateEnvironment(ctx: GameContext, arrivalTime: number | null, 
   warmth.time = state.time;
   let temperature: number;
   if (air) {
-    temperature = (air.temperature ** 4 + heatingTemperature(air.density, speed) ** 4) ** 0.25;
+    const still = thinAirTemperature(body, air, altitude, solarHour(ctx, reference, relative));
+    temperature = (still ** 4 + heatingTemperature(air.density, speed) ** 4) ** 0.25;
   } else if (body.kind === 'star') {
     temperature = sunlight;
   } else {

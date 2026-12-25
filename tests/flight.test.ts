@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOOSTER_HEIGHT, SITES, siteFrame } from '../src/core/sites';
-import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature } from '../src/flight/atmosphere';
+import { AIRLESS_GROUND, airlessGroundTemperature, alertsFor, heatingTemperature, sampleAtmosphere, sunlightTemperature, thinAirTemperature } from '../src/flight/atmosphere';
 import { sunVisible } from '../src/flight/environment';
 import { FAST_TRAVEL_FRACTION, SPEED_OF_LIGHT, TIME_SCALES } from '../src/flight/config';
 import { BODIES } from '../src/space/bodies';
@@ -572,6 +572,18 @@ describe('atmosphere', () => {
     expect(airlessGroundTemperature(sunlight, -1, 0, 1, ground) - 273.15).toBeCloseTo(-170, -1);
     const hottest = airlessGroundTemperature(sunlightTemperature(0.3075 * 1.496e11), 1, 0, 1, ground);
     expect(alertsFor(null, 0, 0, hottest, 0).temperature).toBe('warning');
+  });
+
+  it('makes Mars warm after noon and cold before sunrise, with colder air higher up', () => {
+    const at = (hour: number, altitude = 0) =>
+      thinAirTemperature(BODIES.mars, sampleAtmosphere(BODIES.mars, altitude)!, altitude, hour) - 273.15;
+    expect(at(13)).toBeCloseTo(-4, 0);
+    expect(at(5)).toBeCloseTo(-80, 0);
+    const day = Array.from({ length: 48 }, (_, i) => at(i / 2));
+    expect(day.indexOf(Math.max(...day))).toBe(26);
+    expect(at(13, 5000)).toBeLessThan(at(13) - 20);
+    expect(at(13, 20e3)).toBeLessThan(at(13, 5000));
+    expect(thinAirTemperature(BODIES.earth, sampleAtmosphere(BODIES.earth, 0)!, 0, 13)).toBe(288);
   });
 
   const venus = {
