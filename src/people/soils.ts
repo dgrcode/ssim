@@ -27,5 +27,5 @@ export const SOILS: Partial<Record<BodyId, Soil>> = {
   moon: { grain: [0.34, 0.333, 0.32], amount: 1, kick: 1, life: 2, drag: 0, wind: 0, printDepth: 0.03, printStrength: 1 },
   mercury: { grain: [0.17, 0.14, 0.115], amount: 1, kick: 1, life: 2, drag: 0, wind: 0, printDepth: 0.03, printStrength: 1 },
   mars: { grain: [0.42, 0.22, 0.12], amount: 0.8, kick: 1, life: 3.5, drag: 5, wind: 0.35, cloud: { color: [0.62, 0.37, 0.21], size: 0.42, opacity: 0.6 }, printDepth: 0.035, printStrength: 1 },
-  venus: { grain: [0.2, 0.17, 0.14], amount: 0.45, kick: 0.8, life: 1.3, drag: 14, wind: 0.05, cloud: { color: [0.36, 0.27, 0.18], size: 0.22, opacity: 0.5 }, printDepth: 0.015, printStrength: 0.7 },
+  venus: { grain: [0.2, 0.17, 0.14], amount: 0.45, kick: 0.8, life: 1.3, drag: 14, wind: 0.05, cloud: { color: [0.36, 0.27, 0.18], size: 0.22, opacity: 0.5 }, printDepth: 0.018, printStrength: 0.85 },
 };
