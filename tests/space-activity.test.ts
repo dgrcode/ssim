@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SITES } from '../src/core/sites';
-import { cloudHorizon, directionOf, elevationOf, IO_HOT_SPOTS, IO_PLUMES, plumeReach, plumeTop, type Place } from '../src/space/activity';
+import { cloudHorizon, directionOf, elevationOf, IO_HOT_SPOTS, IO_PLUMES, plumeReach, plumeTop, TIGER_STRIPES, type Place } from '../src/space/activity';
 import { BODIES } from '../src/space/bodies';
 
 const DEG = 180 / Math.PI;
-const radius = (body: 'io') => BODIES[body].radius * 0.001;
-const angle = (body: 'io', place: Place) => directionOf({ ...SITES[body]!, name: 'site' }).angleTo(directionOf(place));
+const radius = (body: 'io' | 'enceladus') => BODIES[body].radius * 0.001;
+const angle = (body: 'io' | 'enceladus', place: Place) => directionOf({ ...SITES[body]!, name: 'site' }).angleTo(directionOf(place));
 const plume = (name: string) => IO_PLUMES.find((p) => p.name === name)!;
 
 describe('the volcanoes of Io', () => {
@@ -38,5 +38,15 @@ describe('the volcanoes of Io', () => {
     expect(near * DEG).toBeGreaterThan(30);
     expect(near * DEG).toBeLessThan(45);
     expect(cloudHorizon(R, R * 4, 600, top)).toBeGreaterThan(near + 1);
+  });
+});
+
+describe('the jets of Enceladus', () => {
+  it('shows the jets of the south pole above the horizon of the site', () => {
+    const away = angle('enceladus', { name: 'south pole', latitude: -90, longitude: 0 });
+    expect(elevationOf(radius('enceladus'), away, 250) * DEG).toBeGreaterThan(10);
+    expect(elevationOf(radius('enceladus'), away, TIGER_STRIPES.top) * DEG).toBeGreaterThan(20);
+    // The ground with the cracks is below the horizon.
+    expect(elevationOf(radius('enceladus'), away, 0)).toBeLessThan(0);
   });
 });

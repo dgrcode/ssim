@@ -71,3 +71,17 @@ export function cloudHorizon(radius: number, cameraDistance: number, reach: numb
 
 /** The highest point in km of a plume of the height `height` at `away` km from its vent. */
 export const plumeTop = (height: number, away: number) => height - (away * away) / (4 * height) + height * 0.18;
+
+/**
+ * The four "tiger stripes" at the south pole of Enceladus: parallel cracks from which jets of ice come.
+ * Lengths are in km on the plane that touches the south pole.
+ */
+export const TIGER_STRIPES = {
+  /** The longitude in degrees to which the stripes point from the pole. */
+  heading: 145,
+  spacing: 35,
+  count: 4,
+  halfLength: 70,
+  /** The height in km at which the faint part of the plume ends. */
+  top: 480,
+};

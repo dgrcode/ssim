@@ -90,6 +90,8 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 
 - **Plumes of Io:** `src/space/io.ts`. The grains fly on ballistic paths, so the canopy is the paraboloid z = H - r² / 4H, and the grains come down at r = 2H. Pele is 300 km high and 1200 km wide (Strom et al. 1981, J. Geophys. Res. 86, 8593, https://ntrs.nasa.gov/citations/19820028828). The Prometheus type is below 100 km, with about 0.5 km/s at the vent (McEwen and Soderblom 1983, Icarus 55, 191). The height of the Loki plume (150 km) is an estimate. The brightness is higher than in reality, so that the plumes show against the black sky.
 - **Lava of Io:** `ioGlow` adds the thermal glow of eight hot spots to the globe. In daylight it is weak against the sunlit ground. The positions are rounded catalog values. Loki and Pele agree with the features of the map. Loki Patera is a lake with a cool crust, so only its edge glows.
+- **Jets of Enceladus:** `src/space/enceladus.ts` draws four curtains along the "tiger stripes" at the south pole, which mix into one faint plume above 200 km. The stripes are about 130 km long and 35 km apart (Porco et al. 2006, Science 311, 1393). The jets form curtains (Spitale et al. 2015, Nature 521, 57). The direction of the stripes comes from the map. The fine ice scatters light forward, so the jets are bright when the Sun is behind them. The brightness is higher than in reality.
+- **Enceladus site:** at 42° south and 40° east, 48° from the south pole, so the jets stand above the southern horizon, and Saturn is in the sky.
 - **Plume at the Io site:** the site is 15° from Loki, so the plume of Loki stands about 10° above the horizon. No lava shows from the site.
 
 ## How to add a planet
