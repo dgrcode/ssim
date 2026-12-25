@@ -7,7 +7,7 @@ import type { InputController } from './input';
 import { FlightPanel } from './flightPanel';
 import { TIME_SCALES } from './mapping';
 import type { Rect } from './markers';
-import { OrbitMap } from './orbitMap';
+import { COLORS, OrbitMap } from './orbitMap';
 import { buildReadouts, outsideGases, type Readout, type ReadoutId } from './readouts';
 import { canFastTravel, canFlyManually, showsAutopilot } from './shots';
 import { bodySystems, openSystem, systemOf } from './targets';
@@ -25,7 +25,10 @@ interface Action {
   on?: boolean;
 }
 
-const BODY_ICONS: Record<string, IconName> = { sun: 'sun', earth: 'earth', moon: 'moon', mars: 'planet', mercury: 'mercury', venus: 'planet', jupiter: 'jupiter', saturn: 'planet', uranus: 'icegiant', neptune: 'icegiant' };
+export const BODY_ICONS: Partial<Record<string, IconName>> = {
+  sun: 'sun', earth: 'earth', moon: 'moon', mars: 'planet', mercury: 'mercury', venus: 'planet', jupiter: 'jupiter', saturn: 'planet', uranus: 'icegiant', neptune: 'icegiant',
+  phobos: 'phobos', deimos: 'deimos', io: 'io', europa: 'europa', ganymede: 'ganymede', callisto: 'callisto', mimas: 'mimas', enceladus: 'enceladus', tethys: 'tethys', dione: 'dione', rhea: 'rhea', titan: 'titan', iapetus: 'iapetus', miranda: 'miranda', ariel: 'ariel', umbriel: 'umbriel', titania: 'titania', oberon: 'oberon', triton: 'triton', pluto: 'pluto', charon: 'charon',
+};
 const bodyIcon = ({ id, kind }: BodyData): IconName => BODY_ICONS[id] ?? (kind === 'moon' ? 'moon' : 'planet');
 const ALERTS = [
   ['pressure', 'pressure', 'External pressure'],
@@ -200,8 +203,8 @@ export class Hud {
     const select = (body: BodyData) => () => { bus.send('setTarget', { body: body.id }); close(); };
     const card = (key: string, body: BodyData, run: () => void, className: string, below: string) => {
       this.actions.set(key, { key, icon: 'target', label: body.name, run });
-      return `<button class="card nav ${className}" data-run="${key}" data-key="${key}" aria-label="${body.name}"${key === primaryKey ? ' data-primary' : ''}>
-        ${icon(bodyIcon(body))}<b>${body.name}</b>${below}</button>`;
+      return `<button class="card nav ${className}" data-run="${key}" data-key="${key}" aria-label="${body.name}" style="--body:${COLORS[body.id] ?? 'currentColor'}"${key === primaryKey ? ' data-primary' : ''}>
+        ${icon(bodyIcon(body), 'ico body')}<b>${body.name}</b>${below}</button>`;
     };
     const here = (there: boolean) => (there ? icon('rocket', 'ico here') : '');
     const aimed = (there: boolean) => (there ? icon('target', 'ico aimed') : '');

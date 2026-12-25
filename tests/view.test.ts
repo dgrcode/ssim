@@ -2,6 +2,9 @@ import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { textRun, textWidth } from '../src/view/strokeFont';
 import { formatElapsed, TEMPERATURE_SCALE, visorAreas } from '../src/view/visorHud';
+import { BODY_ICONS } from '../src/view/hud';
+import { icon } from '../src/view/icons';
+import { COLORS } from '../src/view/orbitMap';
 import { rimAt, rimLine } from '../src/view/visorShape';
 import { BODIES } from '../src/space/bodies';
 import { keepOutsideCylinder } from '../src/view/clearance';
@@ -621,5 +624,17 @@ describe('very small and very cold moons', () => {
     expect(isHeldOrbit('orbit', held)).toBe(true);
     expect(isHeldOrbit('manual', held)).toBe(false);
     expect(isHeldOrbit('orbit', at(Math.sqrt(7.087e5 / radius)))).toBe(false);
+  });
+});
+
+describe('icons and colors of the moons, Pluto, and Charon', () => {
+  const ids = ['phobos', 'deimos', 'io', 'europa', 'ganymede', 'callisto', 'mimas', 'enceladus', 'tethys', 'dione', 'rhea', 'titan', 'iapetus', 'miranda', 'ariel', 'umbriel', 'titania', 'oberon', 'triton', 'pluto', 'charon'];
+
+  it('gives each body its own icon and a color', () => {
+    expect(new Set(ids.map((id) => icon(BODY_ICONS[id]!))).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(icon(BODY_ICONS[id]!)).not.toContain('undefined');
+      expect(COLORS[id]).toMatch(/^#[0-9a-f]{6}$/);
+    }
   });
 });

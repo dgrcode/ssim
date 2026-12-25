@@ -6,7 +6,10 @@ import { orbitPath, orbitPeriod, shipOrbit, sinkTitle, timeToReach, type OrbitSt
 
 /** The radius of the map in its own units. */
 const SIZE = 100;
-const COLORS: Partial<Record<string, string>> = { sun: '#ffcf6b', earth: '#4a86cf', moon: '#a8a6a1', mars: '#c1693f', mercury: '#9d8f80', venus: '#e8c787', jupiter: '#c39a74', saturn: '#d9c08a', uranus: '#9fd3da', neptune: '#5d86c9' };
+/** The color of each body, on the map and in the target list. */
+export const COLORS: Partial<Record<string, string>> = { sun: '#ffcf6b', earth: '#4a86cf', moon: '#a8a6a1', mars: '#c1693f', mercury: '#9d8f80', venus: '#e8c787', jupiter: '#c39a74', saturn: '#d9c08a', uranus: '#9fd3da', neptune: '#5d86c9',
+  phobos: '#8a7a6c', deimos: '#b0a08c', io: '#e6cf55', europa: '#d9cbb0', ganymede: '#a2968a', callisto: '#857867', mimas: '#c4c4c4', enceladus: '#eef6fa', tethys: '#d6d8d6', dione: '#bdbcb8', rhea: '#a9a7a2', titan: '#d69a3c', iapetus: '#a08a6e', miranda: '#a7adb3', ariel: '#c3c6c9', umbriel: '#80838a', titania: '#b3a49a', oberon: '#a3877d', triton: '#d8b9b4', pluto: '#d9b38c', charon: '#9a938e',
+};
 /** The least radius of the body on the map, so that a very small moon stays visible. */
 const LEAST_BODY = 4;
 const TITLES: Record<OrbitStatus, string> = { stable: 'Stable orbit', impact: 'Impact', air: 'Enters atmosphere', leaving: 'Leaving', guided: 'Autopilot' };

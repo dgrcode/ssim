@@ -56,6 +56,28 @@ const PATHS = {
   jupiter: '<circle cx="12" cy="12" r="9"/><path d="M4 9h16M3 13h18M5.500 17h13"/><ellipse cx="15" cy="15" rx="2.500" ry="1.500"/>',
   icegiant: '<circle cx="12" cy="12" r="9"/><path d="M4 9c5 2 11 2 16 0"/>',
   planet: '<circle cx="12" cy="12" r="6"/><ellipse cx="12" cy="12" rx="11" ry="3" transform="rotate(-18 12 12)"/>',
+  /* Each of the icons below shows one feature of its body. */
+  phobos: '<path d="M3 11c0-4 4-7 10-6s9 3 8 8-6 7-11 6-7-4-7-8z"/><circle cx="8.500" cy="11" r="3"/><path d="M14 9l5 3M13 13l5 3"/>',
+  deimos: '<path d="M6 12c0-4 3-6 7-5s6 3 5 6-3 4-7 4-5-2-5-5z"/><path d="M10 11v.100M14 13v.100"/>',
+  io: '<circle cx="11" cy="14" r="8"/><path d="M14.500 7l2-2.500M16.500 4.500c-1-3-5-3-5 0M16.500 4.500c1-3 5-3 5.500 1"/><circle cx="8" cy="12" r="1.500" fill="currentColor"/><circle cx="13" cy="17" r="1.500" fill="currentColor"/>',
+  europa: '<circle cx="12" cy="12" r="9"/><path d="M4 8c5 3 10 5 17 6M6 18c3-5 8-11 12-13M3.500 13c4-1 9 2 10 8M9 4c1 4 5 8 11 9"/>',
+  ganymede: '<circle cx="12" cy="12" r="9"/><path d="M5 7c6 2 8 9 14 11M7.500 5c6 2 7 8 13 10M4 14c3 1 4 3 5 6"/><circle cx="7.500" cy="11.500" r="1" fill="currentColor"/><circle cx="16" cy="7.500" r="1.500"/>',
+  callisto: '<circle cx="12" cy="12" r="9"/><circle cx="10" cy="10" r="4"/><circle cx="10" cy="10" r="1.200" fill="currentColor"/><path d="M16 8v.100M17 13v.100M14.500 17v.100M9 17v.100M6 15v.100M15 5.500v.100"/>',
+  mimas: '<circle cx="12" cy="12" r="9"/><circle cx="9.500" cy="10" r="5"/><circle cx="9.500" cy="10" r="1.500" fill="currentColor"/>',
+  enceladus: '<circle cx="12" cy="10" r="8"/><path d="M8 13l3 3M11.500 12l3 3M15 11l2.500 2.500"/><path d="M9 19l-2 4M12 19v4M15 19l2 4"/>',
+  tethys: '<circle cx="12" cy="12" r="9"/><path d="M13 3c-6 5-6 13 0 18M16 4c-6 5-6 11 0 16"/>',
+  dione: '<circle cx="12" cy="12" r="9"/><path d="M5 7c4 0 6 2 6 6M7 4.500c5 1 8 5 7 9M3.500 12c3 0 5 2 5 5M5 17c2 0 3 1 3 3"/>',
+  rhea: '<circle cx="12" cy="12" r="9"/><circle cx="14" cy="10" r="1.800" fill="currentColor"/><path d="M14 6v-1.500M14 14v4M10 10H5M18 10h1.500M11 7L9 5M17 13l2 2M11 13l-3 4M17 7l1-1"/>',
+  titan: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="10.500" stroke-dasharray="2.500 2.500"/><path d="M5.500 10h13M5.500 14h13"/>',
+  iapetus: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>',
+  miranda: '<circle cx="12" cy="12" r="9"/><path d="M7 8l5 7 5-7M9.500 6.500l2.500 4 2.500-4M5 16l4 3"/>',
+  ariel: '<circle cx="12" cy="12" r="9"/><path d="M3.500 10l4.500 3 3-4 4 5 5.500-3M7 19l4-3 5 3"/>',
+  umbriel: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.35"/><circle cx="12" cy="6.500" r="2.500" stroke-width="2"/>',
+  titania: '<circle cx="12" cy="12" r="9"/><path d="M4 15l6-4 3 1 7-5M5 18l6-4 3 1 6-4.500"/>',
+  oberon: '<circle cx="12" cy="12" r="9"/><circle cx="8.500" cy="9" r="2" fill="currentColor"/><circle cx="15.500" cy="11" r="1.500" fill="currentColor"/><circle cx="10" cy="16" r="2.500" fill="currentColor"/>',
+  triton: '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="8" r="1.500"/><circle cx="13" cy="6.500" r="1.500"/><circle cx="12" cy="11" r="1.500"/><circle cx="17" cy="9.500" r="1.500"/><path d="M5 15h9M9 18h9"/>',
+  pluto: '<circle cx="12" cy="12" r="9"/><path d="M13 19c-4-2-6.500-4.500-6.500-7a3 3 0 0 1 6-1 3 3 0 0 1 6 1c0 2.500-2 5-5.500 7z" fill="currentColor"/>',
+  charon: '<circle cx="12" cy="12" r="9"/><path d="M5.500 6a9 9 0 0 1 13 0c-3 4-10 4-13 0z" fill="currentColor"/><path d="M3.500 14l6 1 4-1 7 2"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

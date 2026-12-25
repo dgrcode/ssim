@@ -77,7 +77,7 @@ Mars is the example. Copy its pattern, and add to the tables below. Do not add a
 4. **Flight:** `ORBIT_ALTITUDE` in `src/flight/config.ts`. A body without a solid surface needs no site. `floorAltitude` in `src/flight/world.ts` stops the ship there.
 5. **Site, only with a solid surface:** `SITES` in `src/core/sites.ts` and `SHIP_LANDING_OFFSET` in `src/flight/config.ts`. A site without a booster gets the base from `src/vehicle/moonSite.ts` automatically. Add its colors to `GROUND_LOOKS` in `src/vehicle/grounds.ts`. A landing through dense air has an entry in `DENSE_LANDING`. A site with a booster needs an entry in `LAUNCH_TIMES`, structures such as `src/vehicle/venusSite.ts`, and, if the Earth ascent is too fast for its air, an ascent in `src/flight/ascent.ts`.
 6. **Ground, only with a solid surface:** a file such as `src/people/mars-terrain.ts`, and an entry in `BUILDERS` in `src/people/index.ts`, and in `STRUCTURES` in `src/people/surface.ts`. For marks, dust, and the quad, add `SOILS` in `src/people/soils.ts`, and `skin` in the builder. The height must not be below zero. The mean color must agree with the color that the planet material uses near the site.
-7. **Interface:** `BODY_ICONS` in `src/view/hud.ts` and `COLORS` in `src/view/orbitMap.ts`.
+7. **Interface:** `BODY_ICONS` in `src/view/hud.ts` and `COLORS` in `src/view/orbitMap.ts`, for a planet and for a moon. The target list and the orbit map use the color. An icon shows one feature of its body, so that a child can tell the bodies apart. A body without an entry gets the icon of a planet or of a moon, and a gray color.
 8. **Checks:** presets in `dev/space.ts`, starts in `src/debug.ts`, and tests for the position, the landing, the take-off, and the ground.
 
 ## Checks

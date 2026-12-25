@@ -79,6 +79,7 @@
 .targets .card { position: relative; box-sizing: border-box; width: auto; min-width: 0; padding: 8px 2px 6px; gap: 3px; }
 .targets .card b { max-width: 100%; font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
 .targets .card .ico { margin: 0; }
+.targets .card .ico.body { color: var(--body); }
 .targets .card .ico.here, .targets .card .ico.aimed { position: absolute; top: 3px; width: 13px; height: 13px; }
 .targets .card .ico.here { left: 3px; color: var(--go); }
 .targets .card .ico.aimed { right: 3px; color: var(--accent); }
