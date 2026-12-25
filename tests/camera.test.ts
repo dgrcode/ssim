@@ -54,15 +54,28 @@ describe('camera in space', () => {
     expect(angles[7]).toBeCloseTo(0, 1);
   });
 
-  it('turns back gradually when a landing starts', () => {
+  it('keeps the direction of the player when a landing starts', () => {
     const { ctx, camera, fly, run } = setup();
     fly('orbit', 0);
     run(2, { ...still, dragY: Math.PI / 4 / 0.005 / 60 });
+    const chosen = camera.quaternion.clone();
     ctx.state.phase = 'landing';
     ctx.state.environment.altitude = 1e5;
-    expect(run(4)).toBeLessThan(0.2);
-    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    expect(up.dot(new Vector3(1, 0, 0))).toBeGreaterThan(0);
+    run(4);
+    expect(chosen.angleTo(camera.quaternion)).toBeLessThan(1e-4);
+  });
+
+  it('keeps the planet in the same place of the picture when the player looks at it', () => {
+    const { ctx, camera, fly, run } = setup();
+    fly('orbit', 0);
+    run(1, { ...still, dragY: 1.2 / 0.005 / 60 });
+    const down = () => ephemeris.position('earth', ctx.state.time, new Vector3()).sub(ctx.state.ship.position).normalize().applyQuaternion(camera.quaternion.clone().invert());
+    const before = down();
+    for (let angle = 0; angle < 6; angle += 0.05) {
+      fly('orbit', angle);
+      run(1 / 60);
+    }
+    expect(before.angleTo(down())).toBeLessThan(1e-3);
   });
 });
 
@@ -89,23 +102,32 @@ describe('camera in manual flight', () => {
     expect(angles[7]).toBeCloseTo(0, 2);
   });
 
-  it.each([['coast', 'a new orbit'], ['transfer', 'the autopilot']] as const)('returns gradually with %s, for %s', (mode, _reason) => {
+  it('keeps the direction of the player in a new orbit', () => {
     const { camera, fly, run } = setup();
     fly('manual', 0, 1.6);
     run(0.5, { ...still, dragX: 9, dragY: 9 });
     const chosen = camera.quaternion.clone();
-    fly(mode, 0);
-    expect(run(8)).toBeLessThan(0.05);
-    expect(chosen.angleTo(camera.quaternion)).toBeGreaterThan(0.5);
-    const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    expect(Math.asin(forward.x)).toBeCloseTo(-0.18, 2);
+    fly('coast', 0);
+    run(8);
+    expect(chosen.angleTo(camera.quaternion)).toBeLessThan(1e-4);
+  });
+
+  it('turns gradually to the target when a trip starts', () => {
+    const { ctx, camera, fly, run } = setup();
+    fly('manual', 0, 1.6);
+    run(0.5, { ...still, dragX: 9, dragY: 9 });
+    ctx.state.target = 'moon';
+    fly('transfer', 0);
+    expect(run(12)).toBeLessThan(0.01);
+    const toMoon = ephemeris.position('moon', ctx.state.time, new Vector3()).sub(ctx.state.ship.position);
+    expect(toMoon.angleTo(new Vector3(0, 0, -1).applyQuaternion(camera.quaternion))).toBeLessThan(0.35);
   });
 
   it('does not turn the cabin when the player releases the keys', () => {
     const { rig, fly, run } = setup();
     rig.toggle();
     fly('manual', 0);
-    run(4);
+    run(10);
     const seat = rig.cockpitOrientation.clone();
     fly('coast', 0);
     run(4);

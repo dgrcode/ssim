@@ -108,7 +108,7 @@ Launch to orbit is automatic. In space, the player has three options at any time
 - Fly manually with WASD or the arrow keys, for example to leave an orbit. The Q and E keys roll the ship, and the Shift key starts the engines. A gamepad does the same.
 - To leave an orbit, the player points the ship along the flight direction, and holds Shift until the ship has the escape speed. This takes 160 s at 1x. The screen shows the keys, the flight direction, and the escape speed.
 - A round map on the right side shows the nearest body and the orbit of the ship. The map is visible up to 30 radii from the body. A green orbit is stable without engines. A red orbit that blinks ends on the surface, and the map shows the time until the impact. A yellow orbit goes through the atmosphere. A white orbit leaves the body, or the autopilot changes it.
-- Jets of cold gas start and stop a manual rotation.
+- Jets of cold gas start and stop each rotation in space, in manual flight and under the autopilot.
 - Change the time speed with the `.` key (faster) and the `,` key (slower). The keys 1 to 7 select a speed directly.
 
 When the player releases the keys, the ship coasts and gravity acts on it. If the ship moves toward a surface, the autopilot stops it before a crash (see topic 15).
@@ -144,7 +144,7 @@ No crash and no empty tank. In a condition that would cause a crash, the ship st
 - Wide special views for launch and landing.
 - In space, the player can turn the outside camera around the ship in all directions without limits, in all flight modes.
 - The orbit map shows the time of one orbit when the orbit is stable.
-- In manual flight, the camera does not turn automatically. The player can turn it in all directions without limits. When the ship reaches a new stable orbit, or when the autopilot starts, the camera returns to its default direction.
+- In manual flight, the camera does not turn automatically. The player can turn it in all directions without limits. The direction that the player selects stays, also in a new orbit. When a trip starts, the camera turns gradually to the target, until the player turns it.
 - First-person views: inside the suit helmet, and inside the cockpit. Target selection is in the cockpit.
 
 The interface looks like real flight software and uses correct technical terms. It is not cute or simplified for children.
