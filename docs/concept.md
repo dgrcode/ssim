@@ -39,7 +39,7 @@ All eight planets, Pluto, and the main moons. The player can land and walk on ev
 
 Nobody dies and nothing breaks.
 
-**Gas and ice giants.** The ship can descend past the depth where it would be crushed, up to about 20% more. Then it stops.
+**Gas and ice giants.** The ship can descend past the depth where it would be crushed, up to about 20% more. Then it stops. The daylight decreases with the depth as in the real gas. On Uranus and Neptune, the light becomes deep blue, because methane absorbs the red light.
 
 - **Proposed:** the crew stays inside the ship at these planets. The Sun uses the same limit rule.
 - **Later:** map tiles for Earth with 500 m per pixel. It is too early for this optimization.
@@ -142,6 +142,8 @@ No crash and no empty tank. In a condition that would cause a crash, the ship st
 
 - Third-person view of the ship or the captain.
 - Wide special views for launch and landing.
+- In space, the player can turn the outside camera around the ship in all directions without limits, in all flight modes.
+- The orbit map shows the time of one orbit when the orbit is stable.
 - In manual flight, the camera does not turn automatically. The player can turn it in all directions without limits. When the ship reaches a new stable orbit, or when the autopilot starts, the camera returns to its default direction.
 - First-person views: inside the suit helmet, and inside the cockpit. Target selection is in the cockpit.
 
@@ -212,7 +214,7 @@ An electric quad stands near the ship on the Moon, Mercury, Venus, and Mars. The
 - Large rocks stop the quad and the people. The wheels go over small rocks.
 - The headlights become bright in a shadow and at night.
 - The temperature on the Moon follows the Sun: about 117 °C at noon, and about -170 °C at midnight. In the shadow of a hill, it falls to about -100 °C. In orbit, the ship becomes cold in the shadow of a planet or a moon.
-- The night on the Moon is almost black. The lamps on the helmets go on automatically in the dark, and they show the ground where the person looks. The lights of the base stay visible from far away.
+- The night on the Moon is almost black. The lamps on the helmets go on automatically in the dark, and they show the ground where the person looks. The lights of the base stay visible from far away. Floodlights show the pad and the ship.
 - The captain walks to the side of the quad, holds the handlebar, steps on the foot board, and brings the other leg over the seat. To get off, they do the same in the opposite direction.
 - Controls: `R` or the X button gets on and off. The movement keys or the left stick drive and steer. Space or the A button brakes.
 

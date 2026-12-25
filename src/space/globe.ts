@@ -74,8 +74,13 @@ export function toBodyKm(frame: BodyFrame, world: Vector3, out: Vector3): Vector
   return out.copy(world).sub(frame.center).applyQuaternion(frame.toBody).multiplyScalar(0.001);
 }
 
+/** The apparent radius in rad below which a globe has a simple shape. */
+const DOT_SIZE = 0.004;
+
 export function createGlobe(id: BodyId, quality: Quality, frame: BodyFrame, material: NodeMaterial, radius: number) {
   const geometry = quality === 'low' ? capGeometry(radius, 256, 0.06, 0.02) : capGeometry(radius, 512, 0.035, 0.012);
+  /** For a globe that is only a few pixels wide. */
+  const dot = capGeometry(radius, 48, 0.3, 0.1);
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.name = id;
@@ -93,6 +98,7 @@ export function createGlobe(id: BodyId, quality: Quality, frame: BodyFrame, mate
     const distance = frame.fromCenter.length();
     up.copy(frame.fromCenter).divideScalar(distance);
     frame.altitude = distance - radius;
+    mesh.geometry = radius / distance < DOT_SIZE ? dot : geometry;
     const sink = Math.min(Math.max(frame.altitude * 2e-4, 0.3), 3);
     const height = Math.max(frame.altitude + sink, 0.4);
     frame.height.value = height;
