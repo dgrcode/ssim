@@ -6,6 +6,7 @@ import { cloudHorizon, TIGER_STRIPES } from './activity';
 import { BODIES } from './bodies';
 import type { PlanetParts } from './planets';
 import { SUN_IRRADIANCE as E } from './shading';
+import { sunBehindParent } from './parent-shine';
 import { createVolume } from './volume';
 
 const R = BODIES.enceladus.radius * 0.001;
@@ -68,6 +69,7 @@ export function createEnceladusJets(parts: PlanetParts) {
       const { time } = ctx.state;
       flow.value = (flow.value + Math.min(Math.abs(time - last), FLOW_STEP) * 0.0015) % 64;
       last = time;
+      volume.sunlight.value = sunBehindParent(ctx.ephemeris, 'enceladus', time);
       volume.update(ctx);
     },
   };

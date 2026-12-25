@@ -100,6 +100,10 @@ Read `docs/concept.md` for the game concept. This file defines the technical con
 - **Geysers of Triton:** `src/space/triton.ts`. Voyager 2 saw dark columns of about 8 km with clouds of 100 to 150 km that drift to the west (Soderblom et al. 1990, Science 250, 410). The game shows Hili (57° south, 28° east) and Mahilani (50° south, 2° east). These positions are approximate. A cloud is a sheet at 8 km, a column is a strip that turns to the camera, and the shader of the globe draws the shadow of the clouds. The geysers do not show from the site, which is more than 60° away.
 - **Haze of Pluto:** `src/space/pluto.ts`. New Horizons saw blue haze in many layers to more than 200 km, with a scale height of about 50 km (Gladstone et al. 2016, Science 351, aad8866). The grains scatter light forward, so the haze is a bright ring when the Sun is behind Pluto, and a blue glow above the horizon at dawn and dusk on the ground. The brightness is higher than in reality.
 
+- **The planet in the sky:** the globes have real sizes and places, so the size and the phase of the planet need no code. `tests/space-parent.test.ts` checks the sizes from the sites.
+- **Light of the planet at night:** `src/space/lighting.ts` puts the planet into the environment map of a moon without air, as a bright disc in its direction, with its color and phase. The disc is at least 0.25 rad in radius, with the same total light. The true light is albedo × (R / d)² × the phase of a Lambert sphere, relative to sunlight (1.4 % at Io, against 0.008 % of earthshine on the Moon). The game shows 0.3 × the square root of this ratio (`shownShine`), as for eyes that are used to the dark. The Moon of Earth keeps `lighting.fill`.
+- **Eclipses:** the sunlight on the ground and on the plumes ends when the planet hides the Sun. The light that the ground of a moon reflects ends with it. In the season of 2026, Io has an eclipse in each orbit.
+
 ## How to add a planet
 
 Mars is the example. Copy its pattern, and add to the tables below. Do not add a new `if` for one planet to shared code when a table can hold the difference.

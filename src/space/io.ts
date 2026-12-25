@@ -6,6 +6,7 @@ import { cloudHorizon, directionOf, IO_HOT_SPOTS, IO_PLUMES, plumeReach, plumeTo
 import { BODIES } from './bodies';
 import type { PlanetParts } from './planets';
 import { SUN_IRRADIANCE as E, type Float, type Vec3 } from './shading';
+import { sunBehindParent } from './parent-shine';
 import { createVolume } from './volume';
 
 const R = BODIES.io.radius * 0.001;
@@ -73,7 +74,7 @@ function createPlume(plume: Plume, parts: PlanetParts, flow: ReturnType<typeof u
       // The grains scatter more light forward.
       const mu = direction.dot(frame.sun);
       const forward = float(0.51).div(float(1.49).sub(mu.mul(1.4)).pow(1.5)).mul(0.12);
-      const radiance = PLUME_COLOR.mul(light.mul(forward.add(0.8)).mul(E * 0.072));
+      const radiance = PLUME_COLOR.mul(light.mul(forward.add(0.8)).mul(E * 0.055));
       return { radiance, cover: exp(column.mul(-0.12)).oneMinus() };
     },
   });
@@ -90,7 +91,11 @@ export function createIoPlumes(parts: PlanetParts) {
       const { time } = ctx.state;
       flow.value = (flow.value + Math.min(Math.abs(time - last), FLOW_STEP) * 0.004) % 64;
       last = time;
-      for (const plume of plumes) plume.update(ctx);
+      const sunlight = sunBehindParent(ctx.ephemeris, 'io', time);
+      for (const plume of plumes) {
+        plume.sunlight.value = sunlight;
+        plume.update(ctx);
+      }
     },
   };
 }

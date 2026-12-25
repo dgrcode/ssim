@@ -2,11 +2,13 @@ import { mix, positionWorld, shadow, smoothstep, uniform } from 'three/tsl';
 import { DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three';
 import type { Node } from 'three/webgpu';
 import { discVisibility } from '../core/discVisibility';
+import { isMoon } from '../core/moons';
 import { terrainSunlight } from '../core/terrainShade';
 import { SHADOW_LAYER } from '../core/layers';
 import type { BodyId, GameContext } from '../core/types';
 import type { AirTables } from './air';
 import { cloudLight, directLight, seenLight, type Rgb } from './cloud-light';
+import { shineRatio, shownShine } from './parent-shine';
 import { SUN_IRRADIANCE as E } from './shading';
 import { SURROUNDINGS } from './surroundings';
 
@@ -76,8 +78,11 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
   const up = new Vector3();
   const body = new Vector3();
   const away = new Vector3();
+  const away2 = new Vector3();
   const color = [0, 0, 0];
   const sunColor = [1, 1, 1];
+  /** The planet of a moon as a source of light: its direction, the cosine of its size in the map, and its radiance. */
+  const shine = { direction: new Vector3(), edge: 1, radiance: [0, 0, 0] };
   let last = '';
   let wait = 0;
   let shadowSize = 0;
@@ -184,15 +189,34 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
     const air = airs.has(nearest) || thick ? 1 - smooth(around.fade[0], around.fade[1], distance - bodies[nearest].radius) : 0;
     const day = smooth(-0.12, 0.35, muSun) * others * (1 + (1 - direct) * 0.8);
 
+    shine.radiance.fill(0);
+    const parent = bodies[nearest].parent;
+    if (isMoon(nearest) && parent && parent !== 'sun' && !airs.has(nearest)) {
+      ephemeris.position(parent, state.time, shine.direction).sub(focus);
+      const away = shine.direction.length();
+      shine.direction.divideScalar(away);
+      const albedo = SURROUNDINGS[parent].albedo;
+      const mean = (albedo[0] + albedo[1] + albedo[2]) / 3;
+      // The angle at the planet between the Sun and the moon.
+      const toStar = ephemeris.position(parent, state.time, body).negate();
+      const angle = toStar.angleTo(offset.copy(focus).sub(ephemeris.position(parent, state.time, away2)));
+      const strength = shownShine(shineRatio(mean, bodies[parent].radius, away, angle));
+      // A small disc would fall between the pixels of the map, so it has a least size and the same total light.
+      shine.edge = Math.cos(Math.max(Math.asin(Math.min(bodies[parent].radius / away, 1)), 0.25));
+      const solidAngle = 2 * Math.PI * (1 - shine.edge);
+      for (let c = 0; c < 3; c++) shine.radiance[c] = (E * strength * albedo[c]!) / mean / solidAngle;
+    }
+
     wait -= real;
     const radiusRatio = bodies[nearest].radius / distance;
-    const key = [nearest, ...[up.x, up.y, up.z, toSun.x, toSun.y, toSun.z, air, radiusRatio, visible, ...light].map((v) => v.toFixed(2))].join();
+    const key = [nearest, ...shine.radiance.map((v) => v.toFixed(3)), ...shine.direction.toArray().map((v) => v.toFixed(2)), ...[up.x, up.y, up.z, toSun.x, toSun.y, toSun.z, air, radiusRatio, visible, ...light].map((v) => v.toFixed(2))].join();
     if (key === last || (wait > 0 && last !== '')) return;
     last = key;
     wait = 0.25;
 
     const bodyDay = smooth(-0.3, 0.6, muSun);
-    const bounce = E * bodyDay * around.bounce * 0.45;
+    // The ground of a moon gives no light in an eclipse by its planet.
+    const bounce = E * bodyDay * around.bounce * 0.45 * (isMoon(nearest) ? others : 1);
     const onGround = smooth(0.95, 0.995, radiusRatio) * smooth(0.05, -0.08, muSun);
     const night = around.night + (around.groundNight - around.night) * onGround;
     const cosDisc = Math.sqrt(Math.max(1 - radiusRatio * radiusRatio, 0));
@@ -200,8 +224,9 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
       const d = directions[i]!;
       const h = d.dot(up);
       const below = smooth(cosDisc - 0.1, cosDisc + 0.1, -h);
+      const disc = smooth(shine.edge - 0.02, shine.edge + 0.02, d.dot(shine.direction));
       const rgb = [0, 1, 2].map((c) => {
-        const space = below * (around.albedo[c]! * bounce) + [night, night, night * 1.4][c]!;
+        const space = below * (around.albedo[c]! * bounce) + [night, night, night * 1.4][c]! + shine.radiance[c]! * disc;
         const skyColor = around.sky[c]! * (1 - 0.35 * Math.max(h, 0)) + around.haze[c]! * (1 - Math.abs(h));
         const sky = h > 0 ? skyColor * day * 0.9 : around.ground[c]! * day * 0.6 * E * 0.2;
         return space * (1 - air) + (sky + around.nightSky[c]!) * air * light[c]!;
