@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BODIES } from '../src/space/bodies';
-import { orbitOf, orbitPath, orbitStatus, sinkTitle, timeToReach, willReach } from '../src/view/orbit';
+import { orbitOf, orbitPath, orbitPeriod, orbitStatus, sinkTitle, timeToReach, willReach } from '../src/view/orbit';
 
 const { mu, radius: R } = BODIES.earth;
 const limits = { radius: R, air: R + 140e3, influence: 9.2e8 };
@@ -32,6 +32,12 @@ describe('orbit', () => {
     expect(wide.highest).toBeGreaterThan(2 * R);
     expect(wide.angle).toBeCloseTo(0);
     expect(start(200e3, 1.5).highest).toBe(Infinity);
+  });
+
+  it('gives the time of one turn', () => {
+    expect(orbitPeriod(start(408e3, 1)) / 60).toBeCloseTo(92.6, 0);
+    expect(orbitPeriod(start(200e3, 1.2))).toBeGreaterThan(2 * orbitPeriod(start(200e3, 1)));
+    expect(orbitPeriod(start(200e3, 1.5))).toBe(Infinity);
   });
 
   it('gives the status of the orbit', () => {

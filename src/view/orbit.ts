@@ -69,12 +69,17 @@ function timeFromLowest({ lowest, eccentricity: e, mu }: Orbit, angle: number): 
   return pace * (e * Math.sinh(x) - x);
 }
 
+/** The time in s of one turn around the body. It is `Infinity` when the ship does not come back. */
+export function orbitPeriod({ lowest, eccentricity: e, mu }: Orbit): number {
+  return e < 1 ? 2 * Math.PI * Math.sqrt((lowest / (1 - e)) ** 3 / mu) : Infinity;
+}
+
 /** The time in s until the ship falls to `radius`, or `null` when it does not. */
 export function timeToReach(orbit: Orbit, radius: number): number | null {
   if (!willReach(orbit, radius)) return null;
   const time = timeFromLowest(orbit, -angleAt(orbit, radius)) - timeFromLowest(orbit, orbit.angle);
   if (time >= 0 || orbit.eccentricity >= 1) return Math.max(time, 0);
-  return time + 2 * Math.PI * Math.sqrt((orbit.lowest / (1 - orbit.eccentricity)) ** 3 / orbit.mu);
+  return time + orbitPeriod(orbit);
 }
 
 /** Points of the orbit in its plane, in m, with X to the lowest point. The part below `ground` and the part above `limit` are absent. */

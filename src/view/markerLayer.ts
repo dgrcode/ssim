@@ -112,7 +112,7 @@ export class MarkerLayer {
 
     const up = state.phase === 'surface' ? ephemeris.position(state.ship.referenceBody, state.time, new Vector3()).sub(state.captain.position).normalize().negate() : null;
     const home = state.ship.referenceBody;
-    const important = new Set<string | null | undefined>([state.target, home, bodies[home].parent, 'sun', 'earth']);
+    const important = new Set<string | false | null | undefined>([state.target, home, bodies[home].parent, 'sun', 'earth', home === 'earth' && 'moon']);
     const marked = all.flatMap((body) => {
       const { relative, radius } = body;
       const p = projectMarker(relative, camera.quaternion, vp, insets, up);
