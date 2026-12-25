@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BODIES } from '../src/space/bodies';
-import { orbitOf, orbitPath, orbitStatus, timeToReach, willReach } from '../src/view/orbit';
+import { orbitOf, orbitPath, orbitStatus, sinkTitle, timeToReach, willReach } from '../src/view/orbit';
 
 const { mu, radius: R } = BODIES.earth;
 const limits = { radius: R, air: R + 140e3, influence: 9.2e8 };
@@ -42,6 +42,18 @@ describe('orbit', () => {
     expect(orbitStatus(start(200e3, 0.2, 14000), limits, false)).toBe('leaving');
     expect(orbitStatus(start(200e3, 0.2, -14000), limits, false)).toBe('impact');
     expect(orbitStatus(start(200e3, 0.9), limits, true)).toBe('guided');
+  });
+
+  it('never gives an impact at a body without a solid surface', () => {
+    for (const body of Object.values(BODIES).filter((b) => !b.hasSolidSurface)) {
+      const r = body.radius * 1.1;
+      const orbit = orbitOf(new Vector3(r, 0, 0), new Vector3(0, 0, -0.5 * Math.sqrt(body.mu / r)), body.mu);
+      const status = orbitStatus(orbit, { radius: body.radius, air: body.radius, influence: Infinity, solid: false }, false);
+      expect(status).toBe('air');
+      expect(sinkTitle(body, orbit, status)).toBe(body.kind === 'star' ? 'Falls into the Sun' : 'Enters clouds');
+    }
+    expect(sinkTitle(BODIES.earth, start(200e3, 0.9), 'impact')).toBeNull();
+    expect(sinkTitle(BODIES.jupiter, orbitOf(new Vector3(8e7, 0, 0), new Vector3(0, 0, -4e4), BODIES.jupiter.mu), 'air')).toBeNull();
   });
 
   it.each([[200e3, 0.9, 0], [200e3, 0.9, 900], [2e7, 0.2, -500], [2e7, 0.1, -9000], [3e6, 0, 0]])('predicts the impact from %d m', (height, factor, climb) => {
