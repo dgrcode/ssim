@@ -3,7 +3,7 @@
  */
 import { Color } from 'three';
 import { MOON_LOOKS, type MoonId } from '../core/moons';
-import { craters, hills, knobs, lines, mottle, patches, plates, valleys, type Feature } from './ground-features';
+import { cliff, craters, hills, knobs, lines, mottle, patches, peak, plates, valleys, type Feature } from './ground-features';
 import type { Detail } from './ground-tile';
 
 /**
@@ -52,6 +52,11 @@ interface Cratering {
   seed?: number;
 }
 
+/** Makes all colors before this feature darker or brighter. */
+const shadeAll = (factor: number): Feature => (at) => {
+  at.color.multiplyScalar(factor);
+};
+
 /** Craters in four sizes, from 2 m to 430 m of radius. */
 function cratered({ amount = 1, depth = 1, rim, floor, seed = 161 }: Cratering = {}): Feature[] {
   return ([
@@ -68,8 +73,8 @@ function cratered({ amount = 1, depth = 1, rim, floor, seed = 161 }: Cratering =
 const far = (height: number, period = 850) => hills(period, height, 167, [600, 1500]);
 const near = (height: number) => hills(120, height, 164, [70, 320]);
 
-const LUMPY: Detail = { pits: 420, lumps: 0.012, cracks: 0, stones: 500 };
 const ICY: Detail = { pits: 90, lumps: 0.01, cracks: 0.0015, stones: 260 };
+const LUMPY: Detail = { pits: 420, lumps: 0.012, cracks: 0, stones: 500 };
 
 const rocks = (body: MoonId, amount = 1, extra: Partial<Stones> = {}): Stones => ({ shape: 'block', color: shade(body, 0.82), amount, gather: 0.5, ...extra });
 const ice = (body: MoonId, amount = 0.6, extra: Partial<Stones> = {}): Stones => ({ shape: 'ice', color: soilColor(body).lerp(rgb(222, 232, 242), 0.45), amount, gather: 0.5, ...extra });
@@ -241,11 +246,54 @@ export const SMALL_GROUNDS: Record<MoonId, SmallGround> = {
     grit: 0.8,
     roughness: 0.85,
   },
-  miranda: frozen('miranda'),
-  ariel: frozen('ariel'),
-  umbriel: frozen('umbriel'),
-  titania: frozen('titania'),
-  oberon: frozen('oberon'),
+  // Verona Rupes on Miranda is a cliff of about 20 km. Its grooves bend into sharp corners.
+  miranda: frozen('miranda', {
+    lift: 30,
+    craters: { amount: 0.55, rim: rgb(212, 214, 212), floor: rgb(140, 141, 140) },
+    features: [
+      lines({ profile: 'grooves', count: 6, angle: 0.75, spacing: 1100, width: 320, height: 17, seed: 291, start: [90, 260], wander: 70, bend: 700, length: 1700, tint: { color: rgb(204, 208, 208), reach: 1.05, amount: 0.7 } }),
+      lines({ profile: 'grooves', count: 5, angle: -0.8, spacing: 1100, width: 320, height: 15, seed: 292, start: [90, 260], wander: 70, bend: 700, length: 1700, tint: { color: rgb(120, 121, 124), reach: 1.05, amount: 0.6 } }),
+      cliff(2300, 620, 293, rgb(226, 230, 232)),
+    ],
+    stones: [ice('miranda', 0.9)],
+  }),
+  // Ariel has long valleys with flat floors and steep walls, and fewer craters than its neighbors.
+  ariel: frozen('ariel', {
+    craters: { amount: 0.45, depth: 0.8, rim: rgb(222, 224, 222), floor: rgb(142, 141, 138) },
+    features: [
+      valleys({ angle: -0.35, spacing: 2300, width: 430, height: 125, seed: 301, wander: 260, bend: 1700, start: [90, 260], tint: { color: rgb(214, 220, 222), reach: 1, amount: 0.75 } }),
+      lines({ profile: 'scarp', angle: 0.9, spacing: 900, width: 220, height: 32, seed: 302, shift: 0.5, start: [160, 380], wander: 120, bend: 900, length: 2000, tint: { color: rgb(206, 210, 210), reach: 0.25, amount: 0.8 } }),
+      patches({ color: rgb(196, 198, 196), period: 800, cover: 0.3, seed: 303, soft: 0.1, amount: 0.7 }),
+    ],
+    stones: [ice('ariel', 0.8, { gather: 0.75 })],
+  }),
+  // Umbriel is dark and old: large craters cover each other, and few things are bright.
+  umbriel: frozen('umbriel', {
+    lift: 50,
+    craters: { amount: 1.3, depth: 1.1, rim: rgb(150, 152, 154), floor: rgb(96, 98, 102) },
+    features: [
+      shadeAll(0.58),
+      craters({ cell: 2300, radius: [320, 620], depth: 0.1, chance: 0.65, seed: 311, start: [600, 1600] }),
+      patches({ color: rgb(178, 182, 184), period: 900, cover: 0.07, seed: 312, soft: 0.02, amount: 0.7 }),
+    ],
+    stones: [ice('umbriel', 0.5, { color: rgb(130, 134, 140) })],
+  }),
+  // Messina Chasma on Titania is a long valley between two faults.
+  titania: frozen('titania', {
+    craters: { amount: 0.8, rim: rgb(226, 222, 216), floor: rgb(136, 128, 124) },
+    features: [
+      valleys({ angle: 1.0, spacing: 3600, width: 560, height: 105, seed: 321, wander: 300, bend: 2100, start: [100, 300], tint: { color: rgb(218, 218, 220), reach: 1, amount: 0.8 } }),
+      lines({ profile: 'scarp', angle: -0.5, spacing: 1500, width: 300, height: 45, seed: 322, shift: 0.5, start: [180, 450], wander: 160, bend: 1300, length: 2600, tint: { color: rgb(214, 214, 216), reach: 0.22, amount: 0.8 } }),
+    ],
+  }),
+  // Oberon has craters with dark floors and bright rays, and a high mountain.
+  oberon: frozen('oberon', {
+    craters: { amount: 1.05, rim: rgb(216, 214, 208), floor: rgb(92, 76, 68) },
+    features: [
+      patches({ color: rgb(206, 204, 198), period: 240, cover: 0.2, seed: 331, soft: 0.05, stretch: 5, angle: 0.4, amount: 0.7 }),
+      peak(-2100, -3500, 1400, 620, 332, rgb(196, 196, 196)),
+    ],
+  }),
   triton: frozen('triton', { craters: { amount: 0.1 }, detail: ICY }),
   pluto: frozen('pluto'),
   charon: frozen('charon'),
