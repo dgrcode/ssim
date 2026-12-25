@@ -26,7 +26,7 @@ interface Action {
 }
 
 export const BODY_ICONS: Partial<Record<string, IconName>> = {
-  sun: 'sun', earth: 'earth', moon: 'moon', mars: 'planet', mercury: 'mercury', venus: 'planet', jupiter: 'jupiter', saturn: 'planet', uranus: 'icegiant', neptune: 'icegiant',
+  sun: 'sun', earth: 'earth', moon: 'moon', mars: 'mars', mercury: 'mercury', venus: 'venus', jupiter: 'jupiter', saturn: 'planet', uranus: 'icegiant', neptune: 'icegiant',
   phobos: 'phobos', deimos: 'deimos', io: 'io', europa: 'europa', ganymede: 'ganymede', callisto: 'callisto', mimas: 'mimas', enceladus: 'enceladus', tethys: 'tethys', dione: 'dione', rhea: 'rhea', titan: 'titan', iapetus: 'iapetus', miranda: 'miranda', ariel: 'ariel', umbriel: 'umbriel', titania: 'titania', oberon: 'oberon', triton: 'triton', pluto: 'pluto', charon: 'charon',
 };
 const bodyIcon = ({ id, kind }: BodyData): IconName => BODY_ICONS[id] ?? (kind === 'moon' ? 'moon' : 'planet');
