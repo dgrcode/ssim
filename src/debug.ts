@@ -103,7 +103,10 @@ export function goToStart(ctx: GameContext, flight: GameModule, start: Start): v
   if (place === 'clouds') return dive(ctx, flight, body, CLOUD_ALTITUDE);
   if (place === 'floor') {
     dive(ctx, flight, body, floorAltitude(data) + 100);
-    return skip((s) => s.ship.autopilot === 'hold' && s.environment.speed < 1);
+    return skip(({ ship, time, environment }) => {
+      const up = ship.position.clone().sub(ctx.ephemeris.position(body, time, new Vector3()));
+      return ship.autopilot === 'hold' && environment.speed < 1 && up.angleTo(new Vector3(0, 1, 0).applyQuaternion(ship.orientation)) < 0.01;
+    });
   }
 
   const morning = () => {

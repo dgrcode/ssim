@@ -21,6 +21,8 @@ export interface BodyData {
   atmosphere: AtmosphereData | null;
   /** Mean surface temperature in K. */
   surfaceTemperature: number;
+  /** For a body without an atmosphere: the temperatures in K at which the alert levels start, in place of the usual limits. */
+  temperatureLimits?: readonly [number, number, number];
 }
 
 export interface AtmosphereData {
