@@ -67,7 +67,7 @@ The ship is an original model with its own name. Its shape is similar to Starshi
 The player creates a captain and adds crew members, up to 20 people in total. Types: adult, teenager, and kid (male or female), and baby. Each person has a name and a country. The suit shows the name and the flag. Everyone always wears a suit. The helmet is off only on the selection screen. The player controls only the captain. After a landing, all the crew goes out.
 
 - **Proposed:** each person gets a default name, so a child can start without typing.
-A new game starts with one astronaut, Diego, a boy from Spain, and one crew with Diego as the captain. The player can select any person and change the type, the name, and the country.
+A new game starts with one astronaut, Alex, a boy, and one crew with Alex as the captain. The game selects his country from the time zone of the browser, then from its languages. Without a match, the country is Spain. The player can select from the 193 members of the United Nations, Kosovo, Palestine, Puerto Rico, Taiwan, and Vatican City. The list shows the current country and the country from the browser first, then all the others in alphabetical order. The player can select any person and change the type, the name, and the country.
 
 The player selects the appearance of each person. There are four options for each feature:
 

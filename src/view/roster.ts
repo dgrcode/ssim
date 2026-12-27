@@ -1,6 +1,6 @@
 import { EYE_COLORS, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SKIN_TONES, type Appearance } from '../core/appearance';
 import type { CrewMember } from '../core/types';
-import { COUNTRIES } from './countries';
+import { COUNTRIES, DEFAULT_COUNTRY } from './countries';
 import { canBeCaptain, createMember, defaultCaptain, PERSON_TYPES } from './crew';
 
 export const MAX_CREW = 20;
@@ -22,8 +22,8 @@ export interface Roster {
   crews: SavedCrew[];
 }
 
-export function defaultRoster(): Roster {
-  const captain = defaultCaptain();
+export function defaultRoster(country?: string): Roster {
+  const captain = defaultCaptain(country);
   return { version: 1, astronauts: [captain], crews: [{ id: 'crew-1', name: 'Crew 1', members: [captain.id] }] };
 }
 
@@ -117,7 +117,7 @@ export function parseRoster(text: string): Roster | null {
       id: a.id,
       type: oneOf(PERSON_TYPES.map(([type]) => type), a.type),
       name: typeof a.name === 'string' ? a.name.slice(0, MAX_NAME) : '',
-      country: COUNTRIES.some(([code]) => code === a.country) ? (a.country as string) : 'es',
+      country: COUNTRIES.some(([code]) => code === a.country) ? (a.country as string) : DEFAULT_COUNTRY,
       appearance: readAppearance(a.appearance),
     }];
   }));

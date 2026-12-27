@@ -11,6 +11,9 @@ import { keepOutsideCylinder } from '../src/view/clearance';
 import { createState } from '../src/core/state';
 import type { BodyData, BodyId, PersonType } from '../src/core/types';
 import { addCrew, assign, captainOf, changeAstronaut, defaultRoster, deleteAstronaut, deleteCrew, makeCaptain, MAX_CREW, parseRoster, peopleOf, recruit, unassign, type Roster } from '../src/view/roster';
+import { existsSync } from 'node:fs';
+import { COUNTRIES, countriesFrom } from '../src/view/countries';
+import { countryFrom } from '../src/view/homeCountry';
 import { formatClock, formatDistance, formatDuration, formatGravity, formatPressure, formatSpeed, formatTemperature } from '../src/view/format';
 import { isHeldOrbit, orbitOf } from '../src/view/orbit';
 import { gamepadAxes, keyboardAxes, mergeAxes, stepTimeScale, TIME_SCALES, timeStepKey } from '../src/view/mapping';
@@ -380,13 +383,13 @@ describe('roster', () => {
 
   it('puts the captain first, and never a baby', () => {
     const three = add(add(start, 'baby'), 'adult-male');
-    const [diego, baby, adult] = three.astronauts.map((a) => a.id) as [string, string, string];
+    const [first, baby, adult] = three.astronauts.map((a) => a.id) as [string, string, string];
     const types = (roster: Roster) => crewOf(roster).map((m) => m.type);
     expect(types(three)).toEqual(['kid-male', 'baby', 'adult-male']);
-    expect(types(unassign(three, 'crew-1', diego))).toEqual(['adult-male', 'baby']);
+    expect(types(unassign(three, 'crew-1', first))).toEqual(['adult-male', 'baby']);
     expect(types(makeCaptain(three, 'crew-1', adult))[0]).toBe('adult-male');
     expect(makeCaptain(three, 'crew-1', baby)).toBe(three);
-    expect(captainOf(crewOf(unassign(unassign(three, 'crew-1', diego), 'crew-1', adult)))).toBeNull();
+    expect(captainOf(crewOf(unassign(unassign(three, 'crew-1', first), 'crew-1', adult)))).toBeNull();
     expect(captainOf(crewOf(addCrew(three), 'crew-2'))).toBeNull();
   });
 
@@ -396,11 +399,11 @@ describe('roster', () => {
     const two = makeCaptain(addCrew(one, one.crews[0]!.members), 'crew-2', id);
     const names = (roster: Roster, crew: string) => crewOf(roster, crew).map((m) => m.name);
     const changed = changeAstronaut(two, id, { name: 'Zed' });
-    expect(names(changed, 'crew-1')).toEqual(['Diego', 'Zed']);
-    expect(names(changed, 'crew-2')).toEqual(['Zed', 'Diego']);
+    expect(names(changed, 'crew-1')).toEqual(['Alex', 'Zed']);
+    expect(names(changed, 'crew-2')).toEqual(['Zed', 'Alex']);
     const removed = unassign(changed, 'crew-2', id);
     expect(removed.astronauts).toHaveLength(2);
-    expect(names(removed, 'crew-1')).toEqual(['Diego', 'Zed']);
+    expect(names(removed, 'crew-1')).toEqual(['Alex', 'Zed']);
     expect(deleteAstronaut(changed, id).crews.map((c) => c.members.length)).toEqual([1, 1]);
   });
 
@@ -425,6 +428,47 @@ describe('roster', () => {
     const ids = astronauts.map((a) => a.id).reverse();
     const old = { version: 1, astronauts, missions: [{ id: 'mission-1', name: 'Moon base', crew: ids }], current: 'mission-1' };
     expect(parseRoster(JSON.stringify(old))!.crews).toEqual([{ id: 'mission-1', name: 'Moon base', members: ids }]);
+  });
+});
+
+describe('home country', () => {
+  it('prefers the time zone to the language', () => {
+    expect(countryFrom('Europe/Madrid', ['en-US'])).toBe('es');
+    expect(countryFrom('America/Argentina/Cordoba', ['es-ES'])).toBe('ar');
+    expect(countryFrom('Asia/Calcutta', ['en-GB'])).toBe('in');
+    expect(countryFrom('Asia/Kolkata', ['en-GB'])).toBe('in');
+  });
+
+  it('uses the first language with a known region when the time zone does not help', () => {
+    expect(countryFrom('UTC', ['en', 'es-419', 'fr-CA', 'en-US'])).toBe('ca');
+    expect(countryFrom(undefined, ['zh-Hans-CN'])).toBe('cn');
+    expect(countryFrom('America/Nuuk', ['da', 'es-419'])).toBeNull();
+    expect(countryFrom('', [])).toBeNull();
+  });
+
+  it('knows a time zone of each country', () => {
+    const zones = Intl.supportedValuesOf('timeZone');
+    const found = new Set(zones.map((zone) => countryFrom(zone, [])));
+    expect(COUNTRIES.map(([code]) => code).filter((code) => !found.has(code))).toEqual(['xk']);
+    expect(countryFrom('Europe/Belgrade', ['sr-RS'])).toBe('rs');
+    expect(countryFrom('Europe/Belgrade', ['en-US', 'sq-XK'])).toBe('xk');
+  });
+
+  it('has a flag for each country, and each country one time', () => {
+    const codes = COUNTRIES.map(([code]) => code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(codes.filter((code) => !existsSync(`public/flags/${code}.svg`))).toEqual([]);
+  });
+
+  it('lists the current country and the home country first', () => {
+    const codes = countriesFrom(['jp', 'at', 'jp']).map(([code]) => code);
+    expect(codes.slice(0, 3)).toEqual(['jp', 'at', 'af']);
+    expect(codes).toHaveLength(COUNTRIES.length);
+    expect(countriesFrom(['es', 'es'])[0]![0]).toBe('es');
+  });
+
+  it('gives the country to the first captain', () => {
+    expect(defaultRoster('jp').astronauts[0]).toMatchObject({ name: 'Alex', country: 'jp' });
   });
 });
 

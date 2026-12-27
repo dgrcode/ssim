@@ -1,5 +1,6 @@
 import { canHaveFacialHair, EYE_COLORS, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SKIN_TONES, type Appearance } from '../core/appearance';
 import type { CrewMember, PersonType } from '../core/types';
+import { DEFAULT_COUNTRY } from './countries';
 
 export const PERSON_TYPES: readonly (readonly [type: PersonType, label: string, code: string])[] = [
   ['adult-female', 'Adult · female', 'ADULT F'],
@@ -17,7 +18,7 @@ const NAMES: Record<PersonType, string[]> = {
   'teen-female': ['Zoe', 'Iris', 'Aisha', 'Vera', 'Luna', 'Emma'],
   'teen-male': ['Alex', 'Hugo', 'Ravi', 'Teo', 'Noah', 'Max'],
   'kid-female': ['Mia', 'Lia', 'Ada', 'Nora', 'Alma', 'Yuki'],
-  'kid-male': ['Diego', 'Nico', 'Tom', 'Eli', 'Bruno', 'Kai', 'Dani'],
+  'kid-male': ['Alex', 'Nico', 'Tom', 'Eli', 'Bruno', 'Kai', 'Dani', 'Diego'],
   baby: ['Pip', 'Bo', 'Lulu', 'Coco', 'Mimi', 'Tito'],
 };
 
@@ -51,8 +52,8 @@ export function createMember(type: PersonType, country: string, people: readonly
 }
 
 /** A game without saved people starts with this captain alone. */
-export function defaultCaptain(): CrewMember {
-  return { id: 'crew-1', type: 'kid-male', name: 'Diego', country: 'es', appearance: { hairStyle: 'short', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
+export function defaultCaptain(country = DEFAULT_COUNTRY): CrewMember {
+  return { id: 'crew-1', type: 'kid-male', name: defaultName('kid-male', []), country, appearance: { hairStyle: 'short', hairColor: 'brown', facialHair: 'none', skin: 'light', eyes: 'brown' } };
 }
 
 /** The facial hair that a person shows. */

@@ -1,6 +1,7 @@
 import { canHaveFacialHair, EYE_HEX, HAIR_HEX, SKIN_HEX, type Appearance } from '../core/appearance';
 import type { CrewMember, GameContext, PersonType } from '../core/types';
-import { COUNTRIES } from './countries';
+import { COUNTRIES, countriesFrom } from './countries';
+import { guessCountry } from './homeCountry';
 import { canBeCaptain, defaultName, joinType, PERSON_TYPES, splitType, type AgeGroup, type Sex } from './crew';
 import { el, escapeHtml, flagUrl } from './dom';
 import { emblem, icon, portrait } from './icons';
@@ -73,7 +74,7 @@ export class CrewScreen {
     this.panel = el('div', 'crew-panel panel', this.root);
     this.root.dataset.side = 'people';
     const loaded = loadRoster();
-    this.roster = loaded ?? defaultRoster();
+    this.roster = loaded ?? defaultRoster(guessCountry());
     if (!loaded) this.autoNamed.add(this.roster.astronauts[0]!.id);
     this.root.addEventListener('click', (e) => this.click(e));
     this.root.addEventListener('input', (e) => this.type(e.target as HTMLInputElement));
@@ -214,7 +215,7 @@ export class CrewScreen {
       case 'edit': this.edit(value); return;
       case 'list': this.edit(null); return;
       case 'recruit': {
-        this.store(recruit(this.roster, this.roster.astronauts.at(-1)?.country ?? 'es'));
+        this.store(recruit(this.roster, this.roster.astronauts.at(-1)?.country ?? guessCountry()));
         const { id } = this.roster.astronauts.at(-1)!;
         this.autoNamed.add(id);
         this.edit(id);
@@ -383,7 +384,7 @@ export class CrewScreen {
 
   private flagsHtml(current: string): string {
     return `<div class="panel-head">${icon('arrival')}<span>Select nationality</span><button class="btn nav" data-do="close" data-key="panel-close">${icon('close')}<span>Close</span></button></div>
-      <div class="flag-grid">${COUNTRIES.map(([code, name]) =>
+      <div class="flag-grid">${countriesFrom([current, guessCountry()]).map(([code, name]) =>
         `<button class="flag nav${code === current ? ' on' : ''}" data-do="flag" data-value="${code}" data-key="flag-${code}"${code === current ? ' data-primary' : ''}>
           <img src="${flagUrl(code)}" alt="" loading="lazy"><span>${escapeHtml(name)}</span></button>`).join('')}</div>`;
   }

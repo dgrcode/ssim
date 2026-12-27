@@ -1,14 +1,49 @@
-/** The countries that the crew selection offers. Each code has a file in `public/flags/`. */
+/** The countries that the crew selection offers, in alphabetical order. Each code has a file in `public/flags/`. */
 export const COUNTRIES: readonly (readonly [code: string, name: string])[] = [
-  ['us', 'United States'], ['es', 'Spain'], ['mx', 'Mexico'], ['ar', 'Argentina'], ['co', 'Colombia'], ['pe', 'Peru'],
-  ['cl', 'Chile'], ['ve', 'Venezuela'], ['ec', 'Ecuador'], ['br', 'Brazil'], ['ca', 'Canada'], ['gb', 'United Kingdom'],
-  ['fr', 'France'], ['de', 'Germany'], ['it', 'Italy'], ['pt', 'Portugal'], ['nl', 'Netherlands'], ['ie', 'Ireland'],
-  ['be', 'Belgium'], ['ch', 'Switzerland'], ['se', 'Sweden'], ['no', 'Norway'], ['dk', 'Denmark'], ['fi', 'Finland'],
-  ['pl', 'Poland'], ['ua', 'Ukraine'], ['gr', 'Greece'], ['tr', 'Turkey'], ['ru', 'Russia'], ['cn', 'China'],
-  ['jp', 'Japan'], ['kr', 'South Korea'], ['in', 'India'], ['pk', 'Pakistan'], ['bd', 'Bangladesh'], ['id', 'Indonesia'],
-  ['ph', 'Philippines'], ['vn', 'Vietnam'], ['th', 'Thailand'], ['au', 'Australia'], ['nz', 'New Zealand'],
-  ['za', 'South Africa'], ['ng', 'Nigeria'], ['ke', 'Kenya'], ['eg', 'Egypt'], ['ma', 'Morocco'], ['gh', 'Ghana'],
-  ['et', 'Ethiopia'], ['il', 'Israel'], ['sa', 'Saudi Arabia'], ['ae', 'United Arab Emirates'], ['ir', 'Iran'],
-  ['cu', 'Cuba'], ['do', 'Dominican Republic'], ['pr', 'Puerto Rico'], ['gt', 'Guatemala'], ['cr', 'Costa Rica'],
-  ['pa', 'Panama'], ['uy', 'Uruguay'], ['py', 'Paraguay'], ['bo', 'Bolivia'],
+  ['af', 'Afghanistan'], ['al', 'Albania'], ['dz', 'Algeria'], ['ad', 'Andorra'], ['ao', 'Angola'],
+  ['ag', 'Antigua and Barbuda'], ['ar', 'Argentina'], ['am', 'Armenia'], ['au', 'Australia'], ['at', 'Austria'],
+  ['az', 'Azerbaijan'], ['bs', 'Bahamas'], ['bh', 'Bahrain'], ['bd', 'Bangladesh'], ['bb', 'Barbados'], ['by', 'Belarus'],
+  ['be', 'Belgium'], ['bz', 'Belize'], ['bj', 'Benin'], ['bt', 'Bhutan'], ['bo', 'Bolivia'],
+  ['ba', 'Bosnia and Herzegovina'], ['bw', 'Botswana'], ['br', 'Brazil'], ['bn', 'Brunei'], ['bg', 'Bulgaria'],
+  ['bf', 'Burkina Faso'], ['bi', 'Burundi'], ['kh', 'Cambodia'], ['cm', 'Cameroon'], ['ca', 'Canada'],
+  ['cv', 'Cape Verde'], ['cf', 'Central African Republic'], ['td', 'Chad'], ['cl', 'Chile'], ['cn', 'China'],
+  ['co', 'Colombia'], ['km', 'Comoros'], ['cg', 'Congo'], ['cr', 'Costa Rica'], ['hr', 'Croatia'], ['cu', 'Cuba'],
+  ['cy', 'Cyprus'], ['cz', 'Czechia'], ['dk', 'Denmark'], ['dj', 'Djibouti'], ['dm', 'Dominica'],
+  ['do', 'Dominican Republic'], ['cd', 'DR Congo'], ['ec', 'Ecuador'], ['eg', 'Egypt'], ['sv', 'El Salvador'],
+  ['gq', 'Equatorial Guinea'], ['er', 'Eritrea'], ['ee', 'Estonia'], ['sz', 'Eswatini'], ['et', 'Ethiopia'],
+  ['fj', 'Fiji'], ['fi', 'Finland'], ['fr', 'France'], ['ga', 'Gabon'], ['gm', 'Gambia'], ['ge', 'Georgia'],
+  ['de', 'Germany'], ['gh', 'Ghana'], ['gr', 'Greece'], ['gd', 'Grenada'], ['gt', 'Guatemala'], ['gn', 'Guinea'],
+  ['gw', 'Guinea-Bissau'], ['gy', 'Guyana'], ['ht', 'Haiti'], ['hn', 'Honduras'], ['hu', 'Hungary'], ['is', 'Iceland'],
+  ['in', 'India'], ['id', 'Indonesia'], ['ir', 'Iran'], ['iq', 'Iraq'], ['ie', 'Ireland'], ['il', 'Israel'],
+  ['it', 'Italy'], ['ci', 'Ivory Coast'], ['jm', 'Jamaica'], ['jp', 'Japan'], ['jo', 'Jordan'], ['kz', 'Kazakhstan'],
+  ['ke', 'Kenya'], ['ki', 'Kiribati'], ['xk', 'Kosovo'], ['kw', 'Kuwait'], ['kg', 'Kyrgyzstan'], ['la', 'Laos'],
+  ['lv', 'Latvia'], ['lb', 'Lebanon'], ['ls', 'Lesotho'], ['lr', 'Liberia'], ['ly', 'Libya'], ['li', 'Liechtenstein'],
+  ['lt', 'Lithuania'], ['lu', 'Luxembourg'], ['mg', 'Madagascar'], ['mw', 'Malawi'], ['my', 'Malaysia'],
+  ['mv', 'Maldives'], ['ml', 'Mali'], ['mt', 'Malta'], ['mh', 'Marshall Islands'], ['mr', 'Mauritania'],
+  ['mu', 'Mauritius'], ['mx', 'Mexico'], ['fm', 'Micronesia'], ['md', 'Moldova'], ['mc', 'Monaco'], ['mn', 'Mongolia'],
+  ['me', 'Montenegro'], ['ma', 'Morocco'], ['mz', 'Mozambique'], ['mm', 'Myanmar'], ['na', 'Namibia'], ['nr', 'Nauru'],
+  ['np', 'Nepal'], ['nl', 'Netherlands'], ['nz', 'New Zealand'], ['ni', 'Nicaragua'], ['ne', 'Niger'], ['ng', 'Nigeria'],
+  ['kp', 'North Korea'], ['mk', 'North Macedonia'], ['no', 'Norway'], ['om', 'Oman'], ['pk', 'Pakistan'], ['pw', 'Palau'],
+  ['ps', 'Palestine'], ['pa', 'Panama'], ['pg', 'Papua New Guinea'], ['py', 'Paraguay'], ['pe', 'Peru'],
+  ['ph', 'Philippines'], ['pl', 'Poland'], ['pt', 'Portugal'], ['pr', 'Puerto Rico'], ['qa', 'Qatar'], ['ro', 'Romania'],
+  ['ru', 'Russia'], ['rw', 'Rwanda'], ['kn', 'Saint Kitts and Nevis'], ['lc', 'Saint Lucia'],
+  ['vc', 'Saint Vincent and Grenadines'], ['ws', 'Samoa'], ['sm', 'San Marino'], ['st', 'São Tomé and Príncipe'],
+  ['sa', 'Saudi Arabia'], ['sn', 'Senegal'], ['rs', 'Serbia'], ['sc', 'Seychelles'], ['sl', 'Sierra Leone'],
+  ['sg', 'Singapore'], ['sk', 'Slovakia'], ['si', 'Slovenia'], ['sb', 'Solomon Islands'], ['so', 'Somalia'],
+  ['za', 'South Africa'], ['kr', 'South Korea'], ['ss', 'South Sudan'], ['es', 'Spain'], ['lk', 'Sri Lanka'],
+  ['sd', 'Sudan'], ['sr', 'Suriname'], ['se', 'Sweden'], ['ch', 'Switzerland'], ['sy', 'Syria'], ['tw', 'Taiwan'],
+  ['tj', 'Tajikistan'], ['tz', 'Tanzania'], ['th', 'Thailand'], ['tl', 'Timor-Leste'], ['tg', 'Togo'], ['to', 'Tonga'],
+  ['tt', 'Trinidad and Tobago'], ['tn', 'Tunisia'], ['tr', 'Turkey'], ['tm', 'Turkmenistan'], ['tv', 'Tuvalu'],
+  ['ug', 'Uganda'], ['ua', 'Ukraine'], ['ae', 'United Arab Emirates'], ['gb', 'United Kingdom'], ['us', 'United States'],
+  ['uy', 'Uruguay'], ['uz', 'Uzbekistan'], ['vu', 'Vanuatu'], ['va', 'Vatican City'], ['ve', 'Venezuela'],
+  ['vn', 'Vietnam'], ['ye', 'Yemen'], ['zm', 'Zambia'], ['zw', 'Zimbabwe'],
 ];
+
+/** The country of a person when no other country is known. */
+export const DEFAULT_COUNTRY = 'es';
+
+/** `COUNTRIES` with the countries of the codes in `first` at the start, each one time. */
+export function countriesFrom(first: readonly string[]): typeof COUNTRIES {
+  const top = [...new Set(first)].flatMap((code) => COUNTRIES.filter((c) => c[0] === code));
+  return [...top, ...COUNTRIES.filter((c) => !top.includes(c))];
+}
