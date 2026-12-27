@@ -77,11 +77,11 @@ The player selects the appearance of each person. There are four options for eac
 - **Hairstyle:** bald, short, curly, long, ponytail. A baby is bald or has thin hair.
 - **Facial hair:** none, stubble, moustache, beard. Only male adults and teenagers have it.
 
-While the player changes the appearance, the camera shows the face.
+The name, the type, the country, and the appearance are in one list. When the player changes a feature of the face or the hair, the camera shows the face. When the player changes the age or the sex, it shows the full body.
 
 - A baby cannot be the captain.
 - An adult or teenager carries each baby out of the ship. On the ground, the baby can crawl.
-- The people have sculpted faces, hair from separate locks, and a suit with continuous limbs. They are not photorealistic.
+- The people have the look of a painted sculpture, like the series Arcane: visible brush strokes, clear planes in the face, and hair in large locks. The suit has continuous limbs. They are not photorealistic.
 
 ## 10. Before launch
 

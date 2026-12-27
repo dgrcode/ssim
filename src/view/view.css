@@ -214,7 +214,12 @@ body.has-touch .autopilot { bottom: calc(250px + env(safe-area-inset-bottom)); }
 .side-back { flex: 1; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0; background: transparent; border: 0; font-size: 13px !important; font-weight: 600; text-align: left; }
 .side-back .ico { width: 18px; height: 18px; }
 .side-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
-.side-body.fields { display: flex; flex-direction: column; gap: 12px; }
+.side-body.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; align-content: start; }
+.fields .field { grid-column: 1 / -1; min-width: 0; }
+.fields .field.half { grid-column: span 1; }
+.fields .field.colors { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; }
+.fields .field.colors label { margin: 0; }
+.flag-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-foot { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .side-foot .btn { flex-direction: row; gap: 10px; }
 .side-note { margin: 0; font-size: 12px; color: var(--dim); }
@@ -257,10 +262,9 @@ button.member-emblem:not(.on):hover { color: #b9bec6 !important; }
 .choice .ico { width: 18px; height: 18px; }
 .choice.on { background: rgba(38, 42, 49, 0.9); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
 .swatch { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
-.tabs { display: flex; border-bottom: 1px solid var(--line); }
 .tab { flex: 1 1 auto; min-height: 40px; padding: 0 6px; background: transparent; border: 0; border-radius: 0; border-bottom: 2px solid transparent; color: var(--dim); font-size: 11px !important; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
 .tab.on { color: var(--text); border-bottom-color: var(--accent); }
-.flag-btn { width: 100%; }
+.flag-btn { width: 100%; box-sizing: border-box; }
 .flag-btn img { width: 28px; height: 21px; }
 .btn.big { min-height: 56px; min-width: 0; }
 .crew-panel[hidden] { display: none; }
@@ -392,9 +396,10 @@ button.member-emblem:not(.on):hover { color: #b9bec6 !important; }
   .crew-side { gap: 6px; padding: 0 8px 8px; }
   .side-head { min-height: 46px; margin: 0 -8px; padding: 0 8px; }
   .side-body.fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 6px; align-content: start; }
-  .field { grid-column: span 3; }
-  .field.colors { grid-column: span 2; }
-  .field.wide { grid-column: 1 / -1; }
+  .fields .field, .fields .field.half { grid-column: span 3; }
+  .fields .field.colors { display: block; grid-column: span 2; }
+  .fields .field.colors label { margin-bottom: 5px; }
+  .fields .field.wide { grid-column: 1 / -1; }
   .fields .choice { padding: 0 2px; font-size: 11px !important; }
   .field > label[for='crew-title'] { display: none; }
 }

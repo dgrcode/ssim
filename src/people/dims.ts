@@ -72,3 +72,6 @@ export function dimsOf(type: PersonType): Dims {
     torsoDepth: p.width * 0.72,
   };
 }
+
+/** The height of the shoulder joint above the chest bone. */
+export const shoulderHeight = (d: Dims) => d.chest - d.limb * 1.35;

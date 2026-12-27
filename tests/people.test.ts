@@ -3,16 +3,19 @@ import { buildRockTile, ROCK_TILE } from '../src/people/rock-shape';
 import { buildMoonMaps, MoonField } from '../src/people/moon-field';
 import { castHorizon } from '../src/people/moon-horizon';
 import { describe, expect, it } from 'vitest';
-import { Vector3, type BufferGeometry } from 'three';
+import { MeshBasicMaterial, Quaternion, Vector3, type BufferGeometry } from 'three';
 import { dome, PartList } from '../src/people/geometry';
-import { headShape } from '../src/people/head';
+import { eyeEdges, eyeOpening, facePlan, faceTraits, headShape } from '../src/people/face-shape';
 import { strand, surfacePoint } from '../src/people/sculpt';
+import { bodyGeometry } from '../src/people/body';
+import { countWithHelmet } from '../src/people/helmet-fit';
 import { buildSuit } from '../src/people/suit';
 import { SITES } from '../src/core/sites';
 import type { BodyId, PersonType } from '../src/core/types';
 import { BODIES } from '../src/space/bodies';
+import { ShoulderCloth } from '../src/people/shoulder';
 import { SOILS } from '../src/people/soils';
-import { dimsOf } from '../src/people/dims';
+import { dimsOf, shoulderHeight } from '../src/people/dims';
 import { stageLayout } from '../src/people/layout2d';
 import { EYE_HEX, HAIR_HEX, SKIN_HEX } from '../src/core/appearance';
 import { beardArea, moustacheArea } from '../src/people/facial-hair';
@@ -391,7 +394,7 @@ describe('sculpted people', () => {
         hips: new Vector3(0, d.hipY, 0), spine: new Vector3(0, d.hipY + d.spine * 0.3, 0), chest: new Vector3(0, d.hipY + d.spine, 0),
       };
       for (const [side, s] of [['L', -1], ['R', 1]] as const) {
-        const shoulder = d.hipY + d.spine + d.chest - d.limb * 0.9;
+        const shoulder = d.hipY + d.spine + shoulderHeight(d);
         at[`shoulder${side}`] = new Vector3(s * d.shoulder, shoulder, 0);
         at[`elbow${side}`] = new Vector3(s * d.shoulder, shoulder - d.upperArm, 0);
         at[`hip${side}`] = new Vector3(s * d.hip, d.hipY, 0);
@@ -404,6 +407,60 @@ describe('sculpted people', () => {
       const body = parts.build();
       expect(Array.from(body.getAttribute('position').array).every(Number.isFinite)).toBe(true);
     }
+  });
+
+  it('has shoulder cloth that points outward, stretches at the armpit, and contracts on top when the arm goes up', () => {
+    for (const type of TYPES) {
+      for (const side of [-1, 1] as const) {
+        const d = dimsOf(type);
+        const cloth = new ShoulderCloth(d, side, new MeshBasicMaterial());
+        const position = cloth.mesh.geometry.getAttribute('position');
+        const around = 32;
+        const rows = 26;
+        const span = (line: number) => new Vector3().fromBufferAttribute(position, line).distanceTo(new Vector3().fromBufferAttribute(position, (rows - 1) * around + line));
+        expect(volume(cloth.mesh.geometry)).toBeGreaterThan(0);
+        const [top, armpit] = [span(0), span(around / 2)];
+        cloth.update(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), side * 2.4));
+        expect(Array.from(position.array).every(Number.isFinite)).toBe(true);
+        expect(span(0)).toBeLessThan(top);
+        expect(span(around / 2)).toBeGreaterThan(armpit * 1.5);
+      }
+    }
+  });
+
+  it('gives each person their own face, always the same one, with open eyes and a nose in front of the lips', () => {
+    expect(faceTraits(7)).toEqual(faceTraits(7));
+    expect(faceTraits(7)).not.toEqual(faceTraits(8));
+    for (const youth of [0, 0.4, 0.8, 1]) {
+      for (const female of [false, true]) {
+        for (let seed = 0; seed < 25; seed++) {
+          const face = { youth, female, traits: faceTraits(seed) };
+          const plan = facePlan(face);
+          const shape = headShape(face);
+          const front = (y: number) => surfacePoint(shape, new Vector3(0, y, 0), new Vector3(0, 0, -1), new Vector3()).z;
+          const [upper, lower] = eyeEdges(plan, 0);
+          expect(upper - lower).toBeGreaterThan(0.08);
+          expect(eyeOpening(plan, plan.eye.x, plan.eye.y)).toBeGreaterThan(0);
+          expect(eyeOpening(plan, 0, plan.eye.y)).toBeLessThan(0);
+          expect(plan.brow).toBeGreaterThan(upper + 0.03);
+          expect(front(plan.nostril.y + 0.07)).toBeLessThan(front(plan.mouth.y - 0.04));
+        }
+      }
+    }
+  });
+
+  it('hides only parts of the head below the helmet, and hides long hair there', () => {
+    const appearance = { hairColor: 'brown', facialHair: 'none', skin: 'tan', eyes: 'brown' } as const;
+    const d = dimsOf('adult-female');
+    const hidden = (hairStyle: 'long' | 'bald') => {
+      const body = bodyGeometry({ id: 'a', type: 'adult-female', name: 'A', country: 'es', appearance: { ...appearance, hairStyle } });
+      const count = body.getAttribute('position').count;
+      const drawn = countWithHelmet(body, d);
+      const bone = body.getAttribute('skinIndex');
+      for (let i = drawn; i < count; i += 3) expect([0, 1, 2].some((k) => bone.getX(i + k) === BONE_NAMES.indexOf('head'))).toBe(true);
+      return count - drawn;
+    };
+    expect(hidden('long')).toBeGreaterThan(hidden('bald'));
   });
 
   it('has a face that is wider at the cheeks than at the chin', () => {

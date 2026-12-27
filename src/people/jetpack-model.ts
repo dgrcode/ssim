@@ -1,6 +1,6 @@
 import { CylinderGeometry, Group, LatheGeometry, Quaternion, Shape, ExtrudeGeometry, SphereGeometry, Vector2, Vector3, type CanvasTexture } from 'three';
 import { createGlow, createPlume } from '../vehicle/plumes';
-import type { Dims } from './dims';
+import { shoulderHeight, type Dims } from './dims';
 import { createMaterials, Parts } from './quad-model';
 
 const DOWN = new Vector3(0, -1, 0);
@@ -40,11 +40,12 @@ export class JetpackModel {
   private warm = 3;
 
   /** `winged` adds the wings. */
-  constructor({ torsoWidth: w, torsoDepth, chest: c, upperArm }: Dims, puff: CanvasTexture, readonly winged: boolean) {
+  constructor(dims: Dims, puff: CanvasTexture, readonly winged: boolean) {
+    const { torsoWidth: w, torsoDepth, chest: c, upperArm } = dims;
     const materials = createMaterials();
     const size = (this.size = w / 0.17);
     const z = torsoDepth + w * 0.32;
-    const back = torsoDepth + w * 0.68;
+    const back = torsoDepth + w * 0.1;
     const x = w * 1.42;
     const frame = new Parts();
     for (const y of [c * 0.95, c * 0.02]) frame.tube('frame', 0.012 * size, [-x, y, z], [-x * 0.6, y, back], [x * 0.6, y, back], [x, y, z]);
@@ -56,7 +57,7 @@ export class JetpackModel {
         frame.add('orange', new SphereGeometry(tank, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), [s * x, y, z], [turn, 0, 0]);
       }
       for (const y of [c * 0.26, c * 0.7]) frame.add('dark', new CylinderGeometry(tank * 1.06, tank * 1.06, 0.018 * size, 24), [s * x, y, z]);
-      const hand = c * 0.86 - upperArm;
+      const hand = shoulderHeight(dims) - upperArm + c * 0.025;
       frame.tube('frame', 0.011 * size, [s * x, c * 0.08, z], [s * x * 1.12, hand - 0.05 * size, 0], [s * x * 1.12, hand - 0.045 * size, -0.2 * size]);
       frame.add('dark', new CylinderGeometry(0.014 * size, 0.017 * size, 0.09 * size, 12), [s * x * 1.12, hand, -0.21 * size], [-0.2, 0, 0]);
 

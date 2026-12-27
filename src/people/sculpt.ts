@@ -21,10 +21,15 @@ export function curve(points: [number, number][], at: number): number {
   return points[points.length - 1]![1];
 }
 
+/** The length of a vector. `Math.hypot` is many times slower in V8. */
+const length = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
+
 export const ellipsoid = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): Sdf => (x, y, z) => {
-  const [a, b, c] = [(x - cx) / rx, (y - cy) / ry, (z - cz) / rz];
-  const k = Math.hypot(a, b, c);
-  return k < 1e-6 ? -Math.min(rx, ry, rz) : (k * (k - 1)) / Math.hypot(a / rx, b / ry, c / rz);
+  const a = (x - cx) / rx;
+  const b = (y - cy) / ry;
+  const c = (z - cz) / rz;
+  const k = length(a, b, c);
+  return k < 1e-6 ? -Math.min(rx, ry, rz) : (k * (k - 1)) / length(a / rx, b / ry, c / rz);
 };
 
 export type P3 = readonly [number, number, number];
@@ -34,9 +39,11 @@ export const rod = (a: P3, b: P3, ra: number, rb = ra): Sdf => {
   const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const l2 = dx * dx + dy * dy + dz * dz;
   return (x, y, z) => {
-    const [px, py, pz] = [x - a[0], y - a[1], z - a[2]];
+    const px = x - a[0];
+    const py = y - a[1];
+    const pz = z - a[2];
     const t = Math.min(1, Math.max(0, (px * dx + py * dy + pz * dz) / l2));
-    return Math.hypot(px - dx * t, py - dy * t, pz - dz * t) - lerp(ra, rb, t);
+    return length(px - dx * t, py - dy * t, pz - dz * t) - lerp(ra, rb, t);
   };
 };
 
@@ -125,4 +132,66 @@ export function strand(path: Vector3[], { width, thickness, out, sides = 5, soft
     normals.push(rowNormals);
   });
   return loft(rows, normals);
+}
+
+/** Keeps the part of an indexed mesh where the value is positive. `values` has one value for each vertex. The cut goes through the triangles. */
+export function clip(mesh: BufferGeometry, values: number[]): BufferGeometry {
+  const position = mesh.getAttribute('position');
+  const normal = mesh.getAttribute('normal');
+  const index = mesh.index!;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const [p, q] = [new Vector3(), new Vector3()];
+  const order: number[] = [];
+  const made = new Map<number, number>();
+  const push = (from: number, to: number, t: number) => {
+    const key = Math.min(from, to) * position.count + Math.max(from, to);
+    const known = made.get(key);
+    order.push(known ?? positions.length / 3);
+    if (known !== undefined) return;
+    made.set(key, positions.length / 3);
+    p.fromBufferAttribute(position, from).lerp(q.fromBufferAttribute(position, to), t);
+    positions.push(p.x, p.y, p.z);
+    p.fromBufferAttribute(normal, from).lerp(q.fromBufferAttribute(normal, to), t).normalize();
+    normals.push(p.x, p.y, p.z);
+  };
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    const outline: [number, number, number][] = [];
+    corners.forEach((from, k) => {
+      const to = corners[(k + 1) % 3]!;
+      const [a, b] = [values[from]!, values[to]!];
+      if (a > 0) outline.push([from, from, 0]);
+      if (a > 0 !== b > 0) outline.push([from, to, a / (a - b)]);
+    });
+    for (let k = 1; k < outline.length - 1; k++) for (const corner of [outline[0]!, outline[k]!, outline[k + 1]!]) push(...corner);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
+  g.setIndex(order);
+  return g;
+}
+
+/** A round cord along a closed line. `out` gives a direction that is not parallel to the line. */
+export function cord(line: Vector3[], radius: number, out: (p: Vector3) => Vector3, sides = 8): BufferGeometry {
+  const n = line.length;
+  const rows = line.map((p, i) => {
+    const tangent = line[(i + 1) % n]!.clone().sub(line[(i + n - 1) % n]!).normalize();
+    const across = new Vector3().crossVectors(out(p), tangent).normalize();
+    const up = new Vector3().crossVectors(tangent, across);
+    return Array.from({ length: sides }, (_, j) => {
+      const a = (j / sides) * Math.PI * 2;
+      return p.clone().addScaledVector(across, Math.cos(a) * radius).addScaledVector(up, Math.sin(a) * radius);
+    });
+  });
+  const mesh = loft([...rows, rows[0]!]);
+  const normal = mesh.getAttribute('normal');
+  const v = new Vector3();
+  for (let j = 0; j < sides; j++) {
+    const last = n * sides + j;
+    v.fromBufferAttribute(normal, j).add(new Vector3().fromBufferAttribute(normal, last)).normalize();
+    for (const i of [j, last]) normal.setXYZ(i, v.x, v.y, v.z);
+  }
+  return mesh;
 }

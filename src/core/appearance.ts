@@ -26,6 +26,6 @@ export interface Appearance {
 /** sRGB hex values. */
 export const HAIR_HEX: Record<HairColor, number> = { black: 0x17110d, brown: 0x583822, blond: 0xc99a55, red: 0xa4461f };
 export const SKIN_HEX: Record<SkinTone, number> = { light: 0xf4c8ab, tan: 0xd7a17a, brown: 0xa06a45, dark: 0x67432f };
-export const EYE_HEX: Record<EyeColor, number> = { brown: 0x5c3820, blue: 0x44789c, green: 0x568049, gray: 0x7b858c };
+export const EYE_HEX: Record<EyeColor, number> = { brown: 0x5c3820, blue: 0x567a94, green: 0x69734e, gray: 0x7b858c };
 
 export const canHaveFacialHair = (type: PersonType) => type === 'adult-male' || type === 'teen-male';

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import type { Dims } from './dims';
+import { shoulderHeight, type Dims } from './dims';
 
 export const BONE_NAMES = [
   'hips', 'spine', 'chest', 'head', 'lids',
@@ -229,7 +229,7 @@ function solveLimb(target: Vector3, upper: number, lower: number, bend: -1 | 1):
 
 /** The shoulder joint of a person whose trunk leans forward. The hips are at their rest position. */
 function shoulderOf(dims: Dims, sign: -1 | 1, lean: number): Vector3 {
-  const above = dims.spine * 0.7 + dims.chest - dims.limb * 0.9;
+  const above = dims.spine * 0.7 + shoulderHeight(dims);
   return new Vector3(sign * dims.shoulder, dims.hipY + dims.spine * 0.3 + above * Math.cos(lean), -above * Math.sin(lean));
 }
 
@@ -266,7 +266,7 @@ export function computePose(dims: Dims, input: PoseInput, out: Pose): Pose {
   const { motion, phase, time, speed = 1.2, climb = 0, carrying = false, wave = 0, bow = 0, crouch = 0, lean = 0, floor } = input;
   const cycle = phase * Math.PI * 2;
   const breathe = Math.sin(time * 1.7);
-  a.lids[0] = -blink(time) * 0.85;
+  a.lids[0] = -blink(time) * 0.95;
   a.shoulderL[2] = -0.13;
   a.shoulderR[2] = 0.13;
   a.elbowL[0] = 0.18;

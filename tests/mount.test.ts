@@ -1,6 +1,6 @@
 import { Bone, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { dimsOf, type Dims } from '../src/people/dims';
+import { dimsOf, shoulderHeight, type Dims } from '../src/people/dims';
 import { mountFrame, PLANTS, STAND_X, type Stand } from '../src/people/mount';
 import { computePose, createPose, type Reach } from '../src/people/pose';
 import { fitRider } from '../src/people/quad-model';
@@ -23,7 +23,7 @@ function limbEnds(dims: Dims, reach: Reach) {
   const spine = link(hips, 'spine', 0, dims.spine * 0.3);
   const chest = link(spine, 'chest', 0, dims.spine * 0.7);
   const ends = ([['L', -1], ['R', 1]] as const).map(([side, sign]) => {
-    const shoulder = link(chest, `shoulder${side}`, sign * dims.shoulder, dims.chest - dims.limb * 0.9);
+    const shoulder = link(chest, `shoulder${side}`, sign * dims.shoulder, shoulderHeight(dims));
     const hand = link(link(shoulder, `elbow${side}`, 0, -dims.upperArm), null, 0, -dims.foreArm);
     const hip = link(hips, `hip${side}`, sign * dims.hip, -dims.limb * 0.3);
     const foot = link(link(hip, `knee${side}`, 0, -dims.thigh + dims.limb * 0.3), null, 0, -dims.shin);

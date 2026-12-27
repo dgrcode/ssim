@@ -58,7 +58,8 @@ export class CrewScreen {
   private shown: string | null = null;
   /** The id of the crew in the right panel, or `null` for the list. */
   private crewId: string | null = null;
-  private tab: 'profile' | 'appearance' = 'profile';
+  /** True while the camera shows the face of the astronaut in the left panel. */
+  private closeUp = false;
   /** The delete button for which the next press is final. */
   private confirm = '';
   /** The people whose name the game selected. Their name follows their type. */
@@ -131,7 +132,7 @@ export class CrewScreen {
     stage.people = person && !people.includes(person) ? [person, ...people.slice(1)] : people;
     stage.captain = crew ? (captainOf(people)?.id ?? null) : null;
     stage.focus = person?.id ?? null;
-    stage.closeUp = this.tab === 'appearance';
+    stage.closeUp = this.closeUp;
     let [x, y, right, bottom] = [0, 0, innerWidth, innerHeight];
     for (const side of [this.left, this.right]) {
       const box = side.getBoundingClientRect();
@@ -151,7 +152,7 @@ export class CrewScreen {
     this.editing = id;
     if (id) this.shown = id;
     this.root.dataset.side = 'people';
-    if (!id) this.tab = 'profile';
+    this.closeUp = false;
     this.resetCamera();
   }
 
@@ -257,11 +258,12 @@ export class CrewScreen {
     const change = (part: Partial<Omit<CrewMember, 'id'>>) => this.store(changeAstronaut(this.roster, person.id, part));
     const setType = (type: PersonType) => change({ type, name: this.autoNamed.has(person.id) && type !== person.type ? defaultName(type, this.others(person)) : person.name });
     switch (action) {
-      case 'tab':
-        this.tab = value as typeof this.tab;
-        return;
-      case 'age': return setType(joinType(value as AgeGroup, now.sex ?? 'female'));
-      case 'sex': return setType(joinType(now.age, value as Sex));
+      case 'age':
+        this.closeUp = false;
+        return setType(joinType(value as AgeGroup, now.sex ?? 'female'));
+      case 'sex':
+        this.closeUp = false;
+        return setType(joinType(now.age, value as Sex));
       case 'dice':
         this.autoNamed.add(person.id);
         return change({ name: defaultName(person.type, this.roster.astronauts) });
@@ -275,6 +277,7 @@ export class CrewScreen {
         this.store(deleteAstronaut(this.roster, person.id));
         return this.edit(null);
       case 'hairStyle': case 'hairColor': case 'facialHair': case 'skin': case 'eyes':
+        this.closeUp = true;
         return change({ appearance: { ...person.appearance, [action]: value } as Appearance });
     }
   }
@@ -358,24 +361,22 @@ export class CrewScreen {
     const choices = (action: string, list: readonly Choice[], current: string | null, off = false, color?: Record<string, number>) =>
       `<div class="choices">${list.map(([value, label]) =>
         `<button class="choice nav${value === current ? ' on' : ''}" data-do="${action}" data-value="${value}" data-key="${action}-${value}" aria-pressed="${value === current}"${color ? ` aria-label="${label}" title="${label}"` : ''}${off ? ' disabled' : ''}>${color ? `<i class="swatch" style="background:${css(color[value]!)}"></i>` : label}</button>`).join('')}</div>`;
-    const tab = (value: string, label: string) => `<button class="tab nav${this.tab === value ? ' on' : ''}" data-do="tab" data-value="${value}" data-key="tab-${value}" aria-pressed="${this.tab === value}">${label}</button>`;
     const baby = age === 'baby';
     const beardless = !canHaveFacialHair(person.type);
     const used = crewsWith(this.roster, person.id).length;
-    const fields = this.tab === 'appearance' ? `
-        <div class="field colors"><label>Skin</label>${choices('skin', SKINS, appearance.skin, false, SKIN_HEX)}</div>
-        <div class="field colors"><label>Eyes</label>${choices('eyes', EYES, appearance.eyes, false, EYE_HEX)}</div>
-        <div class="field colors"><label>Hair color</label>${choices('hairColor', COLORS, appearance.hairColor, false, HAIR_HEX)}</div>
-        <div class="field wide"><label>Hairstyle</label>${baby ? choices('hairStyle', BABY_STYLES, appearance.hairStyle === 'bald' ? 'bald' : 'short') : choices('hairStyle', STYLES, appearance.hairStyle)}</div>
-        <div class="field wide"><label>Facial hair</label>${choices('facialHair', FACIAL, beardless ? null : appearance.facialHair, beardless)}</div>` : `
+    const fields = `
         <div class="field"><label for="person-name">Name</label><div class="name-row">
           <input id="person-name" class="name" value="${escapeHtml(person.name)}" maxlength="${MAX_NAME}" autocomplete="off">
           <button class="choice nav" data-do="dice" data-key="dice" aria-label="Random name" title="Random name">${icon('dice')}</button></div></div>
         <div class="field"><label>Age</label>${choices('age', AGES, age)}</div>
-        <div class="field"><label>Sex</label>${choices('sex', SEXES, sex, baby)}</div>
-        <div class="field"><label>Nationality</label><button class="choice flag-btn nav" data-do="flags" data-key="flags">${flag(person.country)}<span>${escapeHtml(countryName(person.country))}</span></button></div>`;
+        <div class="field half"><label>Sex</label>${choices('sex', SEXES, sex, baby)}</div>
+        <div class="field half"><label>Nationality</label><button class="choice flag-btn nav" data-do="flags" data-key="flags">${flag(person.country)}<span>${escapeHtml(countryName(person.country))}</span></button></div>
+        <div class="field colors"><label>Skin</label>${choices('skin', SKINS, appearance.skin, false, SKIN_HEX)}</div>
+        <div class="field colors"><label>Eyes</label>${choices('eyes', EYES, appearance.eyes, false, EYE_HEX)}</div>
+        <div class="field colors"><label>Hair color</label>${choices('hairColor', COLORS, appearance.hairColor, false, HAIR_HEX)}</div>
+        <div class="field wide"><label>Hairstyle</label>${baby ? choices('hairStyle', BABY_STYLES, appearance.hairStyle === 'bald' ? 'bald' : 'short') : choices('hairStyle', STYLES, appearance.hairStyle)}</div>
+        <div class="field wide"><label>Facial hair</label>${choices('facialHair', FACIAL, beardless ? null : appearance.facialHair, beardless)}</div>`;
     return `<div class="side-head" id="edit-${person.id}"><button class="side-back nav" data-do="list" data-key="list">${icon('back')}<span>Astronauts</span></button></div>
-      <div class="tabs">${tab('profile', 'Profile')}${tab('appearance', 'Appearance')}</div>
       <div class="side-body fields">${fields}</div>
       <div class="side-foot"><div class="side-acts">${this.deleteHtml('astronaut', used ? `Delete, also from ${used} crew${used > 1 ? 's' : ''}?` : 'Delete this astronaut?')}<button class="side-act nav" data-do="list" data-key="done">${icon('check')}<span>Done</span></button></div></div>`;
   }

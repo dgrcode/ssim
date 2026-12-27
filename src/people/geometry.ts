@@ -40,27 +40,30 @@ export class PartList {
     }
   }
 
+  /** Adds a part that follows one bone. `tint` gets each vertex of `geometry` once, in the order of the vertices. */
   add(bone: number, geometry: BufferGeometry, tint: number | ((p: Vector3) => Color), placement: Placement = {}) {
     place(geometry, placement);
     const shift = this.offsets.get(bone);
     if (shift) geometry.translate(shift.x, shift.y, shift.z);
+    geometry.deleteAttribute('uv');
+    const position = geometry.getAttribute('position');
+    const colors = new Float32Array(position.count * 3);
+    const flat = typeof tint === 'number' ? new Color(tint) : null;
+    const point = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      const c = flat ?? (tint as (p: Vector3) => Color)(shift ? point.fromBufferAttribute(position, i).sub(shift) : point.fromBufferAttribute(position, i));
+      colors.set([c.r, c.g, c.b], i * 3);
+    }
+    geometry.setAttribute('color', new BufferAttribute(colors, 3));
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
-    g.deleteAttribute('uv');
-    const position = g.getAttribute('position');
-    const count = position.count;
-    const colors = new Float32Array(count * 3);
+    const count = g.getAttribute('position').count;
     const skinIndex = new Uint16Array(count * 4);
     const skinWeight = new Float32Array(count * 4);
     const rough = new Float32Array(count).fill(placement.rough ?? 0.75);
-    const flat = typeof tint === 'number' ? new Color(tint) : null;
-    const point = new Vector3();
     for (let i = 0; i < count; i++) {
-      const c = flat ?? (tint as (p: Vector3) => Color)(shift ? point.fromBufferAttribute(position, i).sub(shift) : point.fromBufferAttribute(position, i));
-      colors.set([c.r, c.g, c.b], i * 3);
       skinIndex[i * 4] = bone;
       skinWeight[i * 4] = 1;
     }
-    g.setAttribute('color', new BufferAttribute(colors, 3));
     g.setAttribute('aRough', new BufferAttribute(rough, 1));
     g.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
     g.setAttribute('skinWeight', new BufferAttribute(skinWeight, 4));
@@ -78,7 +81,7 @@ export class PartList {
 export const ball = (radius: number, detail = 12) => new SphereGeometry(radius, detail, Math.max(6, Math.round(detail * 0.7)));
 export const capsule = (radius: number, length: number) => new CapsuleGeometry(radius, length, 3, 10);
 export const tube = (top: number, bottom: number, length: number, open = false) => new CylinderGeometry(top, bottom, length, 12, 1, open);
-export const ring = (radius: number, thickness: number, arc = Math.PI * 2) => new TorusGeometry(radius, thickness, 6, 20, arc);
+export const ring = (radius: number, thickness: number, arc = Math.PI * 2, segments = 20) => new TorusGeometry(radius, thickness, segments > 20 ? 10 : 6, segments, arc);
 export const box = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, r);
 
 /**

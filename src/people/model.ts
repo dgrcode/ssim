@@ -1,4 +1,4 @@
-import { CanvasTexture, CircleGeometry, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, Group, Mesh, PlaneGeometry, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, Vector3 } from 'three';
 import type { BufferGeometry, Material, Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Appearance } from '../core/appearance';
@@ -6,10 +6,13 @@ import { EMBLEM_BLACK, EMBLEM_GOLD, EMBLEM_PATH } from '../core/emblem';
 import type { CrewMember } from '../core/types';
 import { dimsOf, type Dims } from './dims';
 import { bodyGeometry, skeletonFor } from './body';
-import { ball, box, dome, ring } from './geometry';
 import { HEAD_CENTER } from './head';
-import { bodyMaterial, decalMaterial, lampMaterial, shellMaterial, visorMaterial } from './materials';
+import { helmetShape } from './helmet';
+import { countWithHelmet } from './helmet-fit';
+import { bodyMaterial, decalMaterial, helmetMaterial, lampMaterial, visorMaterial } from './materials';
 import { BONE_NAMES, type BoneName, type Pose } from './pose';
+import { ShoulderCloth, sleeveTop } from './shoulder';
+import { torsoOf } from './torso';
 
 const flagImages = new Map<string, Promise<HTMLImageElement | null>>();
 
@@ -75,13 +78,18 @@ function createPatchAtlas() {
   return { map, draw };
 }
 
-/** A flat patch that shows one region of the atlas. */
-function patch(region: 'tag' | 'flag' | 'emblem', width: number, height: number, at: [number, number, number], turn: number): BufferGeometry {
+/** A patch that shows one region of the atlas and lies on a curved surface. `at` gives the point for the offsets to the right and up from the middle. */
+function patch(region: 'tag' | 'flag' | 'emblem', width: number, height: number, at: (right: number, up: number) => Vector3): BufferGeometry {
   const [x, y, w, h] = ATLAS[region];
-  const plane = new PlaneGeometry(width, height);
+  const plane = new PlaneGeometry(width, height, 10, 4);
   const uv = plane.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / ATLAS.width, 1 - (y + (1 - uv.getY(i)) * h) / ATLAS.height);
-  return plane.rotateY(turn).translate(...at);
+  const position = plane.getAttribute('position');
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, (x + uv.getX(i) * w) / ATLAS.width, 1 - (y + (1 - uv.getY(i)) * h) / ATLAS.height);
+    position.setXYZ(i, ...at(position.getX(i), position.getY(i)).toArray());
+  }
+  plane.computeVertexNormals();
+  return plane;
 }
 
 export interface Person {
@@ -118,6 +126,11 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
   group.add(body);
 
   const owned: { dispose(): void }[] = [body.skeleton];
+  const shoulders = [new ShoulderCloth(dims, -1, bodyMaterial), new ShoulderCloth(dims, 1, bodyMaterial)] as const;
+  for (const { mesh } of shoulders) {
+    bones.chest.add(mesh);
+    owned.push(mesh.geometry);
+  }
   const { map, draw } = createPatchAtlas();
   draw(member.name || '?', member.country, captain);
   const material: Material = decalMaterial(map);
@@ -132,37 +145,30 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
   };
   const w = dims.torsoWidth;
   const c = dims.chest;
-  const front = -dims.torsoDepth * 1.085;
-  const back = dims.torsoDepth + w * 0.605;
+  const torso = torsoOf(dims, member.type.endsWith('female'));
+  const onChest = (x: number, y: number) => (right: number, up: number) => torso.face(-1, x - right, y + up, w * 0.075);
+  const onBack = (y: number) => (right: number, up: number) => torso.face(1, right, y + up, w * 0.075);
   patches('chest', [
-    patch('tag', w * 1.05, w * 0.306, [0, c * 0.52, front], Math.PI),
-    patch('flag', w * 0.42, w * 0.28, [-w * 0.34, c * 0.74, front + w * 0.02], Math.PI),
-    patch('tag', w * 1.25, w * 0.365, [0, c * 0.34, back], 0),
-    patch('flag', w * 0.8, w * 0.53, [0, c * 0.7, back], 0),
+    patch('flag', w * 0.33, w * 0.22, onChest(w * 0.42, c * 0.47)),
+    patch('tag', w * 0.78, w * 0.2275, onChest(-w * 0.17, c * 0.47)),
+    patch('flag', w * 0.72, w * 0.48, onBack(c * 0.59)),
+    patch('tag', w * 1.05, w * 0.306, onBack(c * 0.32)),
   ]);
+  const sleeve = dims.limb * 1.1;
+  const onArm = (y: number) => (right: number, up: number) => new Vector3(-Math.cos(right / sleeve) * sleeve, y + up, Math.sin(right / sleeve) * sleeve);
   patches('shoulderL', [
-    patch('flag', dims.limb * 1.5, dims.limb, [-dims.limb * 1.2, -dims.upperArm * 0.36, 0], -Math.PI / 2),
-    patch('emblem', dims.limb * 1.5, dims.limb * 1.5, [-dims.limb * 1.2, -dims.upperArm * 0.76, 0], -Math.PI / 2),
+    patch('flag', dims.limb * 1.08, dims.limb * 0.72, onArm(-sleeveTop(dims).drop - dims.limb * 0.42)),
+    patch('emblem', dims.limb * 0.56, dims.limb * 0.56, onArm(-sleeveTop(dims).drop - dims.limb * 1.1)),
   ]);
 
   const r = dims.head;
-  const radius = r * (member.type === 'baby' ? 1.55 : 1.6);
   const helmet = new Group();
   helmet.position.set(0, r * HEAD_CENTER, 0);
-  const shell = dome(radius * 1.015, (a) => (Math.abs(a) > 1.85 ? 2.35 : Math.abs(a) > 1.5 ? 1.2 + (Math.abs(a) - 1.5) * 3.3 : 0.62));
-  const rim = ring(radius * 0.93, r * 0.07);
-  rim.rotateX(Math.PI / 2);
-  rim.translate(0, -radius * 0.34, 0);
-  const glass = ball(radius, 28);
-  const lamps = [-1, 1].map((s) => box(r * 0.22, r * 0.34, r * 0.4, r * 0.08).translate(s * radius * 1.02, r * 0.35, r * 0.1));
-  const hard = mergeGeometries([shell, rim, ...lamps].map((g) => {
-    const flat = g.index ? g.toNonIndexed() : g;
-    flat.deleteAttribute('uv');
-    return flat;
-  }));
-  const lenses = mergeGeometries([-1, 1].map((s) => new CircleGeometry(r * 0.085, 16).rotateY(Math.PI).translate(s * radius * 1.02, r * 0.35, r * -0.103)));
+  const { hard, glass, lenses: lensList } = helmetShape(r);
+  const lenses = mergeGeometries(lensList);
+  for (const lens of lensList) lens.dispose();
   owned.push(hard, glass, lenses);
-  const hardParts = new Mesh(hard, shellMaterial);
+  const hardParts = new Mesh(hard, helmetMaterial);
   hardParts.castShadow = hardParts.receiveShadow = true;
   helmet.add(hardParts, new Mesh(lenses, lampMaterial));
   const visor = new Mesh(glass, visorMaterial);
@@ -171,6 +177,11 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
   helmet.add(visor);
   bones.head.add(helmet);
 
+  let hiddenFrom = countWithHelmet(geometry, dims);
+  /** Hides the hair that has no space in the helmet. */
+  const fitBody = () => body.geometry.setDrawRange(0, helmet.visible ? hiddenFrom : Infinity);
+  fitBody();
+
   const rest = new Vector3().copy(bones.hips.position);
   return {
     group,
@@ -178,6 +189,7 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
     member,
     setHelmet(on) {
       helmet.visible = on;
+      fitBody();
     },
     headPoint(out) {
       bones.head.updateWorldMatrix(true, false);
@@ -191,6 +203,8 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
       member.appearance = appearance;
       body.geometry.dispose();
       body.geometry = geometry ?? bodyGeometry(member);
+      hiddenFrom = countWithHelmet(body.geometry, dims);
+      fitBody();
     },
     wear(object) {
       bones.chest.add(object);
@@ -200,6 +214,8 @@ export function createPerson(member: CrewMember, captain = false, geometry = bod
         const a = pose.angles[name];
         bones[name].rotation.set(a[0], a[1], a[2]);
       }
+      shoulders[0].update(bones.shoulderL.quaternion);
+      shoulders[1].update(bones.shoulderR.quaternion);
       bones.hips.position.set(rest.x, rest.y + pose.lift, rest.z + pose.shift);
     },
     dispose() {

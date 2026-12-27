@@ -34,23 +34,23 @@ export function addFacialHair(addLock: AddLock, head: Sdf, style: FacialHair, ra
   if (style !== 'moustache' && style !== 'beard') return;
   const vector = (x: number, y: number, z: number) => new Vector3(x, y, z).normalize();
 
-  for (let i = 0; i < 76; i++) {
-    const x = ((i + 0.5) / 76 - 0.5) * 0.42;
+  for (let i = 0; i < 34; i++) {
+    const x = ((i + 0.5) / 34 - 0.5) * 0.42;
     const y = -0.375 - x * x * 1.2 - (i % 3) * 0.024;
     const side = x < 0 ? -1 : 1;
     addLock({
       steps: 4,
       root: surfacePoint(head, new Vector3(x, y, 0), vector(0, 0, -1), new Vector3()),
-      length: 0.1 + random() * 0.035,
+      length: 0.13 + random() * 0.04,
       lift: 0.022 + random() * 0.012,
-      width: 0.02 + random() * 0.008,
+      width: 0.036 + random() * 0.012,
       flow: () => vector(side * (0.55 + Math.abs(x) * 2), -1, 0),
     });
   }
   if (style === 'moustache') return;
 
   const origin = new Vector3(0, -0.08, 0);
-  const total = 1500;
+  const total = 520;
   for (let i = 0; i < total; i++) {
     const azimuth = ((i * 0.618034) % 1) * 2 * BACK_EDGE - BACK_EDGE;
     const p = surfacePoint(head, origin, polar(azimuth, 1.35 + ((i + 0.5) / total) * 1.25), new Vector3());
@@ -59,9 +59,9 @@ export function addFacialHair(addLock: AddLock, head: Sdf, style: FacialHair, ra
     addLock({
       steps: 4,
       root: p,
-      length: 0.1 + chin * 0.07 + random() * 0.04,
+      length: 0.17 + chin * 0.1 + random() * 0.05,
       lift: 0.026 + chin * 0.025 + random() * 0.015,
-      width: 0.026 + random() * 0.012,
+      width: 0.05 + random() * 0.016,
       flow: (q) => vector(q.x * 0.15 + (random() - 0.5) * 0.3, -1, -0.12),
     });
   }

@@ -1,72 +1,26 @@
-import { BufferGeometry, Color, Vector3 } from 'three';
+import { CylinderGeometry, Color, Euler, Quaternion, Vector3, type BufferGeometry } from 'three';
 import { SKIN_HEX } from '../core/appearance';
-import { ball, dome, ring, tube, type PartList } from './geometry';
-import { addFacialHair, facialShade } from './facial-hair';
-import { addHair, lockAdder } from './hair';
+import { earShape, EYE_WIDTH, EYE_Y, EYE_Z, eyeEdges, eyeOpening, facePlan, headShape, type FacePlan, type FaceShape } from './face-shape';
+import { addFacialHair, beardArea, facialShade } from './facial-hair';
+import { ball, dome, type PartList } from './geometry';
+import { addHair, hairEdge, lockAdder } from './hair';
 import { seeded, type Look } from './look';
-import { carve, ellipsoid, gradient, join, lerp, loft, polar, rod, smoothstep, strand, surfacePoint, type Sdf } from './sculpt';
-
-/** Height of the eyes above the head bone, as a fraction of the head radius. */
-export const EYE_HEIGHT = 0.95;
-export const EYE_DEPTH = 0.612;
+import { HAIR, SKIN } from './paint';
+import { clip, gradient, lerp, loft, polar, smoothstep, strand, surfacePoint, type Sdf } from './sculpt';
 
 /** The center of the head above the head bone, as a fraction of the head radius. */
 export const HEAD_CENTER = 0.98;
+/** Height of the eyes above the head bone, as a fraction of the head radius. */
+export const EYE_HEIGHT = HEAD_CENTER + EYE_Y;
+export const EYE_DEPTH = -EYE_Z;
 
 /** The linear green value of the light skin tone. Darker tones have proportionally darker lips and shadows. */
 const LIGHT_SKIN_GREEN = new Color(SKIN_HEX.light).g;
 
-const EYE_X = 0.3;
-/** The width of an eye relative to its height. */
-const EYE_WIDTH = 1.17;
-const EYE_Y = EYE_HEIGHT - HEAD_CENTER;
-const MOUTH_Y = -0.53;
-/** How much the corners of the mouth are above its middle. */
-const SMILE = 0.055;
-
-export interface FaceShape {
-  /** 0 for an adult, 0.4 for a teenager, 0.8 for a child, and 1 for a baby. */
-  youth: number;
-  female: boolean;
-}
-
-/** The surface of the head without the eyes and the ears, in units of the head radius. The face points to -Z. */
-export function headShape({ youth, female }: FaceShape): Sdf {
-  const strong = female ? 0 : 1 - youth;
-  const cranium = ellipsoid(0, 0.2, 0.1, 0.77, 0.82, 0.92);
-  const face = ellipsoid(0, -0.28, -0.28, lerp(0.58, 0.64, youth), 0.7, 0.52);
-  const chinY = lerp(-0.86, -0.8, youth);
-  const chin = rod([-0.09 - strong * 0.05, chinY, -0.62], [0.09 + strong * 0.05, chinY, -0.62], 0.14);
-  const cheek = ellipsoid(0.35, lerp(-0.26, -0.36, youth), -0.52, 0.24, 0.24, lerp(0.25, 0.28, youth));
-  const jaw = ellipsoid(0.43, -0.6, -0.12, 0.14 + strong * 0.05, 0.2, 0.26);
-  const brow = rod([-0.3, 0.17, -0.7], [0.3, 0.17, -0.7], 0.09 + strong * 0.03);
-  const socket = ellipsoid(EYE_X, EYE_Y, -0.98, 0.23, 0.15, 0.2);
-  const tipZ = lerp(-0.99, -0.9, youth);
-  const nose = rod([0, lerp(0.1, 0.02, youth), -0.76], [0, -0.24, tipZ], 0.045, lerp(0.078, 0.082, youth));
-  const wing = ellipsoid(0.085, -0.265, tipZ + 0.09, 0.06, 0.055, 0.085);
-  const muzzle = ellipsoid(0, -0.5, -0.6, 0.29, 0.23, 0.235);
-  const upperLip = rod([0.03, MOUTH_Y + 0.034, -0.83], [0.19, MOUTH_Y + 0.045, -0.765], 0.036, 0.014);
-  const lowerLip = rod([0, MOUTH_Y - 0.045, -0.825], [0.14, MOUTH_Y - 0.012, -0.775], 0.043, 0.02);
-  return (px, y, z) => {
-    const x = Math.abs(px);
-    let d = join(cranium(x, y, z), face(x, y, z), 0.3);
-    d = join(d, chin(px, y, z), 0.2);
-    d = join(d, jaw(x, y, z), 0.25);
-    d = join(d, cheek(x, y, z), 0.2);
-    d = join(d, brow(px, y, z), 0.14);
-    d = carve(d, socket(x, y, z), 0.14);
-    d = join(d, muzzle(px, y, z), 0.16);
-    d = join(d, nose(px, y, z), 0.1);
-    d = join(d, wing(x, y, z), 0.05);
-    d = join(d, upperLip(x, y, z), 0.03);
-    return join(d, lowerLip(x, y, z), 0.03);
-  };
-}
-
-/** Makes the skin mesh. The vertices are closer together on the face. */
-function skin(shape: Sdf): BufferGeometry {
-  const columns = 112;
-  const rows = 88;
+/** Makes the skin mesh with openings for the eyes. The vertices are closer together on the face. */
+function skin(shape: Sdf, plan: FacePlan): BufferGeometry {
+  const columns = 152;
+  const rows = 128;
   const origin = new Vector3(0, -0.08, 0);
   const points: Vector3[][] = [];
   const normals: Vector3[][] = [];
@@ -81,7 +35,14 @@ function skin(shape: Sdf): BufferGeometry {
     points.push(row);
     normals.push(row.map((p) => gradient(shape, p, new Vector3())));
   }
-  return loft(points, normals);
+  return clip(loft(points, normals), points.flat().map((p) => (p.z > -0.4 ? 1 : -eyeOpening(plan, Math.abs(p.x), p.y))));
+}
+
+/** From 0 to 1: how much the surface near a point keeps light away from it. */
+function hollow(shape: Sdf, p: Vector3, n: Vector3): number {
+  let sum = 0;
+  for (const [far, share] of [[0.05, 0.3], [0.13, 0.4], [0.28, 0.3]] as const) sum += share * Math.max(0, 1 - shape(p.x + n.x * far, p.y + n.y * far, p.z + n.z * far) / far);
+  return Math.min(1, sum);
 }
 
 /**
@@ -90,29 +51,58 @@ function skin(shape: Sdf): BufferGeometry {
  */
 export function buildHead(parts: PartList, bone: number, lids: number, r: number, look: Look, face: FaceShape, seed: number) {
   const shape = headShape(face);
+  const plan = facePlan(face);
+  const { eye, opening, mouth } = plan;
+  const { youth, female } = face;
   const place = { at: [0, r * HEAD_CENTER, 0] as [number, number, number], scale: [r, r, r] as [number, number, number] };
   const base = new Color(look.skin);
   const depth = Math.min(1, (base.g / LIGHT_SKIN_GREEN) ** 0.65);
   const toward = (hex: number, share: number) => base.clone().lerp(new Color(hex).multiplyScalar(depth), share);
-  const blush = toward(0xd4574c, 0.42);
-  const shadow = toward(0x8a4a3a, 0.35);
-  const lip = toward(face.female ? 0xb23b48 : 0xa84a48, face.female ? 0.62 : 0.42);
-  const whisker = new Color(look.hair).multiplyScalar(0.7);
+  const blush = toward(0xc8402f, 0.42);
+  const cool = toward(0x5c5f8c, 0.4);
+  const glow = base.clone().lerp(new Color(0xffe2b8), 0.35);
+  const lip = toward(female ? 0x9c2f3c : 0x96453f, female ? 0.68 : 0.45);
+  const beardShade = toward(0x6d6a70, 0.35);
+  const whisker = look.facialHair === 'stubble' ? base.clone().lerp(new Color(look.hair), 0.4).multiplyScalar(0.42) : new Color(look.hair).multiplyScalar(0.7);
+  const hairTint = new Color(look.hair).multiplyScalar(0.6);
   const tint = new Color();
-  const near = (x: number, y: number, cx: number, cy: number, size: number) => 1 - smoothstep(0.2, 1, Math.hypot(x - cx, y - cy) / size);
+  const normal = new Vector3();
+  const local = new Vector3();
+  const near = (x: number, y: number, cx: number, cy: number, size: number) => 1 - smoothstep(0.1, 1, Math.hypot(x - cx, y - cy) / size);
+  /** Darkens a color in a hollow. Red light goes deeper into the skin, so the shadows are warm. */
+  const shadeHollow = (color: Color, amount: number) => {
+    color.r *= 1 - 0.42 * amount;
+    color.g *= 1 - 0.62 * amount;
+    color.b *= 1 - 0.66 * amount;
+    return color;
+  };
+  const browLine = (t: number): [number, number] => [lerp(0.115, 0.475, t) + (eye.x - 0.3), plan.brow + (female ? 0.055 : 0.04) * Math.sin(Math.PI * Math.min(1, t * 0.95)) - 0.03 * t * t - 0.022 * (1 - t) ** 3];
 
-  parts.add(bone, skin(shape), (world) => {
-    const [x, y, z] = [Math.abs(world.x) / r, world.y / r - HEAD_CENTER, world.z / r];
+  parts.add(bone, skin(shape, plan), (world) => {
+    local.set(world.x / r, world.y / r - HEAD_CENTER, world.z / r);
+    const [x, y, z] = [Math.abs(local.x), local.y, local.z];
     tint.copy(base);
+    if (look.style !== 'bald') tint.lerp(hairTint, 0.8 * smoothstep(-0.07, 0.05, hairEdge(local)));
     const whiskers = facialShade(look.facialHair, x, y, z);
-    if (z > -0.3) return tint.lerp(whisker, whiskers);
-    tint.lerp(blush, near(x, y, 0.4, -0.28, 0.32) * 0.6 + near(x, y, 0, -0.24, 0.15) * 0.45);
-    tint.lerp(shadow, near(x, y * 1.2, EYE_X, EYE_Y * 1.2, 0.27) * 0.4);
-    const across = 1 - (x / 0.225) ** 2;
-    const smile = MOUTH_Y + SMILE * (x / 0.225) ** 2;
-    const inside = across > 0 ? smoothstep(-0.012, 0.014, y > smile ? 0.06 * across - (y - smile) : 0.078 * across - (smile - y)) : 0;
-    return tint.lerp(whisker, whiskers).lerp(lip, inside);
-  }, { ...place, rough: 0.58 });
+    const dim = hollow(shape, local, gradient(shape, local, normal));
+    if (z > -0.3) return shadeHollow(tint.lerp(whisker, whiskers), dim * 0.8);
+    tint.lerp(blush, near(x, y, 0.38, -0.24, 0.27) * 0.7 + near(x, y, 0, -0.27, 0.14) * 0.75 + near(x, y, 0, plan.mouth.y - 0.3, 0.16) * 0.25);
+    tint.lerp(cool, 0.55 * near(x, y, 0.5, -0.48, 0.26) + 0.45 * near(x, y, eye.x, eye.y + 0.085, 0.19) + 0.3 * near(x, y, eye.x - 0.02, eye.y - 0.1, 0.13) + 0.4 * smoothstep(-0.7, -0.95, y));
+    tint.lerp(glow, 0.55 * near(x, y, 0.4, -0.12, 0.14) + 0.6 * smoothstep(0.035, 0.01, x) * smoothstep(-0.33, -0.2, y) * smoothstep(0.12, 0, y) + 0.35 * near(x, y, 0.14, 0.38, 0.28));
+    if (look.style !== 'bald') shadeHollow(tint, 0.7 * smoothstep(-0.17, -0.05, hairEdge(local)));
+    if (!female && youth < 0.3) tint.lerp(beardShade, 0.3 * beardArea(x, y, z));
+    const t = (x - 0.115 - (eye.x - 0.3)) / 0.36;
+    if (t > -0.05 && t < 1.05) tint.lerp(hairTint, 0.42 * (1 - youth * 0.4) * smoothstep(0.04, 0.012, Math.abs(y - browLine(t)[1])) * smoothstep(-0.05, 0.12, t) * smoothstep(1.05, 0.8, t));
+    const u = x / mouth.half;
+    const line = mouth.y + mouth.smile * u * u;
+    const across = Math.max(0, 1 - u * u);
+    const bow = 0.068 * across ** 0.8 - 0.012 * Math.exp(-((x / 0.025) ** 2));
+    const inside = u < 1 ? smoothstep(-0.014, 0.014, y > line ? bow - (y - line) : 0.09 * across ** 0.7 - (line - y)) : 0;
+    tint.lerp(whisker, whiskers).lerp(lip, inside * 0.95);
+    if (y < line) tint.lerp(glow, 0.35 * inside * near(x, y, 0.05, line - 0.05, 0.06));
+    const nostril = Math.hypot((x - plan.nostril.x) / 0.03, (y - plan.nostril.y) / 0.022);
+    return shadeHollow(tint, dim).multiplyScalar(1 - 0.72 * smoothstep(1.3, 0.6, nostril) * smoothstep(-0.25, -0.6, normal.y));
+  }, { ...place, rough: SKIN + 0.52 });
 
   const onFace = (x: number, y: number, lift: number) => {
     const p = surfacePoint(shape, new Vector3(x, y, 0), new Vector3(0, 0, -1), new Vector3());
@@ -120,63 +110,103 @@ export function buildHead(parts: PartList, bone: number, lids: number, r: number
   };
   const outward = (p: Vector3) => gradient(shape, p, new Vector3());
 
-  const mouth = Array.from({ length: 15 }, (_, i) => {
-    const x = ((i / 14) * 2 - 1) * 0.235;
-    return onFace(x, MOUTH_Y + SMILE * (x / 0.225) ** 2, 0.002);
+  const lips = Array.from({ length: 17 }, (_, i) => {
+    const u = (i / 16) * 2 - 1;
+    return onFace(u * mouth.half, mouth.y + mouth.smile * u * u, 0.002);
   });
-  const mouthTint = lip.clone().multiplyScalar(0.36);
-  parts.add(bone, strand(mouth, { width: (t) => 0.009 * Math.sin(Math.PI * t) ** 0.5, thickness: () => 0.006, out: outward }), () => mouthTint, place);
+  const mouthTint = shadeHollow(lip.clone(), 0.95);
+  parts.add(bone, strand(lips, { width: (t) => 0.011 * Math.sin(Math.PI * t) ** 0.6, thickness: () => 0.007, out: outward }), () => mouthTint, place);
 
-  const er = lerp(0.162, 0.182, face.youth);
   const iris = new Color(look.iris);
-  const white = new Color(0xf1ece6);
-  const eyeTint = (angle: number) => {
-    if (angle < 0.24) return tint.setHex(0x0b0908);
-    if (angle < 0.6) return tint.copy(iris).multiplyScalar(angle > 0.52 ? 0.45 : lerp(0.9, 1.7, (angle - 0.24) / 0.28));
-    return tint.copy(white).multiplyScalar(lerp(1, 0.72, smoothstep(0.7, 1.4, angle)));
+  /** Real eyes have a warm ring around the pupil. */
+  const amber = new Color(0x8a6030);
+  const white = new Color(0xe9e0d9);
+  const irisSize = lerp(0.5, 0.57, youth);
+  const pupil = irisSize * 0.38;
+  const eyeTint = (angle: number, turn: number, height: number) => {
+    if (angle < pupil) tint.setHex(0x080606);
+    else if (angle < irisSize) {
+      const t = (angle - pupil) / (irisSize - pupil);
+      const streak = 0.85 + 0.15 * Math.sin(turn * 13) * Math.sin(turn * 7 + 1) + 0.1 * Math.sin(turn * 29);
+      tint.copy(iris).lerp(amber, 0.5 * smoothstep(0.6, 0.05, t + 0.12 * Math.sin(turn * 9))).multiplyScalar(streak * lerp(1.25, 0.95, t) * lerp(1, 0.35, smoothstep(0.72, 1, t)));
+    } else tint.copy(white).lerp(blush, 0.22 * smoothstep(0.8, 1.3, angle));
+    return tint.multiplyScalar(lerp(1, 0.5, smoothstep(0.1, 0.5, height)));
   };
-  const brows = new Color(look.hair).multiplyScalar(0.75);
-  const lidTint = base.clone().lerp(shadow, 0.32);
-  const dark = new Color(look.hair).multiplyScalar(0.3);
-  const upperTilt = face.female || face.youth > 0.5 ? 0.42 : 0.33;
+  const er = eye.radius;
+  const brows = new Color(look.hair).multiplyScalar(0.7);
+  const lidTint = shadeHollow(base.clone().lerp(blush, 0.25), 0.18);
+  const rimTint = shadeHollow(base.clone().lerp(blush, 0.6), 0.12);
+  const dark = new Color(look.hair).multiplyScalar(0.25);
+  const ear = loft(...(() => {
+    const points = Array.from({ length: 25 }, (_, i) => Array.from({ length: 28 }, (_, j) => surfacePoint(earShape, new Vector3(-0.012, 0, 0), polar((j / 28) * Math.PI * 2, 0.002 + (i / 24) * (Math.PI - 0.004)), new Vector3())));
+    return [points, points.map((row) => row.map((p) => gradient(earShape, p, new Vector3())))] as const;
+  })());
+
   for (const s of [-1, 1]) {
-    const x = s * EYE_X;
-    const eye = new Vector3(x * r, (HEAD_CENTER + EYE_Y) * r, -EYE_DEPTH * r);
-    parts.add(bone, dome(er * r, () => 1.7, 36, 34).rotateX(-Math.PI / 2), (p) => {
-      const d = p.clone().sub(eye).divideScalar(er * r);
-      return eyeTint(d.z > 0 ? 1.5 : Math.asin(Math.min(1, Math.hypot(d.x, d.y))));
-    }, { at: [eye.x, eye.y, eye.z], scale: [EYE_WIDTH, 1, 1], rough: 0.12 });
-    parts.add(bone, ball(er * r * 0.1, 8), 0xffffff, { at: [eye.x + er * r * 0.17, eye.y + er * r * 0.2, eye.z - er * r * 0.95], rough: 0.1 });
+    const middle = new Vector3(s * eye.x * r, (HEAD_CENTER + eye.y) * r, eye.z * r);
+    parts.add(bone, dome(er * r, () => 1.4, 40, 36).rotateX(-Math.PI / 2), (p) => {
+      const d = p.clone().sub(middle).divideScalar(er * r);
+      d.x /= EYE_WIDTH;
+      return eyeTint(d.z > 0 ? 1.4 : Math.asin(Math.min(1, Math.hypot(d.x, d.y))), Math.atan2(d.y, d.x), d.y);
+    }, { at: [middle.x, middle.y, middle.z], scale: [EYE_WIDTH, 1, 1], rough: 0.08 });
+    parts.add(bone, ball(r, 20), () => rimTint, { at: [middle.x - s * 0.045 * r, middle.y, middle.z], scale: [0.165, er * 0.9, 0.12], rough: SKIN + 0.4 });
+    parts.add(bone, ball(er * r * 0.075, 8), 0xffffff, { at: [middle.x + er * r * 0.16, middle.y + er * r * 0.2, middle.z - er * r * 0.93], rough: 0.1 });
 
-    const lidRadius = er * r * 1.07;
-    const upper = dome(lidRadius, () => 1.5, 32, 12).rotateX(upperTilt);
-    parts.add(lids, upper, () => lidTint, { at: [x * r, 0, 0], scale: [EYE_WIDTH, 1, 1], rough: 0.6 });
-    const lower = dome(lidRadius * 0.985, () => 1.5, 32, 12).rotateX(Math.PI - 0.3);
-    parts.add(bone, lower, () => lidTint, { at: [eye.x, eye.y, eye.z], scale: [EYE_WIDTH, 1, 1], rough: 0.6 });
-    const edge = Array.from({ length: 17 }, (_, i) => polar(((i / 16) * 2 - 1) * 1.25, 1.5).multiplyScalar(lidRadius * 1.01).applyAxisAngle(new Vector3(1, 0, 0), upperTilt));
-    const lash = er * r * (face.female ? 0.085 : 0.05);
-    parts.add(lids, strand(edge, { width: (t) => lash * Math.sin(Math.PI * t) ** 0.4, thickness: () => lash * 0.9, out: (p) => p.clone().normalize() }), () => dark, { at: [x * r, 0, 0], scale: [EYE_WIDTH, 1, 1] });
+    // The blink turns this lid down from its place behind the skin.
+    parts.add(lids, dome(er * r * 1.035, () => 1.5, 28, 12).rotateX(0.6), () => lidTint, { at: [s * eye.x * r, 0, 0], scale: [EYE_WIDTH, 1, 1], rough: SKIN + 0.55 });
 
-    const arch = face.female ? 0.055 : 0.03;
-    const brow = Array.from({ length: 9 }, (_, i) => {
-      const t = i / 8;
-      return onFace(s * lerp(0.13, 0.47, t), 0.205 + arch * Math.sin(Math.PI * Math.min(1, t * 1.15)) - 0.045 * t * t, 0.012);
+    /** A point on the edge of the eye opening. `out` is the distance from the center of the eyeball, relative to its radius. */
+    const onEdge = (u: number, upper: boolean, out: number) => {
+      const y = eyeEdges(plan, u)[upper ? 0 : 1];
+      const [dx, dy] = [(u * opening.half) / EYE_WIDTH, y - eye.y];
+      const back = Math.sqrt(Math.max(0.0004, (er * out) ** 2 - dx * dx - dy * dy));
+      return new Vector3(s * (eye.x + u * opening.half), y, eye.z - back);
+    };
+    const edge = (upper: boolean, out: number) => Array.from({ length: 19 }, (_, i) => onEdge(s * ((i / 18) * 2 - 1), upper, lerp(1.03, out, smoothstep(-1, -0.45, s * ((i / 18) * 2 - 1)))));
+    const fromEye = (p: Vector3) => p.clone().sub(new Vector3(s * eye.x, eye.y, eye.z)).normalize();
+    for (const upper of [false, true]) parts.add(bone, strand(edge(upper, 1.045), { width: () => 0.011, thickness: () => 0.009, out: fromEye }), () => rimTint, { ...place, rough: SKIN + 0.4 });
+    const lash = female ? 0.017 : 0.011;
+    parts.add(bone, strand(edge(true, 1.1), { width: (t) => lash * Math.sin(Math.PI * t) ** 0.4, thickness: (t) => lash * Math.sin(Math.PI * t) ** 0.4, out: fromEye }), () => dark, place);
+    if (female) {
+      const wing = [onEdge(0.7, true, 1.1), onEdge(0.96, true, 1.1), onEdge(0.96, true, 1.1).add(new Vector3(s * 0.045, 0.03, 0.02))];
+      parts.add(bone, strand(wing, { width: (t) => 0.014 * (1 - t), thickness: (t) => 0.012 * (1 - t), out: fromEye }), () => dark, place);
+    }
+    const corner = onEdge(-0.93, false, 1.0);
+    parts.add(bone, ball(0.016, 8), () => rimTint, { at: [corner.x * r, (corner.y + 0.004 + HEAD_CENTER) * r, (corner.z + 0.004) * r], scale: [r, r, r], rough: 0.2 });
+
+    const thick = lerp(female ? 0.03 : 0.042, 0.026, youth);
+    const brow = Array.from({ length: 12 }, (_, k) => {
+      const [x, y] = browLine(k / 11);
+      return onFace(s * x, y, 0.006);
     });
-    const thick = (face.female ? 0.034 : 0.042) * lerp(1, 0.75, face.youth);
-    parts.add(bone, strand(s > 0 ? brow : brow.reverse(), {
-      width: (t) => thick * Math.min(1, 0.55 + Math.sin(Math.PI * t) * 0.8) * ((s > 0 ? t : 1 - t) > 0.9 ? 0.5 : 1), thickness: () => 0.02, out: outward, soft: 0.6,
-    }), () => brows, place);
+    parts.add(bone, strand(brow, { width: (t) => thick * smoothstep(-0.12, 0.16, t) * (1 - smoothstep(0.3, 1.02, t) * 0.88), thickness: (t) => 0.017 * (1 - t * 0.6), out: outward, sides: 6, soft: 0.6 }), () => brows, { ...place, rough: HAIR + 0.7 });
 
-    const ear = [s * r * 0.79, r * (HEAD_CENTER - 0.07), r * 0.12] as [number, number, number];
-    const turn = [-0.12, s * 0.35, s * -0.1] as [number, number, number];
-    const earTint = base.clone().lerp(blush, 0.35);
-    parts.add(bone, ball(r * 0.2, 18), () => earTint, { at: ear, turn, scale: [0.28, 1.05, 0.66], rough: 0.6 });
-    parts.add(bone, ring(r * 0.165, r * 0.034).rotateY(Math.PI / 2), () => earTint, { at: [ear[0] + s * r * 0.035, ear[1] + r * 0.02, ear[2]], turn, scale: [1, 1.15, 0.72], rough: 0.6 });
-    parts.add(bone, ball(r * 0.085, 10), () => shadow, { at: [ear[0] + s * r * 0.045, ear[1], ear[2] - r * 0.02], turn, scale: [0.25, 1.2, 0.8], rough: 0.7 });
+    const side = surfacePoint(shape, new Vector3(0, -0.1, 0.1), new Vector3(s, 0, 0), new Vector3());
+    const earGeometry = ear.clone();
+    if (s < 0) {
+      earGeometry.scale(-1, 1, 1);
+      const index = earGeometry.index!;
+      for (let i = 0; i < index.count; i += 3) {
+        const first = index.getX(i);
+        index.setX(i, index.getX(i + 1));
+        index.setX(i + 1, first);
+      }
+    }
+    const earMiddle = new Vector3((side.x + s * 0.03) * r, (HEAD_CENTER - 0.08) * r, 0.1 * r);
+    const turn = new Euler(-0.15, s * -0.42, s * -0.08);
+    const back = new Quaternion().setFromEuler(turn).invert();
+    const earTint = base.clone().lerp(blush, 0.45);
+    const size = lerp(1, 1.08, youth);
+    parts.add(bone, earGeometry, (world) => {
+      local.copy(world).sub(earMiddle).applyQuaternion(back).divideScalar(r * size);
+      local.x *= s;
+      return shadeHollow(tint.copy(earTint), hollow(earShape, local, gradient(earShape, local, normal)));
+    }, { at: [earMiddle.x, earMiddle.y, earMiddle.z], turn: [turn.x, turn.y, turn.z], scale: [r * size, r * size, r * size], rough: SKIN + 0.5 });
   }
 
-  parts.add(bone, tube(r * 0.42, r * 0.5, r * 0.8), look.skin, { at: [0, r * 0.05, r * 0.12], rough: 0.62 });
+  const thin = lerp(female ? 0.4 : 0.46, 0.38, youth);
+  parts.add(bone, new CylinderGeometry(r * thin, r * (thin + 0.07), r * 0.9, 28, 8, true), (p) => shadeHollow(tint.copy(base), 0.9 * smoothstep(0.02, 0.2, p.y / r)), { at: [0, r * 0.0, r * 0.14], turn: [-0.16, 0, 0], rough: SKIN + 0.55 });
   if (look.style !== 'bald') addHair(parts, bone, shape, r, r * HEAD_CENTER, look.style, look.hair, seeded(seed));
-  const random = seeded(seed + 1);
-  addFacialHair(lockAdder(parts, bone, shape, new Color(look.hair).multiplyScalar(0.85), { ...place, rough: 0.6 }, random), shape, look.facialHair, random);
+  const whiskerRandom = seeded(seed + 1);
+  addFacialHair(lockAdder(parts, bone, shape, new Color(look.hair).multiplyScalar(0.85), { ...place, rough: HAIR + 0.7 }, whiskerRandom), shape, look.facialHair, whiskerRandom);
 }
