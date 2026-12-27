@@ -39,10 +39,14 @@ const MINOR_LEADER_KEEP = 70;
 
 /** Augmented-reality marks on the screen positions of the bodies. */
 export class MarkerLayer {
-  private root: HTMLElement;
+  readonly root: HTMLElement;
   private lines: SVGSVGElement;
   private marks = new Map<string, Mark>();
   private memory: LabelMemory = new Map();
+  /** Selects the marks for a photo. `null` means that the game selects them. */
+  photo: { shows(id: string): boolean } | null = null;
+  /** The objects in the picture that can have a mark, also without one. Only the photo mode sets them. */
+  available: { id: string; name: string }[] = [];
   /** The ids of the marks in the last picture. */
   private last = new Set<string>();
 
@@ -128,7 +132,10 @@ export class MarkerLayer {
       const apparent = Math.asin(Math.min(1, radius / relative.length()));
       return [{ id: body.id, x: p.x, y: p.y, onScreen: p.onScreen, apparent, body, p, distance, hider, dim: !!hider || (p.onScreen && !inView) }];
     });
-    const marked = chooseMarks(inSight, important, this.last);
+    const { photo } = this;
+    const inPhoto = photo ? inSight.filter((mark) => mark.onScreen) : inSight;
+    this.available = photo ? inPhoto.map(({ body: { id, name } }) => ({ id, name })) : [];
+    const marked = chooseMarks(photo ? inPhoto.filter(({ id }) => photo.shows(id)) : inSight, important, this.last);
     this.last = new Set(marked.map((m) => m.id));
     for (const [id, mark] of this.marks) {
       if (this.last.has(id)) continue;

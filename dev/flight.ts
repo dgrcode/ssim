@@ -17,6 +17,7 @@ const ctx: GameContext = {
   ephemeris,
   scene: new Scene(),
   camera: new PerspectiveCamera(),
+  draw: null,
   cameraPosition: new Vector3(),
   renderer: null as never,
   ui: document.body,

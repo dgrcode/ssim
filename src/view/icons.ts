@@ -5,7 +5,7 @@ import { shownFacialHair } from './crew';
 
 /** Line icons on a 24 by 24 grid. */
 const PATHS = {
-  view: '<path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>',
+  camera: '<path d="M3 8h4l2-2.5h6L17 8h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>',
   cockpit: '<path d="M4 18c0-8 3.5-13 8-13s8 5 8 13z"/><path d="M5.5 12h13M12 5v7"/>',
   target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
   land: '<path d="M12 3v11M7 9.5l5 5 5-5"/><path d="M3 20h18"/>',
@@ -33,6 +33,11 @@ const PATHS = {
   warning: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.100"/>',
   critical: '<path d="M12 2l10 10-10 10L2 12z"/><path d="M12 7v7M12 17v.100"/>',
   failure: '<path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M8.500 8.500l7 7M15.500 8.500l-7 7"/>',
+  iso: '<rect x="3" y="3" width="18" height="18"/><path d="M8 5.500v5M5.500 8h5M13.500 16h5M20 4L4 20"/>',
+  aperture: '<circle cx="12" cy="12" r="9"/><path d="M14.500 3.500L9 12M20.500 9l-10-1.500M18 18.500L14.500 9M9.500 20.500L15 12M3.500 15l10 1.500M6 5.500L9.500 15"/>',
+  focus: '<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/>',
+  zoom: '<circle cx="10.500" cy="10.500" r="7"/><path d="M15.500 15.500L21 21M10.500 7.500v6M7.500 10.500h6"/>',
+  label: '<path d="M3 5h11l7 7-7 7H3z"/><circle cx="7.500" cy="12" r="1"/>',
   close: '<path d="M5 5l14 14M19 5L5 19"/>',
   trash: '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
   copy: '<path d="M8 8h12v13H8z"/><path d="M16 8V3H4v13h4"/>',

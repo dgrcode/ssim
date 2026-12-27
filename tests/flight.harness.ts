@@ -18,6 +18,7 @@ export function createSim(prepare?: (ctx: GameContext) => void) {
     ephemeris,
     scene: new Scene(),
     camera: new PerspectiveCamera(),
+    draw: null,
     cameraPosition: new Vector3(),
     ui: null as unknown as HTMLElement,
     renderer: null as never,

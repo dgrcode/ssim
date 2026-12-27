@@ -86,6 +86,8 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
   let last = '';
   let wait = 0;
   let shadowSize = 0;
+  /** The radius of the disc of the Sun in rad. */
+  let sunSize = 0;
 
   /** The visible fraction of the Sun from a world point behind one body. */
   function visibility(point: Vector3, id: BodyId, radius: number, sunRadius: number): number {
@@ -98,6 +100,13 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
   const top = new Vector3();
   const offset = new Vector3();
 
+  /** Points the light at its target from a point of the disc of the Sun. See `sampleSun` in `Commands`. */
+  function shineFrom(light: DirectionalLight, x: number, y: number) {
+    right.set(0, 1, 0).cross(toSun).normalize();
+    top.crossVectors(toSun, right);
+    light.position.copy(toSun).addScaledVector(right, x * sunSize).addScaledVector(top, y * sunSize).multiplyScalar(700).add(light.target.position);
+  }
+
   /** Points a shadow map at a world point. It moves in steps of one texel relative to the ship, so that the edges of shadows do not flicker. */
   function aim(light: DirectionalLight, point: Vector3, size: number) {
     const texel = (size * 2) / mapSize;
@@ -108,7 +117,7 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
     const y = offset.dot(top);
     offset.addScaledVector(right, Math.round(x / texel) * texel - x).addScaledVector(top, Math.round(y / texel) * texel - y).add(ctx.state.ship.position);
     ctx.toRender(offset, light.target.position);
-    light.position.copy(toSun).multiplyScalar(700).add(light.target.position);
+    shineFrom(light, 0, 0);
   }
 
   function update(real: number) {
@@ -125,6 +134,7 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
     const sunDistance = toSun.length();
     toSun.divideScalar(sunDistance);
     const sunRadius = Math.asin(Math.min(bodies.sun.radius / sunDistance, 1));
+    sunSize = sunRadius;
 
     let nearest: Orbiter = 'earth';
     let closest = Infinity;
@@ -239,6 +249,13 @@ export function createLighting(ctx: GameContext, airs: ReadonlyMap<BodyId, AirTa
     environment.needsUpdate = true;
     environment.needsPMREMUpdate = true;
   }
+
+  ctx.bus.on('sampleSun', ({ x, y }) => {
+    shineFrom(sun, x, y);
+    if (!close.shadow.autoUpdate) return;
+    shineFrom(close, x, y);
+    close.updateMatrixWorld();
+  });
 
   return { sun, update };
 }

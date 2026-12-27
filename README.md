@@ -37,6 +37,7 @@ Open the address that the command shows. The game uses WebGPU, with WebGL 2 for 
 | Quad | `R` | `X` |
 | Jetpack | `J` | `B` |
 | Time speed | `,` `.` or `1` to `7` | `LB` `RB` |
+| Photo mode | `P` | |
 | Mute | `M` | |
 
 ## Development

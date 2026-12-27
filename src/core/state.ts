@@ -21,6 +21,7 @@ export function createState(time: number): GameState {
     timeLimitReason: null,
     phase: 'crew',
     view: 'third-person',
+    photo: false,
     target: null,
     ship: { ...rigid(), autopilot: 'hold', landedOn: 'earth', referenceBody: 'earth', crashIndicator: false, fastTravel: 0, thrusters: new Vector3() },
     booster: { ...rigid(), attached: true, fuel: 1, landed: false, returning: false, density: 0, thrusters: new Vector3() },

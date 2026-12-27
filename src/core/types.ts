@@ -210,6 +210,8 @@ export interface GameState {
   timeLimitReason: TimeLimitReason | null;
   phase: GamePhase;
   view: ViewMode;
+  /** True in the photo mode. The time stands still, and only the camera moves. */
+  photo: boolean;
   target: BodyId | null;
   ship: ShipState;
   booster: BoosterState;
@@ -272,6 +274,10 @@ export interface Commands {
   setTimeScale: { scale: number };
   toggleFastTravel: void;
   toggleView: void;
+  /** The player takes a photo. */
+  takePhoto: void;
+  /** Moves the sunlight for the next picture to a point of the disc of the Sun. The disc has the radius 1, and 0, 0 is its center. */
+  sampleSun: { x: number; y: number };
 }
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -295,6 +301,8 @@ export interface GameContext {
   /** The camera position in the world frame. */
   cameraPosition: Vector3;
   renderer: WebGPURenderer;
+  /** Draws the frame in place of the usual picture of `scene`. `null` means the usual picture. */
+  draw: (() => void) | null;
   /** The parent element for DOM interfaces. */
   ui: HTMLElement;
   quality: Quality;
@@ -312,6 +320,8 @@ export interface FrameTime {
 export interface GameModule {
   /** The step of the loading screen for `init`. `share` is the part of the full loading time, from 0 to 1. */
   loading?: { label: string; share: number };
+  /** What the module gets in the photo mode. `skip`: no updates. `live`: the real seconds go on. The default is updates with zero seconds. */
+  inPhoto?: 'skip' | 'live';
   /** `report` tells the loading screen which part of `init` is complete, from 0 to 1. */
   init(ctx: GameContext, report?: (part: number) => void): void | Promise<void>;
   update(ctx: GameContext, dt: FrameTime): void;

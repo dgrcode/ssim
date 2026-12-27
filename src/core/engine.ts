@@ -51,6 +51,7 @@ export async function startEngine(options: EngineOptions): Promise<GameContext> 
     camera,
     cameraPosition,
     renderer,
+    draw: null,
     ui: document.getElementById('ui') ?? document.body,
     quality,
     toRender: (world, out) => out.copy(world).sub(cameraPosition),
@@ -83,11 +84,14 @@ export async function startEngine(options: EngineOptions): Promise<GameContext> 
     const real = Math.min((now - last) / 1000, 0.1);
     last = now;
     const { state } = ctx;
-    const game = real * state.timeScale;
+    const { photo } = state;
+    const game = photo ? 0 : real * state.timeScale;
     state.time += game;
-    for (const module of options.modules) module.update(ctx, { real, game });
-    for (const module of options.modules) module.lateUpdate?.(ctx);
-    renderer.render(ctx.scene, camera);
+    const active = photo ? options.modules.filter((module) => module.inPhoto !== 'skip') : options.modules;
+    for (const module of active) module.update(ctx, { real: photo && module.inPhoto !== 'live' ? 0 : real, game });
+    for (const module of active) module.lateUpdate?.(ctx);
+    if (ctx.draw) ctx.draw();
+    else renderer.render(ctx.scene, camera);
     if (++frames === START_FRAMES) options.started?.();
   });
   Object.assign(window, { game: ctx });

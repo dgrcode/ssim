@@ -66,7 +66,7 @@ export function createAudioModule(): GameModule {
       ctx.ui.addEventListener('pointerdown', (event) => {
         if (event.target instanceof Element && event.target.closest('button, [role="button"], select')) click();
       }, { capture: true });
-      for (const command of ['setTarget', 'toggleView', 'toggleFastTravel', 'setTimeScale', 'land', 'takeOff', 'exitShip', 'enterShip', 'toggleQuad', 'toggleJetpack'] as const) {
+      for (const command of ['setTarget', 'toggleView', 'toggleFastTravel', 'setTimeScale', 'land', 'takeOff', 'exitShip', 'enterShip', 'toggleQuad', 'toggleJetpack', 'takePhoto'] as const) {
         ctx.bus.on(command, click);
       }
       ctx.bus.on('crewReady', () => synth?.chime());
@@ -75,6 +75,11 @@ export function createAudioModule(): GameModule {
 
     update(ctx) {
       const { state } = ctx;
+      if (state.photo) {
+        if (mix) synth?.apply({ ...mix, engine: 0, crackle: 0, wind: 0, hum: 0, breathing: 0, motor: 0, music: 0, world: 0 });
+        synth?.hush();
+        return;
+      }
       const throttle = Math.max(state.ship.throttle, state.booster.attached ? state.booster.throttle : 0);
       const env = state.environment;
       mix = computeMix({

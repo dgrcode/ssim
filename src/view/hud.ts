@@ -44,7 +44,7 @@ const SHIP_PANELS: [ReadoutId[], ReadoutId[]] = [['temperature', 'pressure', 'ai
 const SUIT_PANELS: [ReadoutId[], ReadoutId[]] = [['temperature', 'pressure', 'air'], ['gravity', 'radio']];
 
 /** `button` and `select` also find the controls that are not in the HUD. */
-const INTERFACE_PARTS = 'button, select, .readout, .orbit-map, .top > *, .keys, .autopilot, .crash, .countdown, .flight-panel, .popup, .stick';
+const INTERFACE_PARTS = 'button, select, .photo-panel, .photo-picture, .readout, .orbit-map, .top > *, .keys, .autopilot, .crash, .countdown, .flight-panel, .popup, .stick';
 
 const KEYS = [[['W', 'A', 'S', 'D'], 'Turn'], [['Q', 'E'], 'Roll'], [['SHIFT'], 'Engines'], [[',', '.'], 'Time']] as const;
 
@@ -73,7 +73,7 @@ export class Hud {
   private limited = false;
   private lastScale = 1;
 
-  constructor(private ctx: GameContext, parent: HTMLElement, private input: InputController, private onView: () => void) {
+  constructor(private ctx: GameContext, parent: HTMLElement, private input: InputController, private onView: () => void, private onPhoto: () => void) {
     this.root = el('div', 'hud', parent);
     this.left = el('div', 'readouts left', this.root);
     this.right = el('div', 'readouts right', this.root);
@@ -233,24 +233,26 @@ export class Hud {
   private dockActions(): Action[] {
     const { state, bus, bodies } = this.ctx;
     const view: Action = {
-      key: 'view', icon: state.view === 'first-person' ? 'eye' : 'view', run: this.onView,
+      key: 'view', icon: 'eye', run: this.onView,
       label: state.view === 'first-person' ? 'External view' : state.phase === 'surface' ? 'Helmet view' : 'Cabin view',
     };
     const time: Action = {
       key: 'time', icon: this.limited ? 'slow' : 'time', run: () => this.openMenu('time'),
       label: `Time ×${state.timeScaleTarget}`,
     };
+    const photo: Action = { key: 'photo', icon: 'camera', label: 'Photo', run: this.onPhoto };
     const target: Action = { key: 'target', icon: 'target', label: 'Target', run: () => this.openMenu('target') };
     switch (state.phase) {
       case 'launchpad':
       case 'ascent':
-        return [view, time];
+        return [view, photo, time];
       case 'space': {
-        if (this.root.classList.contains('with-timeline')) return [view, time];
+        if (this.root.classList.contains('with-timeline')) return [view, photo, time];
         const landing = bodies[state.target ?? state.ship.referenceBody];
         const fast = state.ship.fastTravel > 0;
         return [
           view,
+          photo,
           target,
           ...(fast || canFastTravel(state.target, state.ship.referenceBody, bodies)
             ? [{ key: 'fast', icon: 'fast', label: fast ? 'End fast travel' : 'Fast travel 0.1 c', on: fast, run: () => bus.send('toggleFastTravel') } as const]
@@ -260,23 +262,25 @@ export class Hud {
         ];
       }
       case 'landing':
-        return [view, target, time];
+        return [view, photo, target, time];
       case 'landed':
         return [
           view,
+          photo,
           target,
           { key: 'exit', icon: 'exit', label: 'Exit vehicle', primary: true, run: () => bus.send('exitShip') },
           { key: 'takeoff', icon: 'takeoff', label: 'Takeoff', run: () => bus.send('takeOff') },
           time,
         ];
       case 'surface':
-        if (state.captain.quad === 'driving') return [view, { key: 'quad', icon: 'quad', label: 'Leave quad', primary: true, run: () => bus.send('toggleQuad') }, time];
+        if (state.captain.quad === 'driving') return [view, photo, { key: 'quad', icon: 'quad', label: 'Leave quad', primary: true, run: () => bus.send('toggleQuad') }, time];
         if (state.captain.jetpack === 'flying' || state.captain.jetpack === 'landing') {
           const down = state.captain.jetpack === 'landing';
-          return [view, { key: 'jetpack', icon: down ? 'jetpack' : 'land', label: down ? 'Fly on' : 'Land', primary: true, run: () => bus.send('toggleJetpack') }, time];
+          return [view, photo, { key: 'jetpack', icon: down ? 'jetpack' : 'land', label: down ? 'Fly on' : 'Land', primary: true, run: () => bus.send('toggleJetpack') }, time];
         }
         return [
           view,
+          photo,
           ...(state.captain.jetpack === 'ready' ? [{ key: 'jetpack', icon: 'jetpack', label: 'Jetpack', run: () => bus.send('toggleJetpack') } as const] : []),
           ...(state.captain.quad === 'near' ? [{ key: 'quad', icon: 'quad', label: 'Drive quad', primary: true, run: () => bus.send('toggleQuad') } as const] : []),
           { key: 'enter', icon: 'enter', label: 'Board vehicle', primary: state.captain.quad === null, run: () => bus.send('enterShip') },

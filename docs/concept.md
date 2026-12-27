@@ -258,3 +258,13 @@ The game saves each person that the player makes. These are the astronauts. Ther
 - To delete an astronaut or a crew, the player presses the delete button two times.
 - **Emblem:** a rocket with a curved trail, in one color. Each suit has it on the arm below the flag. It is black, and gold for the captain. In a crew list, the gold emblem shows the captain.
 - The game saves each change immediately, in the browser of the player. The data does not go to a server, and another browser or device does not have it.
+
+## 28. Photo mode
+
+The camera button (`P`) stops the time. The player then moves the camera around the ship or the captain, and takes pictures of that moment. The button for the cabin view and the helmet view has an eye.
+
+- **Camera:** a drag goes around the subject, the movement keys move the camera, `Q` and `E` roll it, and the wheel moves it closer. With `Shift`, a drag turns the camera at its place. In the cabin and in the helmet, the camera only turns.
+- **Settings:** ISO, shutter, aperture, zoom, and focus from near to infinity. The picture changes immediately. A high ISO gives a brighter picture with grain. A small f-number gives a strong blur.
+- **Focus on a point:** a click or a tap on an object makes that point sharp. It stays sharp when the camera moves, until the player moves the focus slider or presses Reset. A click on the sky sets the focus to infinity.
+- **Labels:** the player can show all labels, no labels, or only some of them.
+- **Pictures:** each photo saves two files. The first is exactly the picture on the screen, without the controls. The second has more pixels, smoother edges, and softer shadows, and takes some seconds.

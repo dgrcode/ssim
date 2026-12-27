@@ -4,7 +4,7 @@ import type { Direction } from './nav';
 
 /** A single press. Held controls go to `ControlInput`. */
 export type Press =
-  | { type: 'action' | 'view' | 'menu' | 'back' | 'confirm' | 'target' | 'land' | 'fast' | 'quad' | 'jetpack' }
+  | { type: 'action' | 'view' | 'menu' | 'back' | 'confirm' | 'target' | 'land' | 'fast' | 'quad' | 'jetpack' | 'photo' }
   | { type: 'timeScale'; index: number }
   | { type: 'timeStep'; step: 1 | -1 }
   | { type: 'nav'; direction: Direction };
@@ -118,6 +118,7 @@ export class InputController {
     else if (e.code === 'KeyF' && !e.repeat) press({ type: 'fast' });
     else if (e.code === 'KeyR' && !e.repeat) press({ type: 'quad' });
     else if (e.code === 'KeyJ' && !e.repeat) press({ type: 'jetpack' });
+    else if (e.code === 'KeyP' && !e.repeat) press({ type: 'photo' });
     else if (timeStep) {
       if (!e.repeat) press({ type: 'timeStep', step: timeStep });
     } else if (digit) press({ type: 'timeScale', index: Number(digit[1]) - 1 });

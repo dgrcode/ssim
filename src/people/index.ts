@@ -285,14 +285,14 @@ export function createPeopleModule(): GameModule {
         const ground = grounds.get(body);
         if (ground) {
           const frame = frameOf(ctx, ground.site);
-          surface.update(ctx, frame, step, ground.terrain.ground, ground.terrain.center, ground.regolith, ground.terrain.rocks ?? null);
+          if (!state.photo) surface.update(ctx, frame, step, ground.terrain.ground, ground.terrain.center, ground.regolith, ground.terrain.rocks ?? null);
           const inverse = frame.orientation.clone().invert();
           ctx.groundClearance = (point) => {
             const local = point.clone().sub(frame.origin).applyQuaternion(inverse);
             return local.y - ground.terrain.ground(local.x, local.z);
           };
           const data = ctx.bodies[body];
-          ground.regolith?.update(step, data.mu / (data.radius * data.radius));
+          if (!state.photo) ground.regolith?.update(step, data.mu / (data.radius * data.radius));
         }
       }
     },

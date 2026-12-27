@@ -250,7 +250,8 @@ export class CameraRig {
     ctx.cameraPosition.copy(ship.position).add(camera);
   }
 
-  private stayAboveGround(ctx: GameContext): void {
+  /** Moves the camera up when it is too near to the ground. */
+  stayAboveGround(ctx: GameContext): void {
     const clearance = ctx.groundClearance?.(ctx.cameraPosition);
     if (clearance !== undefined && clearance < CAMERA_ABOVE_TERRAIN) {
       ctx.cameraPosition.addScaledVector(this.radialUp(ctx, ctx.cameraPosition, ctx.state.ship.referenceBody), CAMERA_ABOVE_TERRAIN - clearance);
