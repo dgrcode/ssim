@@ -2,6 +2,8 @@
 
 A solar system simulator for the browser, for children from 4 years, alone or with a parent. You make a crew, take off from Earth, select a target, and the autopilot flies there. Then you can walk and drive on the surface.
 
+**[Play it in your browser](https://dgrcode.github.io/ssim/)**
+
 ![The rocket takes off from the launch tower, between clouds of smoke and fire](docs/images/launch.jpg)
 
 My son loves to watch SpaceX launches, so they are a big inspiration for this game. You can see it in the shape of the spacecraft and in the launch screen.
