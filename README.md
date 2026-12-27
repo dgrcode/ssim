@@ -2,11 +2,24 @@
 
 A solar system simulator for the browser, for children from 4 years, alone or with a parent. You make a crew, take off from Earth, select a target, and the autopilot flies there. Then you can walk and drive on the surface.
 
+![The rocket takes off from the launch tower, between clouds of smoke and fire](docs/images/launch.jpg)
+
 - All eight planets, Pluto, and 21 moons, with real sizes and distances.
 - Real surface gravity on each body that you can land on.
 - Keyboard and gamepad controls. Touch support is basic.
 
 The project is in development.
+
+## Pictures
+
+![The game screen during the take-off, with the flight controls, the mission timeline, the speed, and the altitude](docs/images/liftoff-controls.jpg)
+
+| | |
+|---|---|
+| ![The ship above the ocean of Earth, with the reflection of the Sun on the water](docs/images/earth-orbit.jpg) | ![The ship above a base on the Moon, with its engines on](docs/images/moon-landing.jpg) |
+| In orbit around Earth | At the Moon base |
+| ![An astronaut on a quad, high above the surface of the Moon](docs/images/moon-quad.jpg) | ![The dark ship in front of the thin blue edge of Uranus](docs/images/uranus.jpg) |
+| A quad jump in low gravity | The night side of Uranus |
 
 ## Run it
 
